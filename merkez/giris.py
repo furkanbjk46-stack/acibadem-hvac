@@ -1147,7 +1147,7 @@ _DOK_BETIK = r"""
     } else if (b.getAttribute('data-g-eylem') === 'destek') {
       ac('Teknik Destek ve Yetkilendirme', dok.getAttribute('data-ik-destek'),
         '<p>Synapse’e erişim yetkiniz yoksa ya da yeni bir lokasyon tanımlanması gerekiyorsa '
-        + 'Teknik Hizmetler ve BT destek ekibiyle iletişime geçin.</p>'
+        + 'Teknik Hizmetler ekibiyle iletişime geçin.</p>'
         + '<p>Şifrenizi unuttuysanız aynı ekip yeni şifre tanımlar.</p>');
     }
   }, true);
@@ -1289,7 +1289,7 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
                             st.markdown(
                                 "<details class='g-unuttum'><summary>Şifremi unuttum?</summary>"
                                 "<div>Şifre sıfırlama bu portalda yok. Yeni şifre için Teknik Hizmetler "
-                                "/ BT destek ekibine başvurun.</div></details>", unsafe_allow_html=True)
+                                "ekibine başvurun.</div></details>", unsafe_allow_html=True)
                             pr = st.text_input("Şifre", type="password", key="giris_pr",
                                                placeholder="••••••••")
                             c1, c2 = st.columns([1, 1], vertical_alignment="center")
