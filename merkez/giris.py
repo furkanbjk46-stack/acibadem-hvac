@@ -566,6 +566,12 @@ html body .st-key-giris_panel .st-key-giris_demo button p{ font-size:11px !impor
 html body .st-key-giris_panel .st-key-giris_demo button p::after{ content:none !important; }
 html body .st-key-giris_panel .st-key-giris_demo button:hover{ background:rgba(16,185,129,0.10) !important; }
 html body .st-key-giris_panel .st-key-giris_demo button:hover p{ color:var(--g-vurgu-yazi) !important; }
+.st-key-giris_panel [data-testid="stColumn"]:has(.g-demo-gec) [data-testid="stVerticalBlock"]{ align-items:flex-end !important; }
+.st-key-giris_panel .g-demo-gec-sar{ display:flex; justify-content:flex-end; }
+html body .st-key-giris_panel a.g-demo-gec{ display:inline-block; padding:4px 10px; border-radius:8px; background:var(--g-demo-zemin);
+  border:1px solid var(--g-sekme-kenar); font-size:11px; font-weight:500; line-height:1.6; color:var(--g-etiket) !important;
+  text-decoration:none !important; white-space:nowrap; cursor:pointer; }
+html body .st-key-giris_panel a.g-demo-gec:hover{ background:rgba(16,185,129,0.10); color:var(--g-vurgu-yazi) !important; }
 
 /* Alt dok (sayfa akışında, en altta) */
 .g-dok-sar{ display:flex; justify-content:center; margin-top:28px; }
@@ -1149,6 +1155,15 @@ _DOK_BETIK = r"""
         '<p>Synapse’e erişim yetkiniz yoksa ya da yeni bir lokasyon tanımlanması gerekiyorsa '
         + 'Teknik Hizmetler ekibiyle iletişime geçin.</p>'
         + '<p>Şifrenizi unuttuysanız aynı ekip yeni şifre tanımlar.</p>');
+    } else if (b.getAttribute('data-g-eylem') === 'demo') {
+      // Tanımlı PC'de demo başlatıcısını çalıştırır; tanımsız bilgisayarda hiçbir şey olmaz
+      var f = D.createElement('iframe'); f.style.display = 'none'; f.src = 'synapsedemo:ac';
+      D.body.appendChild(f); setTimeout(function(){ f.remove(); }, 3000);
+      ac('Demo Sunucusu', dok.getAttribute('data-ik-sunucu'),
+        '<p>Demo sunucusu başlatılıyor; hazır olunca yeni sekmede <b>localhost:8507</b> açılır '
+        + '(ilk açılış birkaç saniye sürebilir).</p>'
+        + '<p>Tarayıcı izin isterse <b>Aç</b> deyin. Hiçbir şey olmazsa demo başlatıcısı bu '
+        + 'bilgisayarda tanımlı değildir; demo yalnız geliştirme bilgisayarında açılır.</p>');
     }
   }, true);
   W.__gOlc();
@@ -1296,14 +1311,21 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
                             with c1:
                                 kalici = st.checkbox("Oturumu açık tut", value=True, key="giris_kalici")
                             with c2:
-                                demo = st.form_submit_button("Demo Bilgileri Doldur", key="giris_demo")
+                                if demo_mu:
+                                    demo = st.form_submit_button("Demo Bilgileri Doldur", key="giris_demo")
+                                else:
+                                    # Bu PC'de synapsedemo: bağlantısı araclar/demo_baslatici.py'ye
+                                    # gider: demoyu başlatır ve localhost:8507'yi açar
+                                    demo = False
+                                    st.markdown(
+                                        "<div class='g-demo-gec-sar'><a class='g-demo-gec' href='#' "
+                                        "role='button' data-g-eylem='demo'>Demo Sunucusuna Geç</a></div>",
+                                        unsafe_allow_html=True)
                             gonder = st.form_submit_button("Sisteme Giriş Yap",
                                                            use_container_width=True)
                         if demo:
-                            if demo_mu:
-                                st.session_state["_giris_demo_doldur"] = True
-                                st.rerun()
-                            st.info("Demo bilgileri yalnız sunum (demo) sürümünde doldurulur.")
+                            st.session_state["_giris_demo_doldur"] = True
+                            st.rerun()
                         elif gonder:
                             # Kullanıcı adı da zamanlama-güvenli karşılaştırılır
                             ad_ok = hmac.compare_digest(ad.strip(), kullanici_ad)
