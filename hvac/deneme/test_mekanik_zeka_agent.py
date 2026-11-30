@@ -185,6 +185,16 @@ c("grafik 5 saat güncellenmediyse uyarı", "talep_uretim:bayat" in anahtarlar(K
 s = Kur(oz="KALDI").tur()
 b = [x for x in s["bulgular"] if x["kontrol"] == "oz_test"]
 c("öz test kaldıysa kritik, kalan dosya yazılır", b and b[0]["onem"] == "kritik" and "test_kural_onceligi.py" in b[0]["bulunan"])
+s = Kur().tur()
+c("öz test geçti, ayar farkı yok → bulgu yok", not [x for x in s["bulgular"] if x["kontrol"] == "oz_test"])
+# Lokasyona özgü eşik normaldir: geçen öz testte yalnız BİLGİ (30.11.2026)
+_k = Kur()
+_k.json(os.path.join("configs", "oz_test_sonuc.json"),
+        {"durum": "GECTI", "gecen": 201, "toplam": 201, "kalan_dosyalar": [],
+         "ayar_farki": [{"ad": "TARGET_AIR_DT_AHU_HEAT", "varsayilan": 10.0, "lokasyon": 3}]})
+b = [x for x in _k.tur()["bulgular"] if x["kontrol"] == "oz_test"]
+c("ayar farkı varsa yalnız bilgi bulgusu (kritik değil)",
+  len(b) == 1 and b[0]["onem"] == "bilgi" and "TARGET_AIR_DT_AHU_HEAT" in b[0]["bulunan"])
 
 # 7) Oto-set (yalnız izler)
 s = Kur(oto_yazim="2026-11-05T08:00:20").tur()

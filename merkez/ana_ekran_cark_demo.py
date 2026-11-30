@@ -735,6 +735,10 @@ def saha_ozeti(bakim_ozet, hvac_ozet) -> dict:
                    "kalan": ", ".join(str(d).replace("test_", "").replace(".py", "")
                                       for d in (oz.get("kalan_dosyalar") or [])[:2]),
                    "zaman": str(oz.get("zaman") or "")[:16].replace("T", " ")}
+        # Lokasyona özgü kural eşikleri normaldir: test sonucunu etkilemez, bilgi olarak yazılır
+        _fark = oz.get("ayar_farki") or []
+        if s["oz"]["gecti"] and isinstance(_fark, list) and _fark:
+            s["oz"]["kalan"] = "bilgi: %d kural ayarı lokasyona özgü" % len(_fark)
     gb = b.get("geri_bildirim") or {}
     if isinstance(gb, dict) and gb:
         hz = gb.get("ogrenmeye_hazir_kural") or []

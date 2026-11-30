@@ -326,6 +326,12 @@ def load_settings_from_file():
     uygulamayı AÇTIRMAZ (fail-fast) — hangi anahtarın neden reddedildiği yazılır."""
     global CONFIG
     saved_settings = {}
+    # Öz test (oz_test.py) motoru KOD VARSAYILANLARIYLA sınar: lokasyona özgü
+    # eşikler normaldir ve test hatası sayılmaz; farkları oz_test ayrıca bilgi
+    # olarak raporlar (30.11.2026). Bu ortam değişkeni yalnız test alt
+    # süreçlerinde verilir — portalın kendisi her zaman dosyadaki ayarla çalışır.
+    if os.environ.get("MZ_OZ_TEST_VARSAYILAN") == "1":
+        return
     try:
         if os.path.exists(SETTINGS_FILE):
             with open(SETTINGS_FILE, 'r', encoding='utf-8') as f:

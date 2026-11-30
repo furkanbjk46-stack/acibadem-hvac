@@ -30,7 +30,6 @@ GÜVENLİK NOTU — fail-closed:
 Aksi hâlde secrets'ı eklemeyi unutmak portalı herkese açık bırakırdı.
 """
 
-import base64
 import hashlib
 import hmac
 import os
@@ -47,8 +46,6 @@ KILIT_SURE_SN    = 300       # kilit süresi (5 dk)
 MAKS_GECIKME_SN  = 8         # hatalı denemede uygulanan azami bekleme
 CEREZ_AD         = "synapse_oturum"   # oturum çerezinin adı
 
-_BASE = os.path.dirname(os.path.abspath(__file__))
-_ARKAPLAN = os.path.join(_BASE, "assets", "login_bg.jpg")
 
 # Hatalı deneme sayacı — süreç genelinde (tek ortak hesap olduğu için tek sayaç).
 # session_state kullanılmaz: saldırgan yeni oturum açarak sayacı sıfırlayabilirdi.
@@ -309,145 +306,180 @@ def _cerez_sil():
 # GÖRSEL
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _arkaplan_uri():
-    """Arka plan görselini data URI olarak döner (CSS'e gömmek için)."""
-    import streamlit as st
+# Giriş ekranı renkleri. Varsayılan KOYU tema (çark ekranının varsayılanıyla aynı);
+# aydınlık tema html.ck-acik-tema sınıfıyla gelir (tema_acik_demo motoru, localStorage
+# "ck_tema"). Aynı tercih ana ekranla ortaktır: girişte seçilen tema içeride de geçerli.
+_KOYU = """
+  --g-sayfa:radial-gradient(circle at 72% 28%, #6a6b6b 0%, #3b3c3c 45%, #1b1c1c 100%);
+  --g-kart:linear-gradient(180deg, #0f3e3a 0%, #0d2524 22%, #0c0e0f 48%, #0b0b0c 100%);
+  --g-kart-kenar:rgba(255,255,255,0.04); --g-golge:rgba(0,0,0,0.55);
+  --g-yazi:#f4f5f5; --g-soluk:#a3a6a7; --g-vurgu:#2be0b8; --g-cizgi:#2fb79b;
+  --g-alan:linear-gradient(180deg, #171818, #1e1f1f); --g-alan-kenar:rgba(255,255,255,0.05);
+  --g-alan-yazi:#eef0f0; --g-alan-ipucu:#9a9d9e; --g-odak:rgba(43,224,184,0.20);
+  --g-dugme:#22e3b5; --g-dugme-yazi:#0f3a31; --g-parilti:rgba(34,227,181,0.55);
+  --g-tema-zemin:rgba(20,22,22,0.75);
+"""
+_ACIK = """
+  --g-sayfa:radial-gradient(circle at 72% 28%, #ffffff 0%, #eef1f2 45%, #d9dee1 100%);
+  --g-kart:linear-gradient(180deg, #cdebe5 0%, #e6f4f2 22%, #fbfcfc 48%, #ffffff 100%);
+  --g-kart-kenar:rgba(15,31,61,0.08); --g-golge:rgba(19,50,115,0.25);
+  --g-yazi:#0f1f3d; --g-soluk:#5a6a7c; --g-vurgu:#0b8f7c; --g-cizgi:#0f9a83;
+  --g-alan:linear-gradient(180deg, #eef2f3, #f5f7f8); --g-alan-kenar:rgba(15,31,61,0.08);
+  --g-alan-yazi:#0f1f3d; --g-alan-ipucu:#8692a1; --g-odak:rgba(11,143,124,0.16);
+  --g-dugme:#22e3b5; --g-dugme-yazi:#0f3a31; --g-parilti:rgba(18,190,150,0.40);
+  --g-tema-zemin:rgba(255,255,255,0.85);
+"""
 
-    @st.cache_data(show_spinner=False)
-    def _oku():
+
+def _stil(tema: str = None):
+    """Giriş ekranı stili. `tema`: ck_tema çerezi ("acik"/"koyu"/None). Tema betiği
+    çalışana dek (html.ck-tema-hazir yokken) çerezdeki tema kullanılır; böylece aydınlık
+    seçen kullanıcı sayfa açılırken bir an koyu ekran görmez."""
+    import streamlit as st
+    import giris_harita
+    if tema is None:
         try:
-            with open(_ARKAPLAN, "rb") as f:
-                return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
-        except FileNotFoundError:
-            return ""
-    return _oku()
-
-
-def _stil():
-    import streamlit as st
-    uri = _arkaplan_uri()
-    arka = ("background-image:url('%s') !important;" % uri) if uri else ""
+            tema = st.context.cookies.get("ck_tema")
+        except Exception:
+            tema = None
+    koyu =_KOYU + "  --g-harita:url('%s');\n" % giris_harita.veri_uri("#5e8783")
+    acik = _ACIK + "  --g-harita:url('%s');\n" % giris_harita.veri_uri("#86b9b1")
+    on_tema = ("html:not(.ck-tema-hazir){%s}" % acik) if tema == "acik" else ""
     st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-* { font-family: Inter,system-ui,-apple-system,Segoe UI,sans-serif; }
-body, .stApp { font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
-/* Açık tema zemini: beyaz, çok hafif mavi ışıltılar. Koyu fotoğraf
-   arka plan kaldırıldı — lacivert metin üzerinde okunmuyordu. */
-[data-testid="stAppViewContainer"]{
-  %s
-  background-color:#ffffff !important;
-  background-size:cover !important;
-  background-position:center !important;
-  background-attachment:fixed !important;
-}
-[data-testid="stAppViewContainer"]::before{
-  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:
-    radial-gradient(ellipse at 18%% 12%%, rgba(255,255,255,0.75) 0%%, transparent 58%%),
-    radial-gradient(ellipse at 82%% 80%%, rgba(20,22,26,0.05) 0%%, transparent 55%%),
-    linear-gradient(180deg, #efeeeb 0%%, #e7e6e2 100%%);
-}
-[data-testid="stHeader"], [data-testid="stToolbar"]{background:transparent !important;}
-[data-testid="stDecoration"]{display:none !important;}   /* ustteki renkli serit */
-[data-testid="stToolbar"]{display:none !important;}      /* Deploy / menu */
-[data-testid="stSidebarCollapsedControl"]{display:none !important;}  /* kenar cubugu oku */
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+html{%s}
+html.ck-acik-tema{%s}
+%s
+.stApp, .stApp *{ font-family:"Space Grotesk",Inter,system-ui,-apple-system,Segoe UI,sans-serif; }
+body, .stApp { -webkit-font-smoothing: antialiased; }
+html, body, [data-testid="stAppViewContainer"]{ background:var(--g-sayfa) !important; }
+[data-testid="stHeader"]{background:transparent !important;}
+[data-testid="stDecoration"], [data-testid="stToolbar"],
+[data-testid="stSidebarCollapsedControl"], [data-testid="InputInstructions"]{display:none !important;}
 footer, #MainMenu{visibility:hidden;}
-/* Panel dikeyde ortalanir (giris ekraninda baska icerik yok) */
-.block-container{padding-top:14vh !important; padding-bottom:6vh !important;
-                 position:relative; z-index:1;}
+.block-container{padding-top:5vh !important; padding-bottom:5vh !important;}
 
-/* ── Buzlu cam panel ──
-   Genislik CSS ile sinirlanir: layout="wide" oldugu icin panel aksi halde
-   ekrani boydan boya kaplar ve tasarimin oranlari bozulur. */
+/* ── Kart (tasarımdaki dikey ekran) ── */
 .st-key-giris_panel{
-  max-width:780px !important;
-  margin:0 auto !important;
-  background:#fafaf8 !important;
-  border:1px solid rgba(24,26,30,0.10) !important;
-  border-radius:18px !important;
-  padding:40px 38px !important;
-  box-shadow:0 1px 1px rgba(20,22,26,.05),0 24px 60px -28px rgba(19,50,115,.35) !important;
+  max-width:466px !important; margin:0 auto !important;
+  background:var(--g-kart) !important; border:1px solid var(--g-kart-kenar) !important;
+  border-radius:6px !important; padding:0 32px 44px !important;
+  overflow:hidden; position:relative;
+  box-shadow:0 40px 90px -30px var(--g-golge) !important;
 }
-.st-key-giris_panel [data-testid="stVerticalBlock"]{gap:0.35rem;}
+.st-key-giris_panel [data-testid="stVerticalBlock"]{gap:0 !important;}
+.st-key-giris_panel [data-testid="stForm"]{border:none !important;padding:0 !important;background:transparent !important;}
 
-/* Iki yariyi ayiran dikey cizgi (tasarimdaki bolunmus ekran gorunumu) */
-.st-key-giris_panel [data-testid="stHorizontalBlock"]{align-items:stretch;}
-.st-key-giris_panel [data-testid="stColumn"]:first-of-type{
-  border-right:1px solid rgba(19,50,115,0.16);
-  padding-right:34px !important;
-}
-.st-key-giris_panel [data-testid="stColumn"]:last-of-type{
-  padding-left:34px !important;
-  display:flex;flex-direction:column;justify-content:center;
-}
-/* Sol yari: marka ustte, istatistikler altta */
-.g-sol{display:flex;flex-direction:column;justify-content:space-between;min-height:236px;}
+/* Üst bölüm: harita + düğümler + başlık */
+.g-bas{position:relative;margin:0 -32px;padding:338px 44px 0;}
+.g-harita{position:absolute;left:0;right:0;top:0;height:380px;pointer-events:none;
+  background:var(--g-harita) no-repeat;background-size:540px auto;background-position:-70px 14px;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%%,#000 45%%,transparent 92%%);
+          mask-image:linear-gradient(180deg,#000 0%%,#000 45%%,transparent 92%%);}
+.g-dugumler{position:absolute;left:0;top:0;width:466px;height:340px;pointer-events:none;overflow:visible;}
+.g-dugumler circle{fill:var(--g-vurgu);filter:drop-shadow(0 0 6px var(--g-vurgu));}
+.g-dugumler polyline{fill:none;stroke:var(--g-cizgi);stroke-width:1.2;}
+.g-dugumler text{fill:var(--g-cizgi);font-family:"Space Grotesk",sans-serif;font-weight:300;font-size:19px;letter-spacing:0.5px;}
+.st-key-giris_panel .g-baslik{position:relative;margin:0;color:var(--g-yazi) !important;
+  font-family:"Archivo","Space Grotesk",sans-serif !important;font-weight:800;font-stretch:112%%;
+  font-size:47px;line-height:1;letter-spacing:-0.5px;white-space:nowrap;}
+.st-key-giris_panel .g-alt{position:relative;margin:24px 0 0;color:var(--g-soluk) !important;
+  font-size:17px;line-height:1.35;font-weight:400;}
 
-.g-ust{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:8.5px;letter-spacing:3.4px;
-       color:#46536b;text-transform:uppercase;}
-.g-mrk{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:31px;color:#0f1f3d;font-weight:600;
-       letter-spacing:1px;line-height:1.15;margin-top:5px;}
-.g-alt{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:9.5px;letter-spacing:2.6px;
-       color:#2a78d6;text-transform:uppercase;margin-top:7px;}
-.g-istat{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;
-         border-bottom:1px solid rgba(19,50,115,0.14);font-size:10.5px;color:#24324d;
-         font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;}
-.g-istat:last-child{border:none;}
-.g-istat b{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;color:#2a78d6;font-weight:700;
-           }
-.g-nokta{display:inline-block;width:6px;height:6px;border-radius:50%%;background:#0ca30c;
-         margin-right:7px;}
-.g-kucuk{font-size:9.5px;color:#46536b;text-align:center;margin-top:12px;
-         font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;}
-
-/* ── Streamlit girdilerini tasarıma uydur ── */
-.st-key-giris_panel [data-testid="stTextInput"] input{
-  background:#f7f9fd !important;
-  border:1px solid rgba(19,50,115,0.16) !important;
-  border-radius:9px !important;color:#0f1f3d !important;
-  font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif !important;font-size:13px !important;
-  padding:11px 13px !important;
-}
-.st-key-giris_panel [data-testid="stTextInput"] input:focus{
-  border-color:#133273 !important;
-  box-shadow:0 0 0 3px rgba(19,50,115,0.13) !important;
-}
+/* ── Alanlar: etiket "// ...", hap biçimli koyu kutu ── */
+.st-key-giris_panel [data-testid="stForm"] [data-testid="stVerticalBlock"]{padding-top:48px;}
+.st-key-giris_panel [data-testid="stTextInput"]{margin-bottom:30px;}
+.st-key-giris_panel [data-testid="stTextInput"] label{margin:0 0 12px 25px !important;min-height:0 !important;}
 .st-key-giris_panel [data-testid="stTextInput"] label p{
-  font-size:9px !important;letter-spacing:1.8px !important;text-transform:uppercase !important;
-  color:#46536b !important;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif !important;
+  font-size:14.5px !important;font-weight:600 !important;color:var(--g-yazi) !important;letter-spacing:0 !important;
 }
-/* Buton — form icindeki gonder butonu .stButton DEGIL,
-   [data-testid="stFormSubmitButton"] altindadir; ikisi de hedeflenir. */
-.st-key-giris_panel .stButton button,
-.st-key-giris_panel [data-testid="stFormSubmitButton"] button{
-  width:100%% !important;border-radius:9px !important;padding:11px !important;
-  border:1px solid #133273 !important;
-  background:linear-gradient(180deg,#1d4f9c,#133273) !important;
-  color:#ffffff !important;font-size:11.5px !important;letter-spacing:2.4px !important;
-  text-transform:uppercase !important;font-weight:600 !important;
-  font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif !important;
-  box-shadow:0 8px 22px -10px rgba(19,50,115,0.55) !important;
-  transition:background .18s ease, border-color .18s ease !important;
+.st-key-giris_panel [data-testid="stTextInput"] label p::before{content:"// ";}
+.st-key-giris_panel [data-testid="stTextInputRootElement"],
+.st-key-giris_panel [data-testid="stTextInput"] [data-baseweb="input"]{
+  background:var(--g-alan) !important;border:1px solid var(--g-alan-kenar) !important;
+  border-radius:999px !important;overflow:hidden;min-height:68px;align-items:center;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,0.25);
+  transition:border-color .18s ease, box-shadow .18s ease;
 }
-.st-key-giris_panel .stButton button p,
+.st-key-giris_panel [data-testid="stTextInputRootElement"]:focus-within,
+.st-key-giris_panel [data-testid="stTextInput"] [data-baseweb="input"]:focus-within{
+  border-color:var(--g-vurgu) !important;box-shadow:0 0 0 4px var(--g-odak) !important;
+}
+.st-key-giris_panel [data-testid="stTextInput"] [data-baseweb="base-input"],
+.st-key-giris_panel [data-testid="stTextInput"] input{background:transparent !important;border:none !important;}
+.st-key-giris_panel [data-testid="stTextInput"] input{
+  color:var(--g-alan-yazi) !important;-webkit-text-fill-color:var(--g-alan-yazi) !important;
+  font-size:17px !important;padding:20px 30px !important;
+}
+.st-key-giris_panel [data-testid="stTextInput"] input::placeholder{
+  color:var(--g-alan-ipucu) !important;-webkit-text-fill-color:var(--g-alan-ipucu) !important;opacity:1;
+}
+.st-key-giris_panel [data-testid="stTextInput"] button{
+  background:transparent !important;border:none !important;margin-right:18px !important;
+  color:var(--g-alan-ipucu) !important;
+}
+html body .st-key-giris_panel [data-testid="stTextInput"] button,
+html body .st-key-giris_panel [data-testid="stTextInput"] button svg,
+html body .st-key-giris_panel [data-testid="stTextInput"] button svg *,
+html body .st-key-giris_panel [data-testid="stTextInput"] button span{color:var(--g-alan-ipucu) !important;fill:var(--g-alan-ipucu) !important;}
+.st-key-giris_panel input:-webkit-autofill{
+  -webkit-box-shadow:0 0 0 60px #1b1c1c inset !important;-webkit-text-fill-color:var(--g-alan-yazi) !important;
+}
+html.ck-acik-tema .st-key-giris_panel input:-webkit-autofill{-webkit-box-shadow:0 0 0 60px #f1f4f5 inset !important;}
+
+/* ── Giriş düğmesi: parlayan, ince çizgi dokulu turkuaz hap ── */
+.st-key-giris_panel [data-testid="stFormSubmitButton"]{margin-top:18px;}
+.st-key-giris_panel [data-testid="stFormSubmitButton"] button,
+.st-key-giris_panel .stButton button{
+  width:100%% !important;min-height:78px !important;border-radius:999px !important;border:none !important;
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.10) 0 1px, transparent 1px 5px),
+    var(--g-dugme) !important;
+  box-shadow:0 0 26px 2px var(--g-parilti), 0 10px 30px -6px var(--g-parilti) !important;
+  transition:transform .15s ease, box-shadow .2s ease, filter .2s ease !important;
+}
 .st-key-giris_panel [data-testid="stFormSubmitButton"] button p,
-.st-key-giris_panel .stButton button div,
-.st-key-giris_panel [data-testid="stFormSubmitButton"] button div{
-  color:#ffffff !important;
+.st-key-giris_panel .stButton button p{
+  color:var(--g-dugme-yazi) !important;font-size:17px !important;font-weight:600 !important;
 }
-.st-key-giris_panel .stButton button:hover,
-.st-key-giris_panel [data-testid="stFormSubmitButton"] button:hover{
-  background:linear-gradient(180deg,#245ab3,#16295c) !important;
-  border-color:#0f2a5e !important;
+.st-key-giris_panel [data-testid="stFormSubmitButton"] button p::after{content:"   ›";font-weight:700;}
+.st-key-giris_panel [data-testid="stFormSubmitButton"] button:hover,
+.st-key-giris_panel .stButton button:hover{
+  filter:brightness(1.05);transform:translateY(-1px);
+  box-shadow:0 0 34px 4px var(--g-parilti), 0 12px 34px -6px var(--g-parilti) !important;
 }
-/* Form kabini gorunmez olsun — panel zaten cam kutuyu cizer */
-.st-key-giris_panel [data-testid="stForm"]{
-  border:none !important;padding:0 !important;background:transparent !important;
+
+/* ── Alt satır (tasarımdaki taç simgeli bağlantının yeri) ── */
+.st-key-giris_panel .g-dip{display:flex;align-items:center;justify-content:center;gap:12px;
+  margin-top:44px;color:var(--g-yazi) !important;font-size:16.5px;font-weight:500;}
+.g-dip svg{width:24px;height:18px;fill:var(--g-yazi);}
+.st-key-giris_panel [data-testid="stAlert"]{border-radius:16px;margin-top:10px;}
+/* Kurulum ekranı (giriş bilgisi tanımlı değilken) */
+.st-key-giris_panel .g-ust{padding-top:40px;color:var(--g-soluk) !important;font-size:12px;letter-spacing:2px;text-transform:uppercase;}
+.st-key-giris_panel .g-mrk{color:var(--g-yazi) !important;font-family:"Archivo",sans-serif;font-weight:800;font-size:40px;margin:6px 0 4px;}
+.st-key-giris_panel .g-ust ~ .g-alt{margin:0 0 12px;}
+
+/* ── Tema düğmesi (ana ekrandaki ile aynı tercih) ── */
+html body a.g-tema{position:fixed;top:16px;right:20px;z-index:5;display:inline-flex;align-items:center;
+  padding:7px 14px;border-radius:999px;border:1px solid var(--g-kart-kenar);background:var(--g-tema-zemin);
+  font-size:12px;font-weight:600;text-decoration:none !important;cursor:pointer;}
+html body a.g-tema, html body a.g-tema span{color:var(--g-soluk) !important;}
+html body a.g-tema:hover span{color:var(--g-vurgu) !important;}
+.g-tema .g-t-acik{display:none;}
+html.ck-acik-tema .g-tema .g-t-acik{display:inline;}
+html.ck-acik-tema .g-tema .g-t-koyu{display:none;}
+
+@media (max-width: 520px){
+  .block-container{padding-left:12px !important;padding-right:12px !important;}
+  .st-key-giris_panel{padding:0 24px 36px !important;}
+  .g-bas{margin:0 -24px;padding:280px 30px 0;}
+  /* Harita ve düğümler 466 px'lik çizim üzerine kurulu: dar kartta birlikte küçülür */
+  .g-harita, .g-dugumler{right:auto;width:466px;transform:scale(0.78);transform-origin:0 0;}
+  .st-key-giris_panel .g-baslik{font-size:40px;}
 }
-.st-key-giris_panel .g-kucuk{margin-top:16px;}
 </style>
-""" % arka, unsafe_allow_html=True)
+""" % (koyu, acik, on_tema), unsafe_allow_html=True)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -722,16 +754,16 @@ def _bekleme_ekrani():
       .g-bekle{display:flex;flex-direction:column;align-items:center;
                justify-content:center;min-height:52vh;text-align:center;}
       .g-bekle .halka{width:34px;height:34px;margin-bottom:20px;border-radius:50%;
-        border:2px solid rgba(24,26,30,0.10);border-top-color:#2a78d6;
+        border:2px solid rgba(127,127,127,0.22);border-top-color:var(--g-vurgu);
         animation:gDon 0.9s linear infinite;}
       @keyframes gDon{to{transform:rotate(360deg);}}
-      .g-bekle .yazi{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:10px;
-        letter-spacing:2.6px;text-transform:uppercase;color:#46536b;margin-top:10px;}
+      .g-bekle .yazi{font-size:10px;letter-spacing:2.6px;text-transform:uppercase;
+        color:var(--g-soluk) !important;margin-top:10px;}
+      .g-bekle .marka{font-size:30px;font-weight:600;letter-spacing:1px;color:var(--g-yazi) !important;}
     </style>
     <div class="g-bekle">
       <div class="halka"></div>
-      <div style="font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:30px;color:#0f1f3d;
-                  font-weight:600;letter-spacing:1px;">SYNAPSE</div>
+      <div class="marka">SYNAPSE</div>
       <div class="yazi">Oturum doğrulanıyor</div>
     </div>
     """, unsafe_allow_html=True)
@@ -849,60 +881,70 @@ def _tani_ekrani(parola_hash: str):
 def _giris_formu(kullanici_ad: str, parola_hash: str):
     """Giriş ekranını basar. (st.stop() çağırmaz — çağıran karar verir.)"""
     import streamlit as st
-    _stil()
-    # Dış sütun kullanılmaz; panel genişliğini CSS'teki max-width belirler
-    # (dar ekranda sütun panelden ince kalıp tasarımı bozuyordu).
+    import streamlit.components.v1 as components
+    import tema_acik_demo
+    try:
+        tema = st.context.cookies.get("ck_tema")
+    except Exception:
+        tema = None
+    _stil(tema)
+    # Tema motoru (ana ekrandakiyle aynı tercih: localStorage + çerez "ck_tema")
+    components.html(tema_acik_demo.betik(), height=0)
+    st.markdown("<a class='g-tema' href='#' role='button' data-ck-eylem='tema'>"
+                "<span class='g-t-koyu'>☀ Aydınlık</span>"
+                "<span class='g-t-acik'>☾ Karanlık</span></a>", unsafe_allow_html=True)
     with st.container(key="giris_panel"):
-        sol, sag = st.columns([1.05, 1], gap="large")
+        # Lokasyon/santral sayıları BİLİNÇLİ OLARAK gösterilmez:
+        #   1) Giriş yapmamış ziyaretçiye kaç hastane izlendiği bilgisi sızar
+        #   2) Giriş sayfasının her açılışında Supabase sorgusu (egress) oluşur
+        # Harita ve düğüm etiketleri süstür; gerçek bir adres ya da konum taşımaz.
+        st.markdown(
+            "<div class='g-bas'>"
+            "<div class='g-harita'></div>"
+            "<svg class='g-dugumler' viewBox='0 0 466 340' aria-hidden='true'>"
+            "<polyline points='301,104 337,137 357,137'/><circle cx='301' cy='104' r='4.5'/>"
+            "<text x='369' y='145'>00.1</text>"
+            "<polyline points='155,212 127,245 102,245'/><circle cx='155' cy='212' r='4.5'/>"
+            "<text x='22' y='253'>00.1101</text>"
+            "</svg>"
+            "<div class='g-baslik'>HOŞ GELDİNİZ</div>"
+            "<p class='g-alt'>Lütfen kullanıcı adınızı<br>ve parolanızı girin</p>"
+            "</div>",
+            unsafe_allow_html=True)
 
-        with sol:
-            # Yalnızca sistemin çevrimiçi olduğu belirtilir.
-            # Lokasyon/santral sayıları BİLİNÇLİ OLARAK gösterilmez:
-            #   1) Giriş yapmamış ziyaretçiye kaç hastane izlendiği bilgisi sızar
-            #   2) Giriş sayfasının her açılışında Supabase sorgusu (egress) oluşur
-            st.markdown(
-                "<div class='g-sol'>"
-                "<div>"
-                "<div class='g-ust'>Acıbadem Sağlık Grubu</div>"
-                "<div class='g-mrk'>SYNAPSE</div>"
-                "<div class='g-alt'>Operasyonel Zeka</div>"
-                "</div>"
-                "<div class='g-istat'><span><span class='g-nokta'></span>Sistem</span>"
-                "<b>ÇEVRİMİÇİ</b></div>"
-                "</div>",
-                unsafe_allow_html=True)
-
-        with sag:
-            kilitli, kalan = _kilitli_mi()
-            if kilitli:
-                st.error("Çok fazla hatalı deneme. %d saniye sonra tekrar deneyin."
-                         % kalan)
-            else:
-                with st.form("giris_formu", clear_on_submit=False):
-                    ad = st.text_input("Kullanıcı Adı", key="giris_ad",
-                                       placeholder="kullanici.adi")
-                    pr = st.text_input("Parola", type="password", key="giris_pr",
-                                       placeholder="••••••••••")
-                    gonder = st.form_submit_button("Giriş Yap",
-                                                   use_container_width=True)
-                if gonder:
-                    # Kullanıcı adı da zamanlama-güvenli karşılaştırılır
-                    ad_ok = hmac.compare_digest(ad.strip(), kullanici_ad)
-                    if ad_ok and parola_dogrula(pr, parola_hash):
-                        _basari_kaydet()
-                        st.session_state["giris_ok"] = True
-                        st.session_state["giris_son_hareket"] = time.time()
-                        # Jeton burada üretilir ama çerez BİR SONRAKİ
-                        # çalıştırmada yazılır: st.rerun() hemen çağrıldığı
-                        # için bileşenin JS'i çalışmaya fırsat bulamaz.
-                        st.session_state["giris_jeton"] = _jeton_uret(
-                            parola_hash, OTURUM_SAAT * 3600)
-                        st.rerun()
-                    else:
-                        _hata_kaydet()
-                        st.error("Kullanıcı adı veya parola hatalı.")
-                st.markdown("<div class='g-kucuk'>Yetkisiz erişim girişimleri "
-                            "kayıt altına alınır</div>", unsafe_allow_html=True)
+        kilitli, kalan = _kilitli_mi()
+        if kilitli:
+            st.error("Çok fazla hatalı deneme. %d saniye sonra tekrar deneyin."
+                     % kalan)
+        else:
+            with st.form("giris_formu", clear_on_submit=False):
+                ad = st.text_input("Kullanıcı adı", key="giris_ad",
+                                   placeholder="Kullanıcı adını girin")
+                pr = st.text_input("Parola", type="password", key="giris_pr",
+                                   placeholder="Parolayı girin")
+                gonder = st.form_submit_button("Giriş yap",
+                                               use_container_width=True)
+            if gonder:
+                # Kullanıcı adı da zamanlama-güvenli karşılaştırılır
+                ad_ok = hmac.compare_digest(ad.strip(), kullanici_ad)
+                if ad_ok and parola_dogrula(pr, parola_hash):
+                    _basari_kaydet()
+                    st.session_state["giris_ok"] = True
+                    st.session_state["giris_son_hareket"] = time.time()
+                    # Jeton burada üretilir ama çerez BİR SONRAKİ
+                    # çalıştırmada yazılır: st.rerun() hemen çağrıldığı
+                    # için bileşenin JS'i çalışmaya fırsat bulamaz.
+                    st.session_state["giris_jeton"] = _jeton_uret(
+                        parola_hash, OTURUM_SAAT * 3600)
+                    st.rerun()
+                else:
+                    _hata_kaydet()
+                    st.error("Kullanıcı adı veya parola hatalı.")
+        # Tasarımdaki alt bağlantının yeri: dahili uygulamada abonelik yok,
+        # aynı satır güvenlik uyarısı olarak kullanılır.
+        st.markdown("<div class='g-dip'><svg viewBox='0 0 24 24' aria-hidden='true'>"
+                    "<path d='M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z'/></svg>"
+                    "Yetkisiz erişim kayıt altına alınır</div>", unsafe_allow_html=True)
 
 
 def cikis_yap():

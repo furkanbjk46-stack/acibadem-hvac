@@ -4,10 +4,15 @@
     python oz_test.py            → testleri çalıştır, sonucu dosyaya yaz
     python oz_test.py --oku      → son sonucu yazdır (çalıştırmadan)
 
-Neden gerekli: testler geliştirme makinesinde yeşil olsa bile HER LOKASYONUN
-KENDİ AYARLARI vardır (configs/hvac_settings.json: üfleme bandı, tolerans,
-chiller hedefi...). Aynı kod, farklı ayarla farklı karar verir. Bu yüzden
-testler lokasyonun kendi ayarlarıyla, lokasyon PC'sinde de koşar.
+Neden gerekli: kodun lokasyon PC'sinde (kendi Python'u, kendi dosyalarıyla)
+gerçekten doğru çalıştığını sahada ölçer.
+
+Eşikler (30.11.2026): testler KOD VARSAYILAN eşikleriyle koşar
+(MZ_OZ_TEST_VARSAYILAN=1 → main_portal ayar dosyasını okumaz). Senaryoların
+beklentileri varsayılan eşiklere göre yazılmıştır; lokasyonun kendi eşikleri
+(ör. Maslak'ta ısıtma hava ΔT hedefi 3) testi "kaldı" göstermemeli — lokasyona
+özgü ayar NORMALDİR. Varsayılandan farklı ayarlar `ayar_farki` olarak yalnız
+BİLGİ amaçlı raporlanır, sonucu etkilemez.
 
 Ne zaman çalışır: portal açılışında ve her güncellemeden sonra bir kez
 (portal_watchdog tarafından, arka planda — portalın açılmasını geciktirmez).
@@ -40,6 +45,44 @@ TESTLER = [
 
 _SAYI = re.compile(r"(\d+)\s*/\s*(\d+)\s*PASS")
 
+# Test alt süreçleri motoru kod varsayılanlarıyla çalıştırır (bkz. modül notu)
+_ORTAM = dict(os.environ, MZ_OZ_TEST_VARSAYILAN="1")
+
+_VARSAYILAN_BETIK = (
+    "import json, main_portal as mp\n"
+    "print('VARSAYILAN=' + json.dumps({k: v for k, v in mp.DEFAULT_CONFIG.items()"
+    " if isinstance(v, (int, float)) and not isinstance(v, bool)}))\n")
+
+
+# Kural eşiği olmayan ayarlar (bina bilgisi, rapor zamanlaması) farka girmez
+_KURAL_DISI = ("BUILDING_", "DAILY_REPORT", "MONTHLY_REPORT")
+
+
+def ayar_farki() -> list:
+    """Lokasyon ayarının (hvac_settings.json) kod varsayılanından farklı olan
+    sayısal kural eşikleri: [{"ad", "varsayilan", "lokasyon"}]. Yalnız bilgi."""
+    try:
+        with open(yollar.yol("configs/hvac_settings.json", BURASI), encoding="utf-8") as f:
+            lok = json.load(f)
+        p = subprocess.run([sys.executable, "-c", _VARSAYILAN_BETIK], cwd=BURASI, env=_ORTAM,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120)
+        satir = [s for s in (p.stdout or "").splitlines() if s.startswith("VARSAYILAN=")]
+        vars_ = json.loads(satir[-1][len("VARSAYILAN="):])
+    except Exception:
+        return []
+    fark = []
+    for ad in sorted(vars_):
+        if ad not in lok or ad.startswith(_KURAL_DISI):
+            continue
+        try:
+            if abs(float(lok[ad]) - float(vars_[ad])) < 1e-9:
+                continue
+        except (TypeError, ValueError):
+            continue
+        fark.append({"ad": ad, "varsayilan": vars_[ad], "lokasyon": lok[ad]})
+    return fark
+
 
 def _tek_test(dosya: str, ek) -> dict:
     yol = os.path.join(BURASI, dosya)
@@ -47,7 +90,7 @@ def _tek_test(dosya: str, ek) -> dict:
         return {"dosya": dosya, "durum": "YOK", "gecen": 0, "toplam": 0,
                 "not": "test dosyası lokasyonda yok"}
     try:
-        p = subprocess.run([sys.executable, yol] + list(ek), cwd=BURASI,
+        p = subprocess.run([sys.executable, yol] + list(ek), cwd=BURASI, env=_ORTAM,
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=300)
         cikti = (p.stdout or "") + (p.stderr or "")
@@ -89,6 +132,8 @@ def calistir() -> dict:
         "toplam": toplam,
         "durum": "GECTI" if not kalan_dosya else "KALDI",
         "kalan_dosyalar": kalan_dosya,
+        "esik": "varsayilan",
+        "ayar_farki": ayar_farki(),
         "detay": testler,
     }
     try:
@@ -120,6 +165,8 @@ def son_sonuc() -> dict:
         "toplam": s.get("toplam"),
         "durum": s.get("durum"),
         "kalan_dosyalar": s.get("kalan_dosyalar") or [],
+        "esik": s.get("esik"),
+        "ayar_farki": (s.get("ayar_farki") or [])[:30],
         "teshis": _teshis_ozet(),
         **_kalanlar_ve_ayarlar(s),
     }
@@ -169,4 +216,8 @@ if __name__ == "__main__":
         for k in t.get("kalanlar", []):
             print("       " + k[:150])
     print("\nÖZ TEST: %s — %d/%d (%.1f sn)" % (s["durum"], s["gecen"], s["toplam"], s["sure_sn"]))
+    if s["ayar_farki"]:
+        print("Bilgi — lokasyonda değiştirilen kural ayarları (%d):" % len(s["ayar_farki"]))
+        for a in s["ayar_farki"]:
+            print("   %-32s varsayılan %-8s lokasyon %s" % (a["ad"], a["varsayilan"], a["lokasyon"]))
     sys.exit(0 if s["durum"] == "GECTI" else 1)

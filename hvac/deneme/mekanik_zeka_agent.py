@@ -245,7 +245,18 @@ def k_talep_uretim(o):
 def k_oz_test(o):
     d = _json_oku(o, "configs", "oz_test_sonuc.json")
     if d.get("durum") == "GECTI":
-        return []
+        # Lokasyona özgü eşik normaldir: yalnız BİLGİ (alarm değil)
+        fark = d.get("ayar_farki") or []
+        if not fark:
+            return []
+        return [bulgu(
+            "oz_test", "ayar_farki", "bilgi", "Kurallar ve talimatlar",
+            "Lokasyonda değiştirilen kural ayarları var (%d)" % len(fark),
+            "kod varsayılan eşikleri",
+            ", ".join("%s %s→%s" % (a.get("ad"), a.get("varsayilan"), a.get("lokasyon")) for a in fark[:6]),
+            tekrar_adimi="Mekanik Zeka → Ayarlar",
+            olasi_yer="configs/hvac_settings.json (lokasyon ayarı; değiştirilmesi gerekmez)",
+            kanit={"ayar_farki": fark[:30]})]
     kalan = d.get("kalan_dosyalar") or [t.get("dosya") for t in d.get("testler", []) if t.get("durum") != "GECTI"]
     return [bulgu(
         "oz_test", "kaldi", "kritik", "Kurallar ve talimatlar",

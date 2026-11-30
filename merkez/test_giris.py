@@ -40,8 +40,12 @@ t0 = time.time(); giris._hata_kaydet(); gecen = time.time() - t0
 c('hatali denemede gecikme uygulanir (%.2f sn)' % gecen, gecen > 0.5)
 giris._durum['hata'] = 0
 
-# Arka plan gorseli
-c('arka plan gorseli mevcut', os.path.exists(giris._ARKAPLAN))
+# Tema renkleri: koyu ve aydinlik paletler ayni degiskenleri tanimlar
+# (birinde eksik kalan degisken o temada rengi bos birakirdi)
+import re as _re
+_dk = set(_re.findall(r'(--g-[a-z-]+):', giris._KOYU))
+_da = set(_re.findall(r'(--g-[a-z-]+):', giris._ACIK))
+c('tema paletleri ayni degiskenleri tanimlar', _dk == _da and len(_dk) > 15)
 
 hata = sum(1 for _, ok in T if not ok)
 print()

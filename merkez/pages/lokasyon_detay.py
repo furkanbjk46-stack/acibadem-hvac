@@ -2025,19 +2025,32 @@ with tab1:
             st.markdown("<div style='" + KART + "'><div style='" + LBL + "'>" + _ik.ikon("oto", 16) + "OTO-SET</div>"
                         + _govde + "</div>", unsafe_allow_html=True)
 
-        # ── Mekanik Zeka öz testi: lokasyonun KENDİ ayarlarıyla ──
+        # ── Mekanik Zeka öz testi: motor KOD VARSAYILAN eşikleriyle sınanır ──
+        # Lokasyona özgü eşikler normaldir; varsayılandan farklı olanlar yalnız
+        # BİLGİ olarak listelenir, sonucu "kaldı"ya çevirmez (30.11.2026).
         with sc2:
             if _oz_test:
                 _gecti = _oz_test.get("durum") == "GECTI"
                 _renk = "#0ca30c" if _gecti else "#d03b3b"
                 _kalan = ", ".join(str(d).replace("test_", "").replace(".py", "")
                                    for d in (_oz_test.get("kalan_dosyalar") or [])[:2])
+                _fark = _oz_test.get("ayar_farki") or []
+                _fark = _fark if isinstance(_fark, list) else []
+                _fark_html = ""
+                if _fark:
+                    import html
+                    _ipucu = " · ".join("%s: %s → %s" % (a.get("ad"), a.get("varsayilan"), a.get("lokasyon"))
+                                        for a in _fark[:30] if isinstance(a, dict))
+                    _fark_html = (f"<div title='{html.escape(_ipucu, quote=True)}' "
+                                  f"style='font-size:10px;color:#2a78d6;margin-top:4px;cursor:help;'>"
+                                  f"ⓘ Lokasyonda değiştirilen kural ayarları var ({len(_fark)}) — bilgi</div>")
                 _govde = (
                     f"<div style='font-size:15px;color:{_renk};font-weight:700;display:flex;align-items:center;gap:7px;'>"
                     f"{_ik.ikon('tamam' if _gecti else 'hata', 18, _renk)} {_oz_test.get('gecen')}/{_oz_test.get('toplam')} "
                     f"{'geçti' if _gecti else 'KALDI'}</div>"
                     + (f"<div style='font-size:10px;color:#d03b3b;margin-top:4px;'>{_kalan}</div>"
                        if _kalan else "")
+                    + _fark_html
                     + f"<div style='font-size:10px;color:#46536b;margin-top:4px;'>"
                       f"{str(_oz_test.get('zaman') or '')[:16].replace('T', ' ')}</div>"
                 )
