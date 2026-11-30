@@ -405,20 +405,32 @@ html body .g-cevrim{ display:inline-flex; align-items:center; gap:6px; padding:4
 .g-sol{ display:flex; flex-direction:column; align-items:center; text-align:center; }
 .g-hub{ position:relative; width:320px; height:320px; border-radius:50%; display:flex; flex-direction:column;
   align-items:center; justify-content:center; padding:24px; background:var(--g-halka); box-shadow:var(--g-halka-golge); }
-.g-hub .h1{ position:absolute; inset:16px; border-radius:50%; border:1px solid var(--g-halka-ic); pointer-events:none; }
-.g-hub .h2{ position:absolute; inset:36px; border-radius:50%; border:1px solid rgba(16,185,129,0.15); pointer-events:none; }
-.g-hub .n{ position:absolute; border-radius:50%; }
-.g-hub .n1{ top:40px; right:56px; width:8px; height:8px; background:#10b981; box-shadow:0 0 8px rgba(16,185,129,0.7); }
-.g-hub .n2{ bottom:56px; right:40px; width:8px; height:8px; background:rgba(59,130,246,0.8); }
-.g-hub .n3{ bottom:80px; left:36px; width:6px; height:6px; background:var(--g-nokta-sonuk); }
+/* Portal ana ekranındaki logo dairesiyle aynı hareket (ana_ekran_cark_demo .ck-disk):
+   dönen yörüngeler + üstlerinde gezen noktalar, süzülen GM rozeti, dışa yayılan yeşil halkalar */
+.g-hub .yr{ position:absolute; border-radius:50%; border:1px dashed var(--g-halka-ic); pointer-events:none;
+  will-change:transform; animation:gDon 70s linear infinite; }
+.g-hub .yr.y1{ inset:21%; border-color:rgba(16,185,129,0.28); }
+.g-hub .yr.y2{ inset:12%; border-style:solid; border-color:rgba(16,185,129,0.15); animation-duration:100s; animation-direction:reverse; }
+.g-hub .yr.y3{ inset:3%; border-color:rgba(59,130,246,0.25); animation-duration:140s; }
+.g-hub .yr > i{ position:absolute; top:-4px; left:calc(50% - 4px); width:8px; height:8px; border-radius:50%;
+  background:#10b981; box-shadow:0 0 10px rgba(16,185,129,0.8); }
+.g-hub .yr.y2 > i{ top:auto; bottom:-4px; background:#3b82f6; box-shadow:0 0 10px rgba(59,130,246,0.8); }
+@keyframes gDon{ to{ transform:rotate(360deg); } }
 html body .g-hub .g-hub-ad{ font-size:16px; font-weight:700; letter-spacing:.26em; color:var(--g-yazi) !important; line-height:1.25; }
 html body .g-hub .g-hub-alt{ font-size:10px; font-weight:600; letter-spacing:.24em; color:var(--g-soluk) !important; margin-top:2px; }
-.g-logo{ margin-top:16px; width:96px; height:96px; border-radius:16px; display:flex; align-items:center; justify-content:center;
-  background:linear-gradient(145deg,#212b5e 0%,#171e42 100%); z-index:1; animation:gNabiz 3.6s ease-in-out infinite; }
-.g-logo svg{ width:48px; height:48px; }
-@keyframes gNabiz{
-  0%,100%{ box-shadow:0 0 0 5px rgba(16,185,129,0.2), 0 0 26px 5px rgba(16,185,129,0.34), 0 10px 24px -6px rgba(23,30,66,0.5); }
-  50%{ box-shadow:0 0 0 8px rgba(16,185,129,0.28), 0 0 36px 9px rgba(16,185,129,0.48), 0 10px 24px -6px rgba(23,30,66,0.5); } }
+.g-logo{ position:relative; margin-top:16px; width:96px; height:96px; border-radius:20%; display:flex; align-items:center;
+  justify-content:center; background:#1f2559; border:2.5px solid rgba(12,163,12,0.55); z-index:1;
+  box-shadow:0 2px 6px rgba(19,50,115,0.35), 0 0 22px rgba(12,163,12,0.45), 0 0 70px 6px rgba(12,163,12,0.14);
+  animation:gGmSuz 3s ease-in-out infinite; }
+.g-logo::before, .g-logo::after{ content:""; position:absolute; left:50%; top:50%; width:112%; height:112%; border-radius:50%;
+  border:2px solid #0ca30c; pointer-events:none; transform:translate(-50%,-50%) scale(.6); opacity:0;
+  animation:gGmHalka 2.4s ease-out infinite; }
+.g-logo::after{ animation-delay:1.2s; }
+.g-logo svg{ width:78%; height:78%; overflow:visible; }
+@keyframes gGmHalka{ 0%{ transform:translate(-50%,-50%) scale(.6); opacity:.85; } 100%{ transform:translate(-50%,-50%) scale(1.55); opacity:0; } }
+@keyframes gGmSuz{ 0%,100%{ transform:translateY(0); filter:drop-shadow(0 0 0 rgba(12,163,12,0)); }
+  50%{ transform:translateY(-3px); filter:drop-shadow(0 0 11px rgba(12,163,12,0.67)); } }
+@media (prefers-reduced-motion: reduce){ .g-hub .yr, .g-logo, .g-logo::before, .g-logo::after{ animation:none !important; } }
 html body .g-hub .g-hap{ margin-top:20px; padding:2px 12px; border-radius:6px; background:var(--g-hap); border:1px solid var(--g-hap-kenar);
   font-size:11px; font-weight:500; color:var(--g-hap-yazi) !important; z-index:1; }
 html body .g-hub .g-lejant{ margin-top:6px; display:flex; gap:12px; font-size:11px; font-weight:600; color:var(--g-soluk) !important; z-index:1; }
@@ -621,7 +633,8 @@ html body a.g-modal-tamam:hover{ background:var(--g-dugme-ust); }
   .st-key-giris_sahne [data-testid="stColumn"]{ width:100% !important; flex:1 1 100% !important; }
   .st-key-giris_panel{ margin:0 auto !important; padding:24px !important; }
   .g-hub{ width:256px; height:256px; }
-  .g-logo{ width:80px; height:80px; } .g-logo svg{ width:40px; height:40px; }
+  .g-logo{ width:80px; height:80px; }
+  html body .g-hub .g-lejant{ gap:8px; font-size:10px; }
   .g-mini .d{ font-size:12px !important; }
   html body .st-key-giris_panel .g-kart-baslik{ font-size:20px; }
   .g-ust-bar .g-cevrim{ display:none; }
@@ -1092,6 +1105,24 @@ _IK_YARDIM = "<circle cx='12' cy='12' r='10'/><path d='M9.09 9a3 3 0 0 1 5.83 1c
 _IK_BINA = ("<path d='M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z'/><path d='M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"
             "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4'/>")
 
+# Portal ana ekranındaki Genel Müdürlük rozetinin A'sı (ana_ekran_cark_demo.GM_A ile aynı):
+# beyaz A, üstünden geçen ışık, kenarında dolaşan açık mavi çizgi
+_GM_A = "M17.8 83L50.1 17L82.3 83L73.4 83L50.1 35.5L26.9 83Z"
+_GM_A_SVG = (
+    "<svg viewBox='0 0 100 100' aria-label='Acıbadem' role='img'>"
+    "<defs><clipPath id='gAKes'><path d='" + _GM_A + "'/></clipPath>"
+    "<linearGradient id='gIsik' x1='0' x2='1' y1='0' y2='0'>"
+    "<stop offset='0' stop-color='#7dd3fc' stop-opacity='0'/>"
+    "<stop offset='.5' stop-color='#e0f2fe' stop-opacity='.95'/>"
+    "<stop offset='1' stop-color='#7dd3fc' stop-opacity='0'/></linearGradient></defs>"
+    "<path d='" + _GM_A + "' fill='#ffffff'/>"
+    "<g clip-path='url(#gAKes)'><rect x='-40' y='0' width='34' height='100' fill='url(#gIsik)' transform='skewX(-18)'>"
+    "<animateTransform attributeName='transform' type='translate' additive='sum' values='0 0;150 0;150 0' "
+    "keyTimes='0;.55;1' dur='3.2s' repeatCount='indefinite'/></rect></g>"
+    "<path d='" + _GM_A + "' fill='none' stroke='#7dd3fc' stroke-width='2' stroke-linejoin='round' "
+    "pathLength='300' stroke-dasharray='46 254'><animate attributeName='stroke-dashoffset' "
+    "from='0' to='-300' dur='4s' repeatCount='indefinite'/></path></svg>")
+
 # Alt doktaki Sunucu / Destek pencereleri ve canlı saat. Betik ÜST belgeye <script>
 # olarak eklenir (iframe her çizimde yenilenir; dinleyici ona bağlı kalırsa ölür).
 # Gecikme gerçek ölçümdür: _stcore/health isteğinin gidiş-dönüş süresi.
@@ -1242,9 +1273,11 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
         with sol:
             if oz:
                 hap = "%d lokasyon" % oz["toplam"]
+                # Portal ana ekranıyla aynı anlam: yeşil çevrimiçi, kırmızı ping eski,
+                # gri hiç ping kaydı yok (canli_izleme.baglanti_durumu)
                 lejant = ("<span><i style='background:#10b981'></i>%d aktif</span>"
-                          "<span><i style='background:#f43f5e'></i>%d hata</span>"
-                          "<span><i style='background:#94a3b8'></i>%d beklemede</span>"
+                          "<span><i style='background:#f43f5e'></i>%d çevrimdışı</span>"
+                          "<span><i style='background:#94a3b8'></i>%d kurulmadı</span>"
                           % (oz["aktif"], oz["hata"], oz["bekleme"]))
             else:
                 hap = "Synapse · Operasyonel Zeka"
@@ -1253,12 +1286,10 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
                           "<span><i style='background:#94a3b8'></i>tasarruf</span>")
             st.markdown(
                 "<div class='g-sol'><div class='g-hub'>"
-                "<div class='h1'></div><div class='h2'></div>"
-                "<span class='n n1'></span><span class='n n2'></span><span class='n n3'></span>"
+                "<div class='yr y3'><i></i></div><div class='yr y2'><i></i></div><div class='yr y1'></div>"
                 "<div style='z-index:1'><div class='g-hub-ad'>ACIBADEM</div>"
                 "<div class='g-hub-alt'>SAĞLIK GRUBU</div></div>"
-                "<div class='g-logo'><svg viewBox='0 0 48 48' fill='none' aria-hidden='true'>"
-                "<path d='M24 10L11 37H16.4L24 20.6L31.6 37H37L24 10Z' fill='#ffffff'/></svg></div>"
+                "<div class='g-logo'>" + _GM_A_SVG + "</div>"
                 "<div class='g-hap'>" + hap + "</div>"
                 "<div class='g-lejant'>" + lejant + "</div>"
                 "</div>"
