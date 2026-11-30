@@ -620,6 +620,18 @@ html body a.g-modal-tamam{ padding:8px 16px; border-radius:12px; font-size:12px;
   background:var(--g-dugme); color:#ffffff !important; }
 html body a.g-modal-tamam:hover{ background:var(--g-dugme-ust); }
 
+/* Geniş ekran: içerik ortada dar kalmasın, sayfaya yayılsın (hatlar _DOK_BETIK'te yeniden çizilir) */
+@media (min-width: 1500px){
+  .block-container{ max-width:min(1680px, 90vw) !important; }
+  .st-key-giris_sahne [data-testid="stHorizontalBlock"]{ gap:80px !important; }
+  .g-hub{ width:380px; height:380px; }
+  .g-logo{ width:112px; height:112px; }
+  html body .g-hub .g-hub-ad{ font-size:18px; }
+  html body .g-hub .g-lejant{ font-size:12px; }
+  .g-mini3{ max-width:520px; }
+  .st-key-giris_panel{ max-width:500px !important; }
+}
+
 /* Kısa pencere (ekran ölçeği %125, küçük dizüstü): sahne ve dok tek ekrana sığsın diye
    bütün içerik orantılı küçülür; doğal yükseklik ≈ 740 px */
 @media (min-width: 901px) and (max-height: 800px){ .block-container{ zoom:.9; } }
@@ -1085,17 +1097,20 @@ _IK_AY = "<path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/>"
 # Arka plandaki ağ eğrileri: göbekten (sol) karta (sağ) akan telemetri hatları
 _AG_SVG = (
     "<div class='g-ag' aria-hidden='true'><svg viewBox='0 0 1440 900' preserveAspectRatio='xMidYMid slice' fill='none'>"
-    "<path d='M 380 450 C 560 450, 560 190, 820 190' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
-    "<path d='M 380 450 C 560 450, 580 310, 820 310' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
-    "<path d='M 380 450 C 560 450, 580 590, 820 590' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
-    "<path d='M 380 450 C 560 450, 560 720, 820 720' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
-    "<path d='M 380 450 C 570 450, 590 450, 820 450' stroke='var(--g-cizgi-aktif)' stroke-opacity='0.35' stroke-width='2'/>"
-    "<path class='g-akis' d='M 380 450 C 570 450, 590 450, 820 450' stroke='var(--g-cizgi-aktif)' stroke-width='2'/>"
-    "<path d='M 380 450 C 560 450, 600 370, 820 370' stroke='var(--g-cizgi-aktif)' stroke-opacity='0.22' stroke-width='1.5'/>"
-    "<circle cx='820' cy='450' r='4' fill='var(--g-cizgi-aktif)' fill-opacity='0.7'/>"
-    "<circle cx='820' cy='370' r='3' fill='var(--g-cizgi-aktif)' fill-opacity='0.45'/>"
-    "<circle cx='820' cy='190' r='2.5' fill='var(--g-cizgi-sonuk)'/>"
-    "<circle cx='820' cy='720' r='2.5' fill='var(--g-cizgi-sonuk)'/>"
+    # data-dy: hattın kartta bittiği yerin göbek merkezine uzaklığı (1440×900 tasarımında),
+    # data-c: ikinci kontrol noktasının yatay oranı. _DOK_BETIK bunlarla hatları gerçek göbek
+    # ve kart konumuna göre yeniden çizer (geniş ekranda kart sağa kaydığında kopmasın).
+    "<path data-dy='-260' data-c='.41' d='M 380 450 C 560 450, 560 190, 820 190' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
+    "<path data-dy='-140' data-c='.45' d='M 380 450 C 560 450, 580 310, 820 310' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
+    "<path data-dy='140' data-c='.45' d='M 380 450 C 560 450, 580 590, 820 590' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
+    "<path data-dy='270' data-c='.41' d='M 380 450 C 560 450, 560 720, 820 720' stroke='var(--g-cizgi-sonuk)' stroke-width='1.4'/>"
+    "<path data-dy='0' data-c='.48' d='M 380 450 C 570 450, 590 450, 820 450' stroke='var(--g-cizgi-aktif)' stroke-opacity='0.35' stroke-width='2'/>"
+    "<path class='g-akis' data-dy='0' data-c='.48' d='M 380 450 C 570 450, 590 450, 820 450' stroke='var(--g-cizgi-aktif)' stroke-width='2'/>"
+    "<path data-dy='-80' data-c='.5' d='M 380 450 C 560 450, 600 370, 820 370' stroke='var(--g-cizgi-aktif)' stroke-opacity='0.22' stroke-width='1.5'/>"
+    "<circle data-dy='0' cx='820' cy='450' r='4' fill='var(--g-cizgi-aktif)' fill-opacity='0.7'/>"
+    "<circle data-dy='-80' cx='820' cy='370' r='3' fill='var(--g-cizgi-aktif)' fill-opacity='0.45'/>"
+    "<circle data-dy='-260' cx='820' cy='190' r='2.5' fill='var(--g-cizgi-sonuk)'/>"
+    "<circle data-dy='270' cx='820' cy='720' r='2.5' fill='var(--g-cizgi-sonuk)'/>"
     "</svg></div>")
 
 
@@ -1157,9 +1172,30 @@ _DOK_BETIK = r"""
     var m = p(n.getDate()) + '.' + p(n.getMonth()+1) + '.' + n.getFullYear() + ' ' + p(n.getHours()) + ':' + p(n.getMinutes());
     D.querySelectorAll('.g-saat').forEach(function(e){ e.textContent = m; });
   }
-  W.__gYenile = function(){ yaz(); saat(); };
+  // Ağ hatlarını göbek merkezinden kartın sol kenarına gerçek konumlarla çizer
+  W.__gHat = function(){
+    var svg = D.querySelector('.g-ag svg'), hub = D.querySelector('.g-hub'), kart = D.querySelector('.st-key-giris_panel');
+    if (!svg || !hub || !kart) { return; }
+    var s = svg.getBoundingClientRect(), h = hub.getBoundingClientRect(), k = kart.getBoundingClientRect();
+    if (!s.width || !h.width || !k.width || k.left <= h.right) { return; }
+    svg.setAttribute('viewBox', '0 0 ' + s.width + ' ' + s.height);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    var hx = h.left + h.width / 2 - s.left, hy = h.top + h.height / 2 - s.top, kx = k.left - s.left;
+    var olc = k.height / 560, dx = kx - hx, r = function(v){ return Math.round(v * 10) / 10; };
+    svg.querySelectorAll('path[data-dy]').forEach(function(p){
+      var y = hy + parseFloat(p.getAttribute('data-dy')) * olc, c2 = parseFloat(p.getAttribute('data-c'));
+      p.setAttribute('d', 'M ' + r(hx) + ' ' + r(hy) + ' C ' + r(hx + dx * .41) + ' ' + r(hy) + ', '
+        + r(hx + dx * c2) + ' ' + r(y) + ', ' + r(kx) + ' ' + r(y));
+    });
+    svg.querySelectorAll('circle[data-dy]').forEach(function(c){
+      c.setAttribute('cx', r(kx)); c.setAttribute('cy', r(hy + parseFloat(c.getAttribute('data-dy')) * olc));
+    });
+  };
+  W.__gYenile = function(){ yaz(); saat(); W.__gHat(); setTimeout(W.__gHat, 400); };
   if (W.__gDokKurulu) { return; }
   W.__gDokKurulu = true;
+  W.addEventListener('resize', function(){ W.__gHat(); });
+  [300, 1000, 2500].forEach(function(ms){ setTimeout(W.__gHat, ms); });
   setInterval(saat, 15000);
   setInterval(W.__gOlc, 30000);
   function kapat(){ var m = D.getElementById('g-modal'); if (m) { m.remove(); } }
