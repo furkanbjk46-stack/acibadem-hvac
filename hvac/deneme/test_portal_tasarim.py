@@ -72,7 +72,10 @@ c("karşılaştırma seçilen iki aya göre",
 
 # ── Enerji diyagramı: Synapse kart dili ──
 c("diyagramda emoji başlık kalmadı", "🏢 Bina Genel" not in PORTAL and "⚙️ Bina Mekanik" not in PORTAL)
-c("diyagram Synapse simgeleri", '("CHILLER", "sogutma", [' in PORTAL and "_ik('trdp', 16)" in PORTAL)
+# 30.11.2026: yerleşim enerji_diyagrami.py'ye taşındı (grup simgesi orada, kartta _ik ile çizilir)
+import enerji_diyagrami as _ED  # noqa: E402
+c("diyagram Synapse simgeleri", _ED._ESKI_GRUP_SIMGE.get("CHILLER") == "sogutma"
+  and "_ik('trdp', 16)" in PORTAL and "_ed_yer.topoloji(" in PORTAL)
 
 # ── Simge modülü: Synapse'tekinin AYNISI (ayrışmasın) ──
 _merkez = os.path.join(BURASI, "..", "..", "merkez", "ikonlar.py")

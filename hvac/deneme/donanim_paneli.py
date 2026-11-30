@@ -66,6 +66,12 @@ def _sutun_ayari_tur(tur):
                                            "kontrol (okunur, hiçbir toplama girmez)"),
             "KRİTİK": cc.SelectboxColumn("KRİTİK", options=list(D.EVET_HAYIR),
                                          help="Evet: okunamazsa agent kritik sorun sayar"),
+            "DİYAGRAM": cc.SelectboxColumn("DİYAGRAM", options=list(D.DIYAGRAM_YERLERI),
+                                           help="Enerji Diyagramı'ndaki yeri. Boş = otomatik: trafo → Bina Genel, "
+                                                "chiller → Bina Mekanik; diğerleri 'Diğer sayaçlar'da kalır"),
+            "GRUP": cc.TextColumn("GRUP", width="medium",
+                                  help="Trafo dışındaki sayacın diyagramdaki grubu (ör. MCC PANOLARI, SOĞUTMA "
+                                       "KULELERİ). Aynı grubu yazan sayaçlar bir arada görünür; boş = türün grubu"),
             "NOT": cc.TextColumn("NOT", width="large"),
         }
     tam = {a: cc.NumberColumn(a, step=1, format="%d", min_value=0) for a in D.TAMSAYI}

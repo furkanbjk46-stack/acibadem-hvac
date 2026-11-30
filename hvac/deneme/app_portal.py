@@ -3336,38 +3336,15 @@ with st.container(key="enerji_sekmeler"):
     tab_diyagram, tab1, tab2, tab3, tab4, tab5, tab6, tab_donanim = st.tabs(TAB_NAMES)
 
 # ══════════════════════════════════════════════════════════════════
-# ENERJİ DİYAGRAMI — lokasyona özgü enerji topolojisi (şimdilik Maslak)
+# ENERJİ DİYAGRAMI — her lokasyonda aynı iskelet (kullanıcı kararı 30.11.2026)
+# Yerleşim sabit yazılmaz: ayar/sayaclar.json'dan oluşur (enerji_diyagrami.topoloji).
+# Personel Lokasyon Donanımı'ndan sayaç ekledikçe diyagram dolar; sayacın yeri
+# paneldeki DİYAGRAM / GRUP sütunlarından, boşsa otomatik (Maslak eski görünümü korunur).
 # Toplam değerler recalc() ile aynı mantık:
-#   Toplam Şebeke      = ölçülen TRDP'lerin toplamı (alt sayaç yedeği YOK)
-#   Hastane Genel Top. = Şebeke + Kojen Üretim
+#   Hastane Genel Top. = Şebeke + Kojen Üretim (yeni kural; eski günlerde trafo kuralı)
 #   Çip %'leri Hastane Genel Toplam üzerinden hesaplanır.
 # ══════════════════════════════════════════════════════════════════
-ENERJI_TOPOLOJI = {
-    "maslak": {
-        "genel":   [("TRDP-1", "TRDP1_kWh"), ("TRDP-3", "TRDP3_kWh")],
-        "mekanik": [("TRDP-2", "TRDP2_kWh"), ("TRDP-4", "TRDP4_kWh")],
-        "kumeler": [
-            ("MCC PANOLARI (SIEMENS)", "mcc", [
-                ("2BK-D01", "MCC_2BK_D01_kWh"), ("2BK-D02", "MCC_2BK_D02_kWh"),
-                ("4BK-E01", "MCC_4BK_E01_kWh"), ("4BK-E02", "MCC_4BK_E02_kWh"),
-                ("4BK-F01", "MCC_4BK_F01_kWh"),
-                ("CK-D01", "MCC_CK_D01_kWh"), ("CK-E01", "MCC_CK_E01_kWh"), ("CK-F01", "MCC_CK_F01_kWh"),
-            ]),
-            ("MCC PANOLARI (JANITZA)", "mcc", [
-                ("MCC-1", "MCC1_kWh"), ("MCC-2", "MCC2_kWh"), ("MCC-3", "MCC3_kWh"),
-                ("MCC-4", "MCC4_kWh"), ("MCC-5", "MCC5_kWh"), ("MCC-6", "MCC6_kWh"),
-                ("MCC-7", "MCC7_kWh"),
-            ]),
-            ("SOĞUTMA KULELERİ", "sogutma", [
-                ("KULE-01", "Kule1_kWh"), ("KULE-02", "Kule2_kWh"), ("KULE-03", "Kule3_kWh"),
-            ]),
-            ("CHILLER", "sogutma", [
-                ("CH-1", "Chiller1_kWh"), ("CH-2", "Chiller2_kWh"), ("CH-3", "Chiller3_kWh"),
-                ("CH-4", "Chiller4_kWh"), ("CH-5", "Chiller5_kWh"),
-            ]),
-        ],
-    },
-}
+import enerji_diyagrami as _ed_yer
 
 
 def _ed_num(v) -> str:
@@ -3394,10 +3371,7 @@ def _ed_val(row, col):
 
 
 def _enerji_diyagrami_render(df_kaynak, lok_id):
-    topo = ENERJI_TOPOLOJI.get(lok_id)
-    if topo is None:
-        st.info("Bu lokasyon için enerji diyagramı henüz tanımlı değil. (Topoloji lokasyona özgüdür.)")
-        return
+    topo = _ed_yer.topoloji(_SAYAC_LISTESI)
     if df_kaynak is None or df_kaynak.empty:
         st.warning("Enerji verisi bulunamadı.")
         return
@@ -3427,13 +3401,11 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
 
     # ── Toplamlar ──
     bina_genel = sum((_ed_val(row, c) or 0) for _, c in topo["genel"])
-    trdp2 = _ed_val(row, "TRDP2_kWh") or 0
-    trdp4 = _ed_val(row, "TRDP4_kWh") or 0
     # Mekanik taraf YALNIZCA kendi trafolarından okunur. Alt sayaç (MCC/Chiller)
     # toplamı yedek olarak KULLANILMAZ: o sayaçlar kaynağa bakmadan tüketimi
     # ölçer, kojen çalışırken yükü kojen besler; şebekeye eklenip üstüne kojen
     # de toplanınca aynı enerji iki kez sayılıyordu (recalc() açıklaması).
-    bina_mekanik = trdp2 + trdp4
+    bina_mekanik = sum((_ed_val(row, c) or 0) for _, c in topo["mekanik"])
     trafo_toplam = bina_genel + bina_mekanik
     # Kojen = Kojen-1..4 toplamı (recalc / enerji_hesap, 27.10.2026). Kojen OG
     # baradan trafolara karışık beslenir: dört trafo ölçülmüşse trafo toplamı
@@ -3460,8 +3432,8 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         _sebeke_lbl = "Şebeke (TRDP 1-4)"
     # Kojen kırılımı: yalnız değeri olan kojenler (okunmayan uydurulmaz)
     _kojen_kirilim = " · ".join(
-        f"K{_i} {_ed_num(_ed_val(row, f'Kojen{_i}_kWh'))}"
-        for _i in range(1, 5) if (_ed_val(row, f"Kojen{_i}_kWh") or 0) > 0)
+        f"{_html_kac(_a)} {_ed_num(_ed_val(row, _c))}"
+        for _a, _c in topo["uretim"] if (_ed_val(row, _c) or 0) > 0)
 
     def _pct(x):
         return f"%{(x / hastane_genel * 100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
@@ -3554,18 +3526,20 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
     def _panel(kume, barcls):
         if not kume:
             return ""
-        ad, _simge, chips = kume
+        ad, _simge, _taraf, chips = kume
         grup = sum((_ed_val(row, c) or 0) for _, c in chips)
-        cells = "".join(_cell(a, c) for a, c in chips)
+        cells = "".join(_cell(_html_kac(a), c) for a, c in chips)
         return ("<div class='gcard' style='margin-top:18px;'>"
-                f"<div class='ptitle'><span class='bar {barcls}'></span>{_ik(_simge, 16)}{ad} — "
+                f"<div class='ptitle'><span class='bar {barcls}'></span>{_ik(_simge, 16)}{_html_kac(ad)} — "
                 f"<span class='cpct'>{_pct(grup)}</span></div>"
                 "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));"
                 f"gap:10px;margin-top:14px;'>{cells}</div></div>")
 
     def _section(title, total, accent, trdp_list, note="", simge=""):
         pccls = "pcblue" if accent == "blue" else "pcamber"
-        cards = "".join(_trdp(a, c, accent) for a, c in trdp_list)
+        cards = "".join(_trdp(_html_kac(a), c, accent) for a, c in trdp_list) or (
+            "<div class='hsub' style='font-size:11px;letter-spacing:0;padding:6px 0;'>Bu tarafta henüz trafo yok — "
+            "Lokasyon Donanımı'ndan trafo ekleyip DİYAGRAM sütununda yerini seçin.</div>")
         return ("<div class='gcard'>"
                 "<div style='display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:18px;'>"
                 f"<div class='sectitle'>{_ik(simge, 18) if simge else ''}{title}{note}</div>"
@@ -3574,12 +3548,10 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
                 f"<div class='{pccls}' style='font-size:12px;'>{_pct(total)}</div></div></div>"
                 f"<div style='display:flex;gap:14px;'>{cards}</div></div>")
     # ── Küme eşlemesi (sol sütun: Siemens MCC + Kuleler · sağ sütun: Janitza MCC + Chiller) ──
-    _mek_kaynak = "ölçülen TRDP-2/4" if (trdp2 > 0 and trdp4 > 0) else "alt sayaç toplamı"
-    _km = {k[0]: k for k in topo["kumeler"]}
-    _siemens = _km.get("MCC PANOLARI (SIEMENS)")
-    _janitza = _km.get("MCC PANOLARI (JANITZA)")
-    _kule = _km.get("SOĞUTMA KULELERİ")
-    _chiller = _km.get("CHILLER")
+    _mek_kaynak = _ed_yer.trafo_notu([a for a, _ in topo["mekanik"]],
+                                     [_ed_val(row, c) for _, c in topo["mekanik"]])
+    _sol_kume = "".join(_panel(k, "bblue") for k in topo["kumeler"] if k[2] == _ed_yer.GENEL)
+    _sag_kume = "".join(_panel(k, "bamber") for k in topo["kumeler"] if k[2] == _ed_yer.MEKANIK)
     _date_txt = _sec.strftime("%d.%m.%Y")
     _hava_txt = f" · 🌡 {_dis_hava:.1f}°C" if _dis_hava is not None else ""
 
@@ -3615,32 +3587,29 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         # Sol sütun
         "<div style='flex:1;'>"
         + _section("Bina Genel Tüketim", bina_genel, "blue", topo["genel"], simge="trdp")
-        + _panel(_siemens, "bblue")
-        + _panel(_kule, "bblue")
+        + _sol_kume
         + "</div>"
         # Sağ sütun
         "<div style='flex:1;'>"
         + _section(
             "Bina Mekanik Tüketim", bina_mekanik, "amber", topo["mekanik"],
-            note=f" <span class='hsub'>({_mek_kaynak})</span>", simge="mcc",
+            note=(f" <span class='hsub'>({_mek_kaynak})</span>" if _mek_kaynak else ""), simge="mcc",
         )
-        + _panel(_janitza, "bamber")
-        + _panel(_chiller, "bamber")
+        + _sag_kume
         + "</div>"
         "</div>"
         # ── Açıklama ──
         "<div class='hsub' style='font-size:9px;margin-top:18px;letter-spacing:0;'>"
         "Mor = Şebeke · Yeşil = Kojen · Sarı = Hastane Genel Toplam'a oran · "
-        "Birim: kWh/gün · TRDP-1/3/4 otomatik (Modbus) · TRDP-2 manuel girilir; "
-        "ikisi birden ölçülene kadar mekanik kısım alt sayaç toplamından hesaplanır."
+        "Birim: kWh/gün · Sayaçların yeri Lokasyon Donanımı'ndaki DİYAGRAM / GRUP sütunlarından gelir "
+        "(boş = otomatik: trafo → Bina Genel, chiller → Bina Mekanik)."
         "</div>"
         "</div></div>"
     )
     st.markdown(html, unsafe_allow_html=True)
 
     # ── Diyagramda yeri olmayan sayaçlar (panelden eklenen; ör. kontrol sayacı) ──
-    _yerli = {c for _, c in topo["genel"] + topo["mekanik"]} | {c for _, _, l in topo["kumeler"] for _, c in l}         | {"Kojen%d_kWh" % _i for _i in range(1, 5)}
-    _digerleri = [s for s in _SAYAC_LISTESI if s["sutun"] not in _yerli and s.get("tur") != "sebeke"]
+    _digerleri = topo["yersiz"]
     if _digerleri:
         _cipler = "".join(
             "<div style='background:#fff;border:1px solid rgba(19,50,115,.14);border-radius:10px;padding:8px 12px;"
@@ -3652,8 +3621,8 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
             for s in _digerleri)
         st.markdown(
             "<div style='margin-top:14px;'><div class='bdlbl' style='margin-bottom:6px;'>Diğer sayaçlar "
-            "<span class='hsub' style='font-size:10px;letter-spacing:0;'>(diyagramda yeri yok — Lokasyon "
-            "Donanımı'ndan eklenen)</span></div><div style='display:flex;flex-wrap:wrap;gap:10px;'>"
+            "<span class='hsub' style='font-size:10px;letter-spacing:0;'>(diyagramda yeri seçilmemiş — Lokasyon "
+            "Donanımı'nda DİYAGRAM sütunundan yer seçin)</span></div><div style='display:flex;flex-wrap:wrap;gap:10px;'>"
             + _cipler + "</div></div>", unsafe_allow_html=True)
 
 
