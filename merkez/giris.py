@@ -608,6 +608,12 @@ html body a.g-modal-tamam{ padding:8px 16px; border-radius:12px; font-size:12px;
   background:var(--g-dugme); color:#ffffff !important; }
 html body a.g-modal-tamam:hover{ background:var(--g-dugme-ust); }
 
+/* Kısa pencere (ekran ölçeği %125, küçük dizüstü): sahne ve dok tek ekrana sığsın diye
+   bütün içerik orantılı küçülür; doğal yükseklik ≈ 740 px */
+@media (min-width: 901px) and (max-height: 800px){ .block-container{ zoom:.9; } }
+@media (min-width: 901px) and (max-height: 720px){ .block-container{ zoom:.82; padding-top:12px !important; } }
+@media (min-width: 901px) and (max-height: 640px){ .block-container{ zoom:.74; } }
+
 @media (max-width: 900px){
   .block-container{ padding:16px 16px 24px !important; }
   .st-key-giris_sahne{ min-height:0; }
