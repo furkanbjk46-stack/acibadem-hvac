@@ -326,6 +326,8 @@ _KOYU = """
   --g-alan:rgba(15,23,42,0.8); --g-alan-kenar:#334155; --g-alan-yazi:#ffffff; --g-ipucu:#64748b;
   --g-dugme:#0f9d76; --g-dugme-ust:#0d8262; --g-dugme-golge:0 4px 10px -2px rgba(6,78,59,0.30);
   --g-dok-ust:#1e293b; --g-tema-ikon:#fbbf24;
+  --g-sekme-zemin:rgba(30,41,59,0.8); --g-sekme-kenar:rgba(51,65,85,0.8); --g-sekme-aktif:#0f172a;
+  --g-demo-zemin:#1e293b; --g-sso-ik-zemin:rgba(16,185,129,0.15); --g-sso-ik:#34d399;
 """
 _ACIK = """
   --g-zemin:#f2f6f9;
@@ -344,6 +346,8 @@ _ACIK = """
   --g-alan:rgba(255,255,255,0.9); --g-alan-kenar:#e2e8f0; --g-alan-yazi:#0f172a; --g-ipucu:#94a3b8;
   --g-dugme:#1b234d; --g-dugme-ust:#263266; --g-dugme-golge:0 4px 10px -2px rgba(27,35,77,0.15);
   --g-dok-ust:#f1f5f9; --g-tema-ikon:#1b234d;
+  --g-sekme-zemin:rgba(241,245,249,0.9); --g-sekme-kenar:rgba(226,232,240,0.8); --g-sekme-aktif:#ffffff;
+  --g-demo-zemin:#f1f5f9; --g-sso-ik-zemin:rgba(27,35,77,0.10); --g-sso-ik:#1b234d;
 """
 
 # Alan simgeleri (kullanıcı / kilit) — iki temada aynı gri (#94a3b8)
@@ -368,7 +372,7 @@ html, body{ background:var(--g-zemin) !important; }
 [data-testid="stDecoration"], [data-testid="stToolbar"],
 [data-testid="stSidebarCollapsedControl"], [data-testid="InputInstructions"]{ display:none !important; }
 footer, #MainMenu{ visibility:hidden; }
-.block-container{ max-width:1152px !important; padding:20px 24px 96px !important; position:relative; z-index:1; }
+.block-container{ max-width:1152px !important; padding:20px 24px 24px !important; position:relative; z-index:1; }
 
 /* Arka plan ağ eğrileri (SCADA) */
 .g-ag{ position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden; }
@@ -393,7 +397,7 @@ html body .g-cevrim{ display:inline-flex; align-items:center; gap:6px; padding:4
 .g-cevrim i{ width:6px; height:6px; border-radius:50%; background:#10b981; display:inline-block; }
 
 /* Sahne: iki sütun, dikey ortalı */
-.st-key-giris_sahne{ min-height:calc(100vh - 190px); display:flex; justify-content:center; }
+.st-key-giris_sahne{ min-height:calc(100vh - 200px); display:flex; justify-content:center; }
 .st-key-giris_sahne > div{ width:100%; }
 .st-key-giris_sahne [data-testid="stHorizontalBlock"]{ align-items:center !important; gap:40px !important; }
 
@@ -493,19 +497,113 @@ html body .st-key-giris_panel .g-ust{ color:var(--g-soluk) !important; font-size
 html body .st-key-giris_panel .g-mrk{ color:var(--g-yazi) !important; font-weight:700; font-size:32px; margin:6px 0 4px; }
 html body .st-key-giris_panel .g-alt{ color:var(--g-soluk) !important; margin:0 0 12px; }
 
-/* Alt dok: tema düğmesi (ana ekranla aynı tercih) */
-.g-dok{ position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:5; border-radius:16px; padding:6px 8px; display:flex; }
-html body a.g-tema{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:12px; font-size:12px; font-weight:500;
-  text-decoration:none !important; cursor:pointer; color:var(--g-etiket) !important; }
-html body a.g-tema span{ color:var(--g-etiket) !important; display:inline-flex; align-items:center; gap:6px; }
-html body a.g-tema:hover{ background:var(--g-dok-ust); }
-a.g-tema svg{ width:14px; height:14px; color:var(--g-tema-ikon); }
+a.g-tema svg{ color:var(--g-tema-ikon); }
 .g-tema .g-t-acik{ display:none !important; }
 html.ck-acik-tema .g-tema .g-t-acik{ display:inline-flex !important; }
 html.ck-acik-tema .g-tema .g-t-koyu{ display:none !important; }
 
+.g-cevrim-yok{ background:rgba(245,158,11,0.10) !important; color:#d97706 !important; border-color:rgba(245,158,11,0.25) !important; }
+.g-cevrim-yok i{ background:#f59e0b !important; }
+
+/* Sekmeler: Kurumsal Hesap / SSO */
+.st-key-giris_sekme{ margin-bottom:8px; }
+.st-key-giris_sekme [data-testid="stButtonGroup"]{ width:100%; }
+.st-key-giris_sekme [data-testid="stButtonGroup"] > div{ display:grid !important; grid-template-columns:1fr 1fr; gap:0 !important;
+  padding:4px; border-radius:12px; background:var(--g-sekme-zemin); border:1px solid var(--g-sekme-kenar); width:100%; }
+.st-key-giris_sekme button{ border:none !important; background:transparent !important; border-radius:8px !important;
+  min-height:36px !important; box-shadow:none !important; width:100% !important; margin:0 !important; }
+html body .st-key-giris_sekme button p{ font-size:14px !important; font-weight:600 !important; color:var(--g-soluk) !important; }
+.st-key-giris_sekme button[aria-checked="true"]{ background:var(--g-sekme-aktif) !important;
+  box-shadow:0 1px 3px rgba(15,23,42,0.10) !important; }
+html body .st-key-giris_sekme button[aria-checked="true"] p{ color:var(--g-yazi) !important; }
+
+/* Form içindeki satır (onay kutusu + demo): sahne sütun kuralları buraya uygulanmaz */
+html body .st-key-giris_panel [data-testid="stHorizontalBlock"]{ gap:8px !important; flex-wrap:nowrap !important;
+  flex-direction:row !important; align-items:center !important; }
+html body .st-key-giris_panel [data-testid="stColumn"]{ width:auto !important; flex:1 1 0 !important; min-width:0 !important; }
+
+/* Görünmez öğeler (stil, tema/dok betikleri) akışta boşluk bırakmasın */
+.block-container [data-testid="stElementContainer"]:has(iframe[height="0"]),
+.block-container [data-testid="stElementContainer"]:has(style):not(:has(.g-ust-bar)):not(:has(.g-sol)):not(:has(.g-kart-bas)):not(:has(.g-bekle)){
+  position:absolute !important; width:0 !important; height:0 !important; overflow:hidden !important; }
+.st-key-giris_sekme button:hover p{ color:var(--g-yazi) !important; }
+
+/* SSO bilgi kutusu */
+.g-sso{ display:flex; gap:12px; align-items:flex-start; padding:16px; border-radius:12px; background:var(--g-sekme-zemin);
+  border:1px solid var(--g-sekme-kenar); }
+.g-sso-ik{ width:36px; height:36px; border-radius:8px; flex:none; display:flex; align-items:center; justify-content:center;
+  background:var(--g-sso-ik-zemin); color:var(--g-sso-ik); }
+.g-sso-ik svg{ width:20px; height:20px; }
+html body .st-key-giris_panel .g-sso-bas{ font-size:14px; font-weight:600; color:var(--g-yazi) !important; }
+html body .st-key-giris_panel .g-sso p, html body .st-key-giris_panel .g-sso b{ font-size:12px; line-height:1.6; margin:4px 0 0;
+  color:var(--g-soluk) !important; }
+html body .st-key-giris_panel .g-sso b{ color:var(--g-etiket) !important; }
+
+/* "Şifremi unuttum?" — şifre etiketinin sağında */
+.st-key-giris_panel [data-testid="stElementContainer"]:has(.g-unuttum){ position:relative; height:0; margin:0 !important; z-index:3; overflow:visible; }
+.st-key-giris_panel [data-testid="stMarkdownContainer"]:has(.g-unuttum){ height:0; overflow:visible; }
+.g-unuttum{ position:absolute; right:0; top:0; text-align:right; }
+html body .g-unuttum summary{ list-style:none; cursor:pointer; font-size:12px; font-weight:500; color:var(--g-vurgu) !important; }
+.g-unuttum summary::-webkit-details-marker{ display:none; }
+.g-unuttum summary:hover{ text-decoration:underline; }
+html body .g-unuttum div{ position:absolute; right:0; top:22px; width:260px; padding:10px 12px; border-radius:10px; text-align:left;
+  background:var(--g-kart); border:1px solid var(--g-kart-kenar); box-shadow:var(--g-kart-golge);
+  backdrop-filter:blur(18px); font-size:12px; line-height:1.5; color:var(--g-etiket) !important; }
+
+/* Oturumu açık tut + Demo Bilgileri Doldur */
+.st-key-giris_panel [data-testid="stForm"] [data-testid="stHorizontalBlock"]{ margin:2px 0 14px; }
+html body .st-key-giris_kalici label p, html body .st-key-giris_kalici label div{ font-size:12px !important; color:var(--g-etiket) !important; }
+.st-key-giris_kalici label > span:first-child{ border-radius:4px !important; width:16px !important; height:16px !important; }
+.st-key-giris_kalici label:has(input:checked) > div:has(svg){ background-color:#0f9d76 !important; border-color:#0f9d76 !important; border-radius:4px !important; }
+.st-key-giris_panel .st-key-giris_demo{ display:flex; justify-content:flex-end; width:auto !important; }
+.st-key-giris_panel [data-testid="stColumn"]:has(.st-key-giris_demo) [data-testid="stVerticalBlock"]{ align-items:flex-end !important; }
+.st-key-giris_panel [data-testid="stFormSubmitButton"].st-key-giris_demo,
+.st-key-giris_panel .st-key-giris_demo [data-testid="stFormSubmitButton"]{ margin-top:0 !important; display:flex; justify-content:flex-end; }
+html body .st-key-giris_panel .st-key-giris_demo button{ width:auto !important; min-height:0 !important; padding:4px 10px !important;
+  border-radius:8px !important; background:var(--g-demo-zemin) !important; border:1px solid var(--g-sekme-kenar) !important;
+  box-shadow:none !important; }
+html body .st-key-giris_panel .st-key-giris_demo button p{ font-size:11px !important; font-weight:500 !important; color:var(--g-etiket) !important; }
+html body .st-key-giris_panel .st-key-giris_demo button p::after{ content:none !important; }
+html body .st-key-giris_panel .st-key-giris_demo button:hover{ background:rgba(16,185,129,0.10) !important; }
+html body .st-key-giris_panel .st-key-giris_demo button:hover p{ color:var(--g-vurgu-yazi) !important; }
+
+/* Alt dok (sayfa akışında, en altta) */
+.g-dok-sar{ display:flex; justify-content:center; margin-top:28px; }
+.g-dok{ border-radius:16px; padding:6px 8px; display:flex; align-items:center; gap:6px; }
+html body a.g-dok-dg{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:12px; font-size:12px; font-weight:500;
+  text-decoration:none !important; cursor:pointer; color:var(--g-etiket) !important; }
+html body a.g-dok-dg span{ color:var(--g-etiket) !important; display:inline-flex; align-items:center; gap:6px; }
+html body a.g-dok-dg:hover{ background:var(--g-dok-ust); }
+a.g-dok-dg svg{ width:14px; height:14px; }
+html body .g-dok .g-gecikme{ font-size:10px !important; font-weight:600; padding:1px 6px; border-radius:4px;
+  background:rgba(16,185,129,0.10); color:var(--g-vurgu-yazi) !important; font-variant-numeric:tabular-nums; }
+.g-dok-ayir{ width:1px; height:16px; background:var(--g-ayirac); display:inline-block; }
+
+/* Sunucu / Destek pencereleri (betik üst belgeye ekler) */
+.g-modal{ position:fixed; inset:0; z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px;
+  background:rgba(2,6,23,0.45); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+.g-modal-kart{ width:100%; max-width:384px; border-radius:16px; padding:24px; animation:gGir .24s ease-out; }
+@keyframes gGir{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+.g-modal-bas{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.g-modal-bb{ display:flex; align-items:center; gap:8px; }
+.g-modal-ik{ width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  background:rgba(16,185,129,0.12); color:var(--g-vurgu); }
+.g-modal-ik svg{ width:16px; height:16px; }
+html body .g-modal b{ font-size:14px; font-weight:700; color:var(--g-yazi) !important; }
+html body .g-modal a.g-modal-x{ color:var(--g-soluk) !important; text-decoration:none !important; font-size:14px; padding:2px 6px; border-radius:8px; }
+html body .g-modal-govde, html body .g-modal-govde p, html body .g-modal-govde span{ font-size:13px; line-height:1.6; color:var(--g-etiket) !important; }
+.g-modal-govde p{ margin:0 0 10px; }
+.g-modal-sat{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--g-ayirac); }
+.g-modal-sat:last-child{ border-bottom:none; }
+html body .g-modal-sat b{ font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+html body .g-modal-sat b.y{ color:var(--g-vurgu-yazi) !important; }
+.g-modal-alt{ margin-top:20px; display:flex; justify-content:flex-end; }
+html body a.g-modal-tamam{ padding:8px 16px; border-radius:12px; font-size:12px; font-weight:600; text-decoration:none !important;
+  background:var(--g-dugme); color:#ffffff !important; }
+html body a.g-modal-tamam:hover{ background:var(--g-dugme-ust); }
+
 @media (max-width: 900px){
-  .block-container{ padding:16px 16px 96px !important; }
+  .block-container{ padding:16px 16px 24px !important; }
   .st-key-giris_sahne{ min-height:0; }
   .st-key-giris_sahne [data-testid="stHorizontalBlock"]{ flex-direction:column !important; gap:32px !important; }
   .st-key-giris_sahne [data-testid="stColumn"]{ width:100% !important; flex:1 1 100% !important; }
@@ -515,9 +613,9 @@ html.ck-acik-tema .g-tema .g-t-koyu{ display:none !important; }
   .g-mini .d{ font-size:12px !important; }
   html body .st-key-giris_panel .g-kart-baslik{ font-size:20px; }
   .g-ust-bar .g-cevrim{ display:none; }
+  html body .st-key-giris_sekme button p{ font-size:12px !important; }
+  html body a.g-dok-dg{ padding:6px 8px; }
   .g-ag{ display:none; }
-  /* Telefonda dok formun üstüne binmesin: sağ üste küçük düğme olarak geçer */
-  .g-dok{ top:10px; bottom:auto; left:auto; right:10px; transform:none; padding:2px; }
 }
 </style>
 """
@@ -684,6 +782,12 @@ def _kurulum_ekrani():
     st.stop()
 
 
+# Giriş ekranındaki lokasyon sayıları için çağrılabilir: dict {"toplam", "aktif",
+# "hata", "bekleme"} ya da None döner. app_merkez bağlantı kurulunca atar
+# (bkz. app_merkez._giris_ozeti); atanmamışsa sayılar gösterilmez.
+OZET_KAYNAGI = None
+
+
 def giris_kapisi():
     """Giriş yapılmamışsa giriş ekranını basar ve uygulamayı durdurur."""
     import streamlit as st
@@ -751,6 +855,10 @@ def giris_kapisi():
             jeton = _jeton_uret(parola_hash, OTURUM_SAAT * 3600)
             st.session_state["giris_jeton"] = jeton
             yenilendi = True
+        # "Oturumu açık tut" işaretsiz giriş: kalıcı çerez yazılmaz, oturum yalnız
+        # bu tarayıcı sekmesinde sürer (sayfa yenilenince giriş yeniden istenir).
+        if st.session_state.get("oturum_kalici") is False:
+            return
         if yenilendi or not _cerez_oku(CEREZ_AD):
             _cerez_yaz(jeton, OTURUM_SAAT * 3600)
         return
@@ -966,8 +1074,99 @@ _AG_SVG = (
     "</svg></div>")
 
 
+_IK_SUNUCU = ("<rect width='20' height='8' x='2' y='2' rx='2'/><rect width='20' height='8' x='2' y='14' rx='2'/>"
+              "<path d='M6 6h.01M6 18h.01'/>")
+_IK_YARDIM = "<circle cx='12' cy='12' r='10'/><path d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01'/>"
+_IK_BINA = ("<path d='M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z'/><path d='M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"
+            "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4'/>")
+
+# Alt doktaki Sunucu / Destek pencereleri ve canlı saat. Betik ÜST belgeye <script>
+# olarak eklenir (iframe her çizimde yenilenir; dinleyici ona bağlı kalırsa ölür).
+# Gecikme gerçek ölçümdür: _stcore/health isteğinin gidiş-dönüş süresi.
+_DOK_BETIK = r"""
+(function(){
+  var W = window, D = document;
+  function adayYollar(){
+    var u = [];
+    try { u.push(new URL('./_stcore/health', D.baseURI).href); } catch(e) {}
+    try { var p = location.pathname.split('/').filter(Boolean); if (p.length) { u.push(location.origin + '/' + p[0] + '/_stcore/health'); } } catch(e) {}
+    u.push(location.origin + '/_stcore/health');
+    return u;
+  }
+  W.__gOlc = function(){
+    var yollar = adayYollar(), i = 0;
+    function dene(){
+      if (i >= yollar.length) { W.__gSaglik = {ok:false}; yaz(); return; }
+      var t0 = performance.now(), y = yollar[i++];
+      fetch(y, {cache:'no-store', credentials:'same-origin'}).then(function(r){
+        if (!r.ok) { dene(); return; }
+        W.__gSaglik = {ok:true, ms:Math.max(1, Math.round(performance.now() - t0))}; yaz();
+      }).catch(dene);
+    }
+    dene();
+  };
+  function yaz(){
+    var s = W.__gSaglik || {};
+    D.querySelectorAll('.g-gecikme').forEach(function(e){ e.textContent = s.ok ? (s.ms + 'ms') : '—'; });
+  }
+  function saat(){
+    var n = new Date(), p = function(x){ return String(x).padStart(2,'0'); };
+    var m = p(n.getDate()) + '.' + p(n.getMonth()+1) + '.' + n.getFullYear() + ' ' + p(n.getHours()) + ':' + p(n.getMinutes());
+    D.querySelectorAll('.g-saat').forEach(function(e){ e.textContent = m; });
+  }
+  W.__gYenile = function(){ yaz(); saat(); };
+  if (W.__gDokKurulu) { return; }
+  W.__gDokKurulu = true;
+  setInterval(saat, 15000);
+  setInterval(W.__gOlc, 30000);
+  function kapat(){ var m = D.getElementById('g-modal'); if (m) { m.remove(); } }
+  function ac(baslik, ikon, govde){
+    kapat();
+    var m = D.createElement('div'); m.id = 'g-modal'; m.className = 'g-modal';
+    m.innerHTML = '<div class="g-modal-kart g-cam"><div class="g-modal-bas"><div class="g-modal-bb"><span class="g-modal-ik">' + ikon
+      + '</span><b>' + baslik + '</b></div><a href="#" class="g-modal-x" data-g-kapat="1" aria-label="Kapat">✕</a></div>'
+      + '<div class="g-modal-govde">' + govde + '</div><div class="g-modal-alt"><a href="#" class="g-modal-tamam" data-g-kapat="1">Tamam</a></div></div>';
+    D.body.appendChild(m);
+  }
+  D.addEventListener('click', function(e){
+    var k = e.target.closest && e.target.closest('[data-g-kapat]');
+    if (k || (e.target && e.target.id === 'g-modal')) { e.preventDefault(); kapat(); return; }
+    var b = e.target.closest && e.target.closest('[data-g-eylem]');
+    if (!b) { return; }
+    e.preventDefault();
+    var dok = D.querySelector('.g-dok');
+    if (b.getAttribute('data-g-eylem') === 'sunucu') {
+      var s = W.__gSaglik || {}, ak = dok ? dok.getAttribute('data-aktif') : '', tp = dok ? dok.getAttribute('data-toplam') : '';
+      var sat = function(a, b, yesil){ return '<div class="g-modal-sat"><span>' + a + '</span><b' + (yesil ? ' class="y"' : '') + '>' + b + '</b></div>'; };
+      ac('Sunucu Durumu', dok.getAttribute('data-ik-sunucu'),
+        sat('Synapse sunucusu', s.ok ? 'Çevrimiçi' : 'Yanıt yok', s.ok)
+        + sat('Gecikme (bu tarayıcıdan)', s.ok ? s.ms + ' ms' : '—')
+        + (tp ? sat('Aktif lokasyon', ak + ' / ' + tp) : '')
+        + sat('Bağlantı', 'TLS 1.3 · AES-256'));
+      W.__gOlc();
+    } else if (b.getAttribute('data-g-eylem') === 'destek') {
+      ac('Teknik Destek ve Yetkilendirme', dok.getAttribute('data-ik-destek'),
+        '<p>Synapse’e erişim yetkiniz yoksa ya da yeni bir lokasyon tanımlanması gerekiyorsa '
+        + 'Teknik Hizmetler ve BT destek ekibiyle iletişime geçin.</p>'
+        + '<p>Şifrenizi unuttuysanız aynı ekip yeni şifre tanımlar.</p>');
+    }
+  }, true);
+  W.__gOlc();
+})();
+"""
+
+
+def _dok_betigi() -> str:
+    import json
+    return ("<script>(function(){var d=window.parent.document,w=window.parent;"
+            "if(!w.__gDokKurulu){var s=d.createElement('script');s.textContent=%s;d.head.appendChild(s);}"
+            "else if(w.__gYenile){w.__gYenile();}})();</script>" % json.dumps(_DOK_BETIK))
+
+
 def _giris_formu(kullanici_ad: str, parola_hash: str):
     """Giriş ekranını basar. (st.stop() çağırmaz — çağıran karar verir.)"""
+    import html as _html
+    import os
     import streamlit as st
     import streamlit.components.v1 as components
     import tema_acik_demo
@@ -979,29 +1178,58 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
     _stil(tema)
     # Tema motoru (ana ekrandakiyle aynı tercih: localStorage + çerez "ck_tema")
     components.html(tema_acik_demo.betik(), height=0)
+    components.html(_dok_betigi(), height=0)
     try:
         from zoneinfo import ZoneInfo
         saat = datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%d.%m.%Y %H:%M")
     except Exception:
         saat = datetime.now().strftime("%d.%m.%Y %H:%M")
 
+    # Lokasyon sayıları (yalnız sayı; ad yok). Kaynak yoksa/okunamazsa gösterilmez.
+    oz = None
+    if callable(OZET_KAYNAGI):
+        try:
+            oz = OZET_KAYNAGI()
+        except Exception:
+            oz = None
+    if oz:
+        ag = ("<span class='g-cevrim'><i></i>SCADA AĞI ÇEVRİMİÇİ</span>" if oz.get("aktif")
+              else "<span class='g-cevrim g-cevrim-yok'><i></i>SCADA AĞI BAĞLANTISIZ</span>")
+    else:
+        ag = "<span class='g-cevrim'><i></i>SİSTEM ÇEVRİMİÇİ</span>"
+
     st.markdown(
         _AG_SVG
         + "<div class='g-ust-bar'><div class='g-ust-sol'><span class='g-canli'></span>"
           "<span class='g-ad'>Enerji Canlı İzleme</span><span class='g-nokta-ayir'>·</span>"
-          "<span class='g-saat'>%s</span></div>"
-          "<span class='g-cevrim'><i></i>SİSTEM ÇEVRİMİÇİ</span></div>" % saat
-        + "<div class='g-dok g-cam'><a class='g-tema' href='#' role='button' data-ck-eylem='tema'>"
-          "<span class='g-t-koyu'>" + _ik(_IK_GUNES) + "Aydınlık</span>"
-          "<span class='g-t-acik'>" + _ik(_IK_AY) + "Karanlık</span></a></div>",
+          "<span class='g-saat'>%s</span></div>%s</div>" % (saat, ag),
         unsafe_allow_html=True)
+    dok_html = (
+        "<div class='g-dok-sar'><div class='g-dok g-cam' data-aktif='%s' data-toplam='%s' data-ik-sunucu=\"%s\" data-ik-destek=\"%s\">"
+          % ((oz or {}).get("aktif", ""), (oz or {}).get("toplam", ""),
+             _html.escape(_ik(_IK_SUNUCU, "#10b981"), quote=True), _html.escape(_ik(_IK_YARDIM, "#0ea5e9"), quote=True))
+        + "<a class='g-dok-dg' href='#' role='button' data-g-eylem='sunucu'>" + _ik(_IK_SUNUCU, "#10b981")
+        + "<span>Sunucu</span><span class='g-gecikme'>—</span></a><i class='g-dok-ayir'></i>"
+        + "<a class='g-tema g-dok-dg' href='#' role='button' data-ck-eylem='tema'>"
+          "<span class='g-t-koyu'>" + _ik(_IK_GUNES) + "Aydınlık</span>"
+          "<span class='g-t-acik'>" + _ik(_IK_AY) + "Karanlık</span></a><i class='g-dok-ayir'></i>"
+        + "<a class='g-dok-dg' href='#' role='button' data-g-eylem='destek'>" + _ik(_IK_YARDIM, "#0ea5e9")
+        + "<span>Destek</span></a></div></div>")
 
     with st.container(key="giris_sahne"):
         sol, sag = st.columns([1, 1], gap="large")
         with sol:
-            # Lokasyon/santral sayıları BİLİNÇLİ OLARAK gösterilmez:
-            #   1) Giriş yapmamış ziyaretçiye kaç hastane izlendiği bilgisi sızar
-            #   2) Giriş sayfasının her açılışında Supabase sorgusu (egress) oluşur
+            if oz:
+                hap = "%d lokasyon" % oz["toplam"]
+                lejant = ("<span><i style='background:#10b981'></i>%d aktif</span>"
+                          "<span><i style='background:#f43f5e'></i>%d hata</span>"
+                          "<span><i style='background:#94a3b8'></i>%d beklemede</span>"
+                          % (oz["aktif"], oz["hata"], oz["bekleme"]))
+            else:
+                hap = "Synapse · Operasyonel Zeka"
+                lejant = ("<span><i style='background:#10b981'></i>izleme</span>"
+                          "<span><i style='background:#3b82f6'></i>analiz</span>"
+                          "<span><i style='background:#94a3b8'></i>tasarruf</span>")
             st.markdown(
                 "<div class='g-sol'><div class='g-hub'>"
                 "<div class='h1'></div><div class='h2'></div>"
@@ -1010,16 +1238,14 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
                 "<div class='g-hub-alt'>SAĞLIK GRUBU</div></div>"
                 "<div class='g-logo'><svg viewBox='0 0 48 48' fill='none' aria-hidden='true'>"
                 "<path d='M24 10L11 37H16.4L24 20.6L31.6 37H37L24 10Z' fill='#ffffff'/></svg></div>"
-                "<div class='g-hap'>Synapse · Operasyonel Zeka</div>"
-                "<div class='g-lejant'><span><i style='background:#10b981'></i>izleme</span>"
-                "<span><i style='background:#3b82f6'></i>analiz</span>"
-                "<span><i style='background:#94a3b8'></i>tasarruf</span></div>"
+                "<div class='g-hap'>" + hap + "</div>"
+                "<div class='g-lejant'>" + lejant + "</div>"
                 "</div>"
                 "<div class='g-mini3'>"
                 "<div class='g-mini g-cam'><div class='b'>" + _ik(_IK_SIMSEK, "#f59e0b") + "Anlık İzleme</div>"
                 "<div class='d'>Şebeke + Kojen</div></div>"
                 "<div class='g-mini g-cam'><div class='b'>" + _ik(_IK_KAR, "#0ea5e9") + "Soğutma</div>"
-                "<div class='d'>OTO SET</div></div>"
+                "<div class='d'>OTO SET Aktif</div></div>"
                 "<div class='g-mini g-cam'><div class='b'>" + _ik(_IK_KALKAN_TIK, "#10b981") + "Güvenlik</div>"
                 "<div class='d'>Yetkili Erişim</div></div>"
                 "</div></div>",
@@ -1029,42 +1255,79 @@ def _giris_formu(kullanici_ad: str, parola_hash: str):
             with st.container(key="giris_panel"):
                 st.markdown(
                     "<div class='g-kart-bas'><div><div class='g-kart-baslik'>Sisteme Giriş</div>"
-                    "<p class='g-kart-alt'>Enerji yönetimi ve canlı izleme paneline erişin.</p></div>"
+                    "<p class='g-kart-alt'>Enerji yönetimi ve canlı sayaç paneline erişin.</p></div>"
                     "<span class='g-rozet'>Çevrimiçi</span></div>",
                     unsafe_allow_html=True)
 
-                kilitli, kalan = _kilitli_mi()
-                if kilitli:
-                    st.error("Çok fazla hatalı deneme. %d saniye sonra tekrar deneyin."
-                             % kalan)
+                sekme = st.segmented_control(
+                    "Giriş yöntemi", ["Kurumsal Hesap", "SSO / Kurumsal Ağ"], default="Kurumsal Hesap",
+                    key="giris_sekme", label_visibility="collapsed", width="stretch")
+
+                if sekme == "SSO / Kurumsal Ağ":
+                    # SSO bu portalda tanımlı değil: sekme dürüstçe bunu söyler
+                    st.markdown(
+                        "<div class='g-sso'><div class='g-sso-ik'>" + _ik(_IK_BINA) + "</div><div>"
+                        "<div class='g-sso-bas'>Acıbadem Active Directory (SSO)</div>"
+                        "<p>Kurumsal tek oturum açma bu portal için henüz tanımlı değil. "
+                        "<b>Kurumsal Hesap</b> sekmesinden kullanıcı adı ve şifrenizle giriş yapın.</p>"
+                        "</div></div>", unsafe_allow_html=True)
                 else:
-                    with st.form("giris_formu", clear_on_submit=False):
-                        ad = st.text_input("Kullanıcı adı", key="giris_ad",
-                                           placeholder="kullanıcı adınız")
-                        pr = st.text_input("Şifre", type="password", key="giris_pr",
-                                           placeholder="••••••••")
-                        gonder = st.form_submit_button("Sisteme Giriş Yap",
-                                                       use_container_width=True)
-                    if gonder:
-                        # Kullanıcı adı da zamanlama-güvenli karşılaştırılır
-                        ad_ok = hmac.compare_digest(ad.strip(), kullanici_ad)
-                        if ad_ok and parola_dogrula(pr, parola_hash):
-                            _basari_kaydet()
-                            st.session_state["giris_ok"] = True
-                            st.session_state["giris_son_hareket"] = time.time()
-                            # Jeton burada üretilir ama çerez BİR SONRAKİ
-                            # çalıştırmada yazılır: st.rerun() hemen çağrıldığı
-                            # için bileşenin JS'i çalışmaya fırsat bulamaz.
-                            st.session_state["giris_jeton"] = _jeton_uret(
-                                parola_hash, OTURUM_SAAT * 3600)
-                            st.rerun()
-                        else:
-                            _hata_kaydet()
-                            st.error("Kullanıcı adı veya şifre hatalı.")
+                    kilitli, kalan = _kilitli_mi()
+                    if kilitli:
+                        st.error("Çok fazla hatalı deneme. %d saniye sonra tekrar deneyin."
+                                 % kalan)
+                    else:
+                        demo_mu = os.environ.get("SYNAPSE_DEMO") == "1" and bool(os.environ.get("SYNAPSE_DEMO_PAROLA"))
+                        if st.session_state.pop("_giris_demo_doldur", False) and demo_mu:
+                            st.session_state["giris_ad"] = kullanici_ad
+                            st.session_state["giris_pr"] = os.environ.get("SYNAPSE_DEMO_PAROLA", "")
+                        with st.form("giris_formu", clear_on_submit=False):
+                            ad = st.text_input("Kullanıcı adı", key="giris_ad",
+                                               placeholder="kullanıcı adınız")
+                            # "Şifremi unuttum?" etiket satırının sağında; tıklayınca
+                            # kısa not açılır (sıfırlama akışı yok, yönetici tanımlar)
+                            st.markdown(
+                                "<details class='g-unuttum'><summary>Şifremi unuttum?</summary>"
+                                "<div>Şifre sıfırlama bu portalda yok. Yeni şifre için Teknik Hizmetler "
+                                "/ BT destek ekibine başvurun.</div></details>", unsafe_allow_html=True)
+                            pr = st.text_input("Şifre", type="password", key="giris_pr",
+                                               placeholder="••••••••")
+                            c1, c2 = st.columns([1, 1], vertical_alignment="center")
+                            with c1:
+                                kalici = st.checkbox("Oturumu açık tut", value=True, key="giris_kalici")
+                            with c2:
+                                demo = st.form_submit_button("Demo Bilgileri Doldur", key="giris_demo")
+                            gonder = st.form_submit_button("Sisteme Giriş Yap",
+                                                           use_container_width=True)
+                        if demo:
+                            if demo_mu:
+                                st.session_state["_giris_demo_doldur"] = True
+                                st.rerun()
+                            st.info("Demo bilgileri yalnız sunum (demo) sürümünde doldurulur.")
+                        elif gonder:
+                            # Kullanıcı adı da zamanlama-güvenli karşılaştırılır
+                            ad_ok = hmac.compare_digest(ad.strip(), kullanici_ad)
+                            if ad_ok and parola_dogrula(pr, parola_hash):
+                                _basari_kaydet()
+                                st.session_state["giris_ok"] = True
+                                st.session_state["giris_son_hareket"] = time.time()
+                                # Widget durumu form çizilmeyince silinir; tercih ayrı saklanır
+                                st.session_state["oturum_kalici"] = bool(kalici)
+                                # Jeton burada üretilir ama çerez BİR SONRAKİ
+                                # çalıştırmada yazılır: st.rerun() hemen çağrıldığı
+                                # için bileşenin JS'i çalışmaya fırsat bulamaz.
+                                st.session_state["giris_jeton"] = _jeton_uret(
+                                    parola_hash, OTURUM_SAAT * 3600)
+                                st.rerun()
+                            else:
+                                _hata_kaydet()
+                                st.error("Kullanıcı adı veya şifre hatalı.")
                 st.markdown(
-                    "<div class='g-kart-dip'><span>" + _ik(_IK_KALKAN, "#10b981") + "Şifreli bağlantı</span>"
-                    "<span>Yetkili personel · erişimler kayıt altında</span></div>",
+                    "<div class='g-kart-dip'><span>" + _ik(_IK_KALKAN, "#10b981") + "256-bit TLS Şifreli</span>"
+                    "<span>Synapse v14 · Yetkili Personel</span></div>",
                     unsafe_allow_html=True)
+    # Alt dok: Sunucu (gerçek gecikme) · tema · Destek — tasarımdaki gibi sayfanın altında
+    st.markdown(dok_html, unsafe_allow_html=True)
 
 
 def cikis_yap():

@@ -1133,6 +1133,28 @@ for lok_id in HASTANELER:
 # Neden zorunlu: portal Supabase'e service_role anahtarıyla bağlanır ve
 # service_role RLS'i bypass eder → portala erişebilen veritabanına tam yetkilidir.
 import giris
+
+
+def _giris_ozeti():
+    """Giriş ekranındaki lokasyon sayıları (kullanıcı kararı 30.11.2026: tasarımdaki
+    gibi gösterilir). Yalnız sayı döner, lokasyon adı vermez. _rest_oku 60 sn
+    önbellekli olduğundan giriş sayfası her açılışta veritabanına gitmez.
+    aktif = son ping güncel, hata = kayıtlı ama ping eski, bekleme = henüz kayıt yok."""
+    if not bagli:
+        return None
+    try:
+        import canli_izleme as _ci_oz
+        satirlar = _rest_oku(url, key, "/rest/v1/lokasyonlar?select=lokasyon_id,ping_zamani") or []
+    except Exception:
+        return None
+    toplam = len(HASTANELER)
+    kayitli = {s.get("lokasyon_id"): s.get("ping_zamani") for s in satirlar if s.get("lokasyon_id") in HASTANELER}
+    aktif = sum(1 for p in kayitli.values() if _ci_oz.baglanti_durumu(p)[0])
+    hata = len(kayitli) - aktif
+    return {"toplam": toplam, "aktif": aktif, "hata": hata, "bekleme": max(toplam - len(kayitli), 0)}
+
+
+giris.OZET_KAYNAGI = _giris_ozeti
 giris.giris_kapisi()   # giriş yoksa giriş ekranını basar ve durdurur
 
 # İzleyici linkiyle gelindiyse: her şey görünür, hiçbir şey değiştirilemez

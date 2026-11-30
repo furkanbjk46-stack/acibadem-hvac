@@ -44,6 +44,9 @@ os.environ.setdefault(
     "pbkdf2_sha256$200000$e107cd6db1fd1bfa079dbe8784e9d46b$"
     "c2e2fb7dbfc9617b2bb1527d6633af85ce50326adc176048872c74a61c046dc7",
 )
+# Giriş ekranındaki "Demo Bilgileri Doldur" düğmesi bu parolayı yazar (yalnız demo;
+# yukarıdaki GİRİŞ satırıyla aynı, sentetik veri). Canlı portalda bu değişken yoktur.
+os.environ.setdefault("SYNAPSE_DEMO_PAROLA", __doc__.split("GİRİŞ:")[1].split("/")[1].split()[0])
 
 if _DIZIN not in sys.path:
     sys.path.insert(0, _DIZIN)
