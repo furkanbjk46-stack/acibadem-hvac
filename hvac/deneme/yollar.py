@@ -80,6 +80,8 @@ KAYIT = [
     ("durum/kurulum_kontrol.json", []),
     ("durum/gecmis_bakim_son.txt", []),
     ("durum/sayac_gunluk_ozet.json", []),
+    ("durum/kojen_calisma_ozet.json", []),
+    ("veri/kojen_calisma.json", []),
     ("veri/ahu_okuma_gunluk.csv", []),
     ("veri/ahu_analiz_gunluk.csv", []),
     ("durum/ayar_gonderilmeyen.json", []),

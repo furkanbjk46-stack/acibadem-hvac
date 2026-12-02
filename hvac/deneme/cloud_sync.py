@@ -1167,6 +1167,12 @@ def start_background_sync():
                                 hata_ozeti.gonder(client, lokasyon_id)
                             except Exception as _hoe:
                                 logger.warning(f"Hata özeti gönderilemedi: {_hoe}")
+                        # Kojen günlük çalışma saati (kojen_calisma, 02.12.2026): yalnız değişen günler
+                        try:
+                            import kojen_saat
+                            kojen_saat.gonder(client, lokasyon_id)
+                        except Exception as _kse:
+                            logger.warning(f"Kojen çalışma saati gönderilemedi: {_kse}")
                     # AHU geçmişi: 90 günden eskiler günlük özete, ham dosyalar silinir
                     # (yol haritası N3; günde bir kez, kendi işaretiyle).
                     if _tick % 30 == 0:

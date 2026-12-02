@@ -92,6 +92,8 @@ VARSAYILAN_AYAR = {
     "guc_register": {"janitza": 19026, "siemens": 65},
     # Boş = tüm analizörler. Daraltmak için ör. ["TRDP-"].
     "cihaz_onekleri": [],
+    # Kojen bu gücün ÜZERİNDEYKEN "çalışıyor" sayılır → günlük çalışma saati (kojen_saat.py, 02.12.2026)
+    "kojen_calisma_esik_kw": 50.0,
 }
 
 
@@ -513,10 +515,23 @@ def dongu(kilit_al=None):
     olcer = Olcer(ayar, kilit_al=kilit_al)
     logger.info("Canlı güç okuması başladı — %d cihaz, %d sn periyot, %d eş zamanlı",
                 len(cihazlar(ayar)), periyot, ayar.get("es_zamanli", 8))
+    # Kojen çalışma saati (02.12.2026): aynı ölçümden biriktirilir; hata canlı okumayı durdurmaz
+    try:
+        import kojen_saat
+        kojen = kojen_saat.Sayac(esik_kw=ayar.get("kojen_calisma_esik_kw"))
+    except Exception as e:
+        logger.warning("Kojen çalışma saati biriktirici başlatılamadı: %s", e)
+        kojen = None
     while True:
         basla = time.time()
         try:
-            dosyaya_yaz(olcer.tur())
+            olcumler = olcer.tur()
+            dosyaya_yaz(olcumler)
+            if kojen is not None:
+                try:
+                    kojen.isle(olcumler, {d.get("name") for d in cihazlar(ayar) if d.get("uretim")})
+                except Exception as e:
+                    logger.warning("Kojen çalışma saati işlenemedi: %s", e)
         except Exception as e:
             logger.warning("Canlı güç turu hatası: %s", e)
         # Tur uzun sürerse bekleme kısalır; turlar ÜST ÜSTE binmez
