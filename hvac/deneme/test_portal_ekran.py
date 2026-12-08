@@ -71,10 +71,47 @@ _r = P.enerji_calistir(python=os.path.join(BURASI, "yok_python.exe"))
 c("çocuk başlatılamazsa hata + zaman", "başlatılamadı" in _r["hata"] and _r["ekranlar"] == [] and _r["zaman_sn"])
 _sayac = []
 P._son.clear()
-_s1 = P.enerji_sonucu("X", simdi=1000, calistir=lambda d: _sayac.append(d) or {"ekranlar": [], "zaman_sn": 1000})
-P.enerji_sonucu("X", simdi=1000 + P.TUR_SN - 1, calistir=lambda d: _sayac.append(d) or {"zaman_sn": 0})
-P.enerji_sonucu("X", simdi=1000 + P.TUR_SN, calistir=lambda d: _sayac.append(d) or {"ekranlar": [], "zaman_sn": 9e9})
+_s1 = P.enerji_sonucu("X", simdi=1000, calistir=lambda d: _sayac.append(d) or {"ekranlar": [], "zaman_sn": 1000},
+                      arka=False)
+P.enerji_sonucu("X", simdi=1000 + P.TUR_SN - 1, calistir=lambda d: _sayac.append(d) or {"zaman_sn": 0}, arka=False)
+P.enerji_sonucu("X", simdi=1000 + P.TUR_SN, calistir=lambda d: _sayac.append(d) or {"ekranlar": [], "zaman_sn": 9e9},
+                arka=False)
 c("ekran turu saatte bir çalışır (arada önbellek)", len(_sayac) == 2, _sayac)
+
+import threading  # noqa: E402
+_kapi = threading.Event()
+_arka = []
+
+
+def _yavas_tur(d):
+    _arka.append(d)
+    _kapi.wait(5)
+    return {"ekranlar": [{"kod": "genel"}], "zaman_sn": 5000}
+
+
+P._son.clear()
+_ilk = P.enerji_sonucu("Y", simdi=5000, calistir=_yavas_tur)
+_ikinci = P.enerji_sonucu("Y", simdi=5001, calistir=_yavas_tur)
+c("arka planda: agent turu beklemez, ilk sonuç gelene dek atlanır, ikinci tur başlatılmaz",
+  "sürüyor" in (_ilk.get("atla") or "") and "sürüyor" in (_ikinci.get("atla") or "") and len(_arka) == 1, (_ilk, _arka))
+_kapi.set()
+P._calisan["Y"].join(5)
+c("arka plan turu bitince sonucu döner", P.enerji_sonucu("Y", simdi=5002, calistir=_yavas_tur)["ekranlar"] == [{"kod": "genel"}])
+
+_iz = os.path.join(tempfile.mkdtemp(), "iz.jsonl")
+with open(_iz, "w", encoding="utf-8") as _f:
+    _f.write('{"t": "basla", "kod": "genel", "ad": "Enerji portalı"}\n'
+             '{"t": "ekran", "grup": "genel", "kod": "genel", "ad": "Enerji portalı", "sure_sn": 300, "sorunlar": []}\n'
+             '{"t": "ag", "hedef": "api.open-meteo.com:443", "sure": 21, "hata": "TimeoutError"}\n'
+             '{"t": "ag", "hedef": "api.open-meteo.com:443", "sure": 21, "hata": "TimeoutError"}\n'
+             '{"t": "basla", "kod": "veri_girisi", "ad": "Veri girişi (07.12.2026)"}\n')
+_b, _tk, _y = P.ilerleme_oku(_iz)
+c("ilerleme: biten ekranlar, takıldığı ekran, yavaş ağ özeti",
+  len(_b) == 1 and _tk == "Veri girişi (07.12.2026)" and _y == ["api.open-meteo.com:443 (2 kez, 42 sn, TimeoutError)"],
+  (_b, _tk, _y))
+_r = P.enerji_calistir(zaman_asimi=0.05)
+c("süre aşımında hata, biten ekran yoksa boş liste; ilerleme dosyası silinir",
+  "bitmedi" in _r["hata"] and "0 ekran çizildi" in _r["hata"] and _r["ekranlar"] == [], _r)
 c("özet", P.ozet({"ekranlar": [{"kod": "genel", "sorunlar": []}, {"kod": "rapor:x", "sorunlar": [1]}]})
   == "2 ekran, 1 sorunlu (rapor:x)" and P.ozet({"atla": "y"}) == "atlandı: y")
 

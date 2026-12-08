@@ -805,24 +805,27 @@ def _ekran_sonucu(o):
     if not os.path.exists(o.yol("app_portal.py")):
         raise Atla("app_portal.py yok")
     import portal_ekran
-    return portal_ekran.enerji_sonucu(o.dizin)
+    return portal_ekran.enerji_sonucu(o.dizin, arka=getattr(o, "ekran_arka", True))
 
 
 def _ekran(o, grup):
     s = _ekran_sonucu(o)
     if s.get("atla"):
         raise Atla(s["atla"])
-    if s.get("hata"):
-        if grup != "genel":
-            raise Atla("ekran turu tamamlanamadı (Genel ekran kontrolüne bakın)")
-        return [bulgu("ekran_genel", "tur", "uyari", "Genel", "Enerji portalı ekran turu tamamlanamadı",
-                      "portal ekranları ayrı süreçte çizilir", s["hata"][:300],
-                      tekrar_adimi="Lokasyon PC'sinde: python portal_ekran.py --enerji",
-                      olasi_yer="portal_ekran.py / app_portal.py açılışı")]
     ekranlar = [e for e in s.get("ekranlar") or [] if e.get("grup") == grup]
-    if not ekranlar:
-        raise Atla("bu bölümün seçimi ekranda yok")
     cikti = []
+    if s.get("hata"):                                 # yarım tur: biten ekranların sonucu yine sayılır
+        if grup == "genel":
+            cikti.append(bulgu(
+                "ekran_genel", "tur", "uyari", "Genel", "Enerji portalı ekran turu tamamlanamadı",
+                "portal ekranları ayrı süreçte çizilir", s["hata"][:400],
+                tekrar_adimi="Lokasyon PC'sinde: python portal_ekran.py --enerji",
+                olasi_yer="hatada adı geçen ekran / ağ adresi (app_portal.py ya da yardımcı modül)",
+                kanit={"yavas_ag": s.get("yavas_ag") or []}))
+        elif not ekranlar:
+            raise Atla("ekran turu tamamlanamadı (Genel ekran kontrolüne bakın)")
+    elif not ekranlar:
+        raise Atla("bu bölümün seçimi ekranda yok")
     for e in ekranlar:
         for x in e.get("sorunlar") or []:
             cikti.append(bulgu(
@@ -1081,6 +1084,8 @@ if __name__ == "__main__":
     p.add_argument("--tek", action="store_true", help="tek tur çalıştır ve sonucu yazdır")
     if p.parse_args().tek:
         logging.getLogger().setLevel(logging.WARNING)
-        yazdir(tur())
+        _o = Ortam()
+        _o.ekran_arka = False                         # tek turda ekran turu beklenir (sürekli modda arka planda)
+        yazdir(tur(_o))
     else:
         dongu()

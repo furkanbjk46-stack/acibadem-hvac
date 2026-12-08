@@ -457,5 +457,26 @@ _wd = open(os.path.join(BURASI, "portal_watchdog.py"), encoding="utf-8").read()
 c("watchdog agent'ı portallardan AYRI izler (ölürse portallar yeniden başlamaz)",
   "enerji_agent.py" in _wd and "_agent_baslat" in _wd and "procs.append(_agent" not in _wd)
 
+# Aşama 3: ekran turu sonucu (portal_ekran) → bulgular
+k = Kur()
+k.o.ekran = {"hata": "ekran turu 25 dk içinde bitmedi — 3 ekran çizildi · takıldığı ekran: PDF rapor (başka ay)",
+             "yavas_ag": ["api.open-meteo.com:443 (4 kez, 84 sn, TimeoutError)"],
+             "ekranlar": [{"grup": "genel", "kod": "genel", "ad": "Enerji portalı", "sorunlar": []},
+                          {"grup": "diyagram", "kod": "diyagram:onceki", "ad": "Enerji diyagramı (önceki gün)",
+                           "sorunlar": [{"ayirt": "diyagram:onceki:bos_deger", "onem": "uyari",
+                                         "baslik": "Enerji diyagramı: ekranda boş değer (nan)", "bulunan": "Kojen nan"}]}]}
+s = k.tur()
+d = durumlar(s)
+_tur = [b for b in s["bulgular"] if b["anahtar"] == "ekran_genel:tur"]
+c("yarım ekran turu: genel uyarısı nerede takıldığını ve yavaş ağı yazar",
+  _tur and "takıldığı ekran: PDF rapor" in _tur[0]["bulunan"] and _tur[0]["kanit"]["yavas_ag"], _tur)
+c("yarım turda biten ekranın bulgusu yine açılır, çizilmeyen bölümler atlanır",
+  "ekran_diyagram:diyagram:onceki:bos_deger" in anahtarlar(s) and d["ekran_rapor"] == "atlandi"
+  and d["ekran_diyagram"] == "sorun", d)
+k = Kur()
+k.o.ekran = {"atla": "ekran turu sürüyor (ilk sonuç bekleniyor)", "ekranlar": []}
+c("ekran turu arka planda sürerken altı ekran kontrolü atlanır, bulgu yok",
+  {v for kk, v in durumlar(k.tur()).items() if kk.startswith("ekran_")} == {"atlandi"})
+
 print("\n%d/%d PASS" % (gecti, gecti + kaldi))
 sys.exit(1 if kaldi else 0)

@@ -38,7 +38,7 @@ import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TUR_SN = 60 * 60                  # Enerji ekran turu saatte bir
-SURE_SINIRI_SN = 10 * 60
+SURE_SINIRI_SN = 25 * 60          # arka planda çalışır; yavaş lokasyon PC'sine pay (14.19'da 10 dk yetmedi)
 CIZIM_SINIRI_SN = 240
 BAYRAK = "ENERJI_EKRAN_KONTROL"
 ISARET = "EKRAN_SONUC "
@@ -152,9 +152,46 @@ def _sonuc_satiri(cikti):
     return None
 
 
+ILERLEME = "ENERJI_EKRAN_ILERLEME"   # çocuk her ekranı ve yavaş ağ bağlantısını bu dosyaya satır satır yazar
+YAVAS_AG_SN = 2.0
+
+
+def ilerleme_oku(yol):
+    """Çocuğun ilerleme dosyası → (biten ekranlar, takıldığı ekran adı | None, yavaş ağ özeti [metin])."""
+    ekranlar, baslayan, ag = [], None, {}
+    try:
+        with open(yol, encoding="utf-8") as f:
+            satirlar = f.read().splitlines()
+    except OSError:
+        satirlar = []
+    for s in satirlar:
+        try:
+            k = json.loads(s)
+        except ValueError:
+            continue
+        if k.get("t") == "basla":
+            baslayan = k.get("ad")
+        elif k.get("t") == "ekran":
+            k.pop("t", None)
+            ekranlar.append(k)
+            baslayan = None
+        elif k.get("t") == "ag":
+            a = ag.setdefault(k.get("hedef", "?"), {"kez": 0, "sn": 0.0, "hata": ""})
+            a["kez"] += 1
+            a["sn"] += float(k.get("sure") or 0)
+            a["hata"] = k.get("hata") or a["hata"]
+    yavas = ["%s (%d kez, %.0f sn%s)" % (h, a["kez"], a["sn"], ", " + a["hata"] if a["hata"] else "")
+             for h, a in sorted(ag.items(), key=lambda x: -x[1]["sn"])]
+    return ekranlar, baslayan, yavas
+
+
 def enerji_calistir(dizin=BASE_DIR, zaman_asimi=SURE_SINIRI_SN, python=None):
+    import tempfile
+    fd, iz_yolu = tempfile.mkstemp(prefix="enerji_ekran_", suffix=".jsonl")
+    os.close(fd)
     ortam = dict(os.environ, HVAC_WATCHDOG="1", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     ortam[BAYRAK] = "1"
+    ortam[ILERLEME] = iz_yolu
     bas = time.monotonic()
     try:
         r = subprocess.run([python or sys.executable, os.path.abspath(__file__), "--cocuk", dizin], cwd=dizin,
@@ -169,19 +206,54 @@ def enerji_calistir(dizin=BASE_DIR, zaman_asimi=SURE_SINIRI_SN, python=None):
         sonuc = {"hata": "ekran turu %d dk içinde bitmedi" % (zaman_asimi // 60)}
     except Exception as e:
         sonuc = {"hata": "çocuk süreç başlatılamadı: %s: %s" % (type(e).__name__, e)}
+    biten, takilan, yavas = ilerleme_oku(iz_yolu)
+    try:
+        os.remove(iz_yolu)
+    except OSError:
+        pass
+    if sonuc.get("hata") and not sonuc.get("ekranlar"):
+        # yarım kalan tur: biten ekranların sonucu yine kullanılır; nerede takıldığı hataya yazılır
+        sonuc["ekranlar"] = biten
+        ek = ["%d ekran çizildi" % len(biten)]
+        if takilan:
+            ek.append("takıldığı ekran: %s" % takilan)
+        if biten:
+            en = max(biten, key=lambda e: e.get("sure_sn") or 0)
+            ek.append("en yavaş: %s %.0f sn" % (en.get("ad"), en.get("sure_sn") or 0))
+        if yavas:
+            ek.append("yavaş / yanıtsız ağ: " + "; ".join(yavas[:3]))
+        sonuc["hata"] += " — " + " · ".join(ek)
+    sonuc["yavas_ag"] = yavas[:5]
     sonuc.setdefault("ekranlar", [])
     sonuc["zaman_sn"] = time.time()
     sonuc["sure_sn"] = round(time.monotonic() - bas, 1)
     return sonuc
 
 
-def enerji_sonucu(dizin=BASE_DIR, simdi=None, calistir=None):
-    """Bu süreçteki son Enerji ekran turu; TUR_SN'den eskiyse (ya da hiç yoksa) yeniden çalıştırır."""
+_calisan = {}
+
+
+def enerji_sonucu(dizin=BASE_DIR, simdi=None, calistir=None, arka=True):
+    """Bu süreçteki son Enerji ekran turu; TUR_SN'den eskiyse (ya da hiç yoksa) yenisini başlatır.
+
+    arka=True (agent): tur ARKA PLANDA çalışır, agent'ın 15 dk'lık turu beklemez; o sırada bir önceki
+    sonuç döner, hiç sonuç yoksa {"atla": ...}. (14.19'da tur, yavaş lokasyon PC'sinde 10 dk sürüp
+    agent turunu da bekletiyordu.)"""
     simdi = simdi if simdi is not None else time.time()
     s = _son.get(dizin)
-    if s is None or simdi - s.get("zaman_sn", 0) >= TUR_SN:
-        s = _son[dizin] = (calistir or enerji_calistir)(dizin)
-    return s
+    eski = s is None or simdi - s.get("zaman_sn", 0) >= TUR_SN
+    if not arka:
+        if eski:
+            s = _son[dizin] = (calistir or enerji_calistir)(dizin)
+        return s
+    import threading
+    is_ = _calisan.get(dizin)
+    if eski and not (is_ and is_.is_alive()):
+        def _calis():
+            _son[dizin] = (calistir or enerji_calistir)(dizin)
+        is_ = _calisan[dizin] = threading.Thread(target=_calis, name="enerji_ekran", daemon=True)
+        is_.start()
+    return _son.get(dizin) or {"atla": "ekran turu sürüyor (ilk sonuç bekleniyor)", "ekranlar": []}
 
 
 def ozet(sonuc):
@@ -311,9 +383,61 @@ def _oku(at):
             "sekmeler": [t.label for t in at.tabs]}
 
 
+def _iz(kayit):
+    """İlerleme dosyasına bir satır (geçici klasörde; kum havuzu izin verir)."""
+    yol = os.environ.get(ILERLEME)
+    if not yol:
+        return
+    try:
+        with open(yol, "a", encoding="utf-8") as f:
+            f.write(json.dumps(kayit, ensure_ascii=False, default=str) + "\n")
+    except Exception:
+        pass
+
+
+def ag_izi(esik=YAVAS_AG_SN, en_cok=200):
+    """Bu süreçte esik'ten uzun süren ya da hata veren ad çözme / bağlantıyı ilerleme dosyasına yazar."""
+    import socket
+    sayac = [0]
+
+    def kaydet(hedef, bas, hata):
+        sure = time.monotonic() - bas
+        if (sure >= esik or hata) and sayac[0] < en_cok:
+            sayac[0] += 1
+            _iz({"t": "ag", "hedef": hedef, "sure": round(sure, 1), "hata": hata})
+
+    asil_ad = socket.getaddrinfo
+
+    def _ad(host, port, *a, **k):
+        bas, hata = time.monotonic(), ""
+        try:
+            return asil_ad(host, port, *a, **k)
+        except Exception as e:
+            hata = type(e).__name__
+            raise
+        finally:
+            kaydet("%s:%s (ad çözme)" % (host, port), bas, hata)
+    socket.getaddrinfo = _ad
+    asil_baglan = socket.socket.connect
+
+    def _baglan(self, adres):
+        bas, hata = time.monotonic(), ""
+        try:
+            return asil_baglan(self, adres)
+        except (BlockingIOError, InterruptedError):
+            raise                                    # engellemeyen soket: olağan, iz değil
+        except Exception as e:
+            hata = type(e).__name__
+            raise
+        finally:
+            kaydet("%s:%s" % tuple(adres[:2]) if isinstance(adres, tuple) else str(adres), bas, hata)
+    socket.socket.connect = _baglan
+
+
 def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
     bas = time.monotonic()
     at = None
+    _iz({"t": "basla", "kod": kod, "ad": ad})
     try:
         at = is_()
         p = _oku(at)
@@ -325,6 +449,7 @@ def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
                      "bulunan": _kisa("%s: %s" % (type(e).__name__, e), 300)}]
     cikti.append({"grup": grup, "kod": kod, "ad": ad, "durum": "sorun" if sorunlar else "gecti",
                   "sure_sn": round(time.monotonic() - bas, 1), "sorunlar": sorunlar})
+    _iz(dict(cikti[-1], t="ekran"))
     return at
 
 
@@ -354,6 +479,7 @@ def tur_cocuk(dizin):
         return {"atla": "bu PC'deki Streamlit ekran testi desteklemiyor (%s)" % e}
 
     kum_havuzu([tempfile.gettempdir()])
+    ag_izi()
     try:
         import hata_ozeti                            # uyarı özeti dosyası bu süreçte tutulmaz
         hata_ozeti.kur = lambda *a, **k: None
