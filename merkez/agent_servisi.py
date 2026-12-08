@@ -7,9 +7,10 @@ Yönetici systemd servisi olarak kurar (veritabani/UST_AGENT_SERVIS_TALEBI.md):
 
     WorkingDirectory=/opt/canliizleme_app/merkez
     EnvironmentFile=/etc/canliizleme/ust_agent.env     # SYNAPSE_URL, SYNAPSE_AGENT_KEY
+                                                       # (isteğe bağlı: SMTP_HOST, EPOSTA_GONDEREN, EPOSTA_BILDIRIM)
     ExecStart=/opt/canliizleme_app/venv/bin/python agent_servisi.py
 
-Beş iş parçacığı çalıştırır:
+Altı iş parçacığı çalıştırır:
   * üst agent (ust_agent.py)        her 120 sn: bulgu → iş emri, takip, kapatma
   * Synapse agent'ı (synapse_agent.py) her 15 dk: merkez ve lokasyonların genel durumu
   * hava besleyici (hava_besleyici.py) her 3 saat: lokasyonların günlük havası
@@ -17,6 +18,8 @@ Beş iş parçacığı çalıştırır:
     kojen dosyası → Enerji Yönetim portalı (ENERJI_AKTARIM_KLASOR)
   * ekran kontrolü (ekran_kontrol.py) her 60 dk: Synapse ekranlarını AYRI bir süreçte
     (Synapse'in kendi ayarıyla, salt okunur) çizer; sonucu Synapse agent'ı bulguya çevirir
+  * e-posta bildirimi (eposta_bildirim.py) her 5 dk: 60 dk sinyal vermeyen lokasyon için bir kez
+    "çevrim dışı", geri gelince bir kez "tekrar çevrim içi" e-postası (kurum SMTP'si; alıcı Synapse → Yönetim → Bildirimler)
 
 Bu servis çalışırken merkez portalının içindeki yedek kopyalar kendiliğinden
 devre dışı kalır (tur satırındaki "kaynak": "servis" işaretine bakarlar);
@@ -43,6 +46,7 @@ import synapse_agent  # noqa: E402
 import ust_agent  # noqa: E402
 import enerji_aktarim  # noqa: E402
 import ekran_kontrol  # noqa: E402
+import eposta_bildirim  # noqa: E402
 
 logger = logging.getLogger("agent_servisi")
 
@@ -110,6 +114,24 @@ def ekran_dongu(ilk_bekleme=300):
         time.sleep(ekran_kontrol.TUR_SN)
 
 
+def bildirim_dongu(db, ilk_bekleme=90):
+    time.sleep(ilk_bekleme)
+    if eposta_bildirim.ayarlar() is None:
+        logger.info("E-posta bildirimi kapalı (EPOSTA_BILDIRIM=kapali)")
+    onceki_hata = None
+    while True:
+        try:
+            s = eposta_bildirim.tur(db)
+            for g in s["gonderilen"]:
+                logger.info("E-posta bildirimi: %s", g)
+            if s["hata"] and s["hata"] != onceki_hata:  # aynı SMTP hatası her 5 dk'da bir yazılmasın
+                logger.warning("E-posta bildirimi gönderilemedi: %s", s["hata"])
+            onceki_hata = s["hata"]
+        except Exception as e:
+            logger.warning("E-posta bildirim turu tamamlanamadı: %s: %s", type(e).__name__, e)
+        time.sleep(eposta_bildirim.TUR_SN)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -131,6 +153,7 @@ def main():
     threading.Thread(target=synapse_dongu, args=(url, key), name="synapse", daemon=True).start()
     threading.Thread(target=aktarim_dongu, args=(url, key), name="enerji_aktarim", daemon=True).start()
     threading.Thread(target=ekran_dongu, name="ekran_kontrol", daemon=True).start()
+    threading.Thread(target=bildirim_dongu, args=(db,), name="eposta_bildirim", daemon=True).start()
     while True:                                   # üst agent ana iş parçacığında
         try:
             s = ust_agent.tur(db, kaynak="servis")

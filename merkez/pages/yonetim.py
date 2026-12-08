@@ -45,15 +45,20 @@ st.markdown(
     unsafe_allow_html=True)
 
 # Sekmeler: 1) canlı sunucu / veri durumu  2) canlı SQL durumu  3) agent katmanları  4) lisanslar (008)
+#           5) e-posta bildirimleri (012)
 import lisans_yonetim as _LY
+import bildirim_yonetim as _BY
 _lis_talepler = _LY.talepleri_oku(url, key) or []
 _lis_bekleyen = len(_LY.bekleyenler(_lis_talepler))
-_sekme_sunucu, _sekme_sql, _sekme_agent, _sekme_lisans = st.tabs(
+_sekme_sunucu, _sekme_sql, _sekme_agent, _sekme_lisans, _sekme_bildirim = st.tabs(
     ["🖥️ Sunucu ve veritabanı", "🗄️ SQL (canlı)", "🤖 Agent katmanları",
-     "🔑 Lisanslar" + (" (%d bekliyor)" % _lis_bekleyen if _lis_bekleyen else "")])
+     "🔑 Lisanslar" + (" (%d bekliyor)" % _lis_bekleyen if _lis_bekleyen else ""), "📧 Bildirimler"])
 
 with _sekme_lisans:
     _LY.ciz(st, url, key, HASTANELER)
+
+with _sekme_bildirim:
+    _BY.ciz(st, url, key, HASTANELER)
 
 with _sekme_sunucu:
     _y1, _y2 = st.columns([1, 6])

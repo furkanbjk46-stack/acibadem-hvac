@@ -57,7 +57,7 @@ GRUPLAR = {"ana": "Ana sayfa", "detay": "Lokasyon detayı", "ozet": "Özet karş
 OZET_METRIKLERI = ("enerji", "dogalgaz", "sogutma", "su", "kojen")   # app_merkez.OZET_METRIKLERI
 AYAR_SEKMELERI = ("🔗 Bağlantı", "📦 Güncellemeler", "🏥 Hastaneler", "📐 Alan (m²)", "📢 Mesaj Gönder",
                   "🎛️ Uzaktan Kontrol", "💾 Veri")
-YONETIM_SEKME_SAYISI = 4
+YONETIM_SEKME_SAYISI = 5
 
 # ══════════════════════════════════════════════════════════════════════════
 # ANA SÜREÇ (stdlib)

@@ -84,7 +84,10 @@ _kaynak = open(os.path.join(_dz, "agent_servisi.py"), encoding="utf-8").read()
 _ithal = set(_re.findall(r"^(?:import|from) (\w+)", _kaynak, _re.M))
 c("agent servisi yalnızca stdlib + kendi modüllerini kullanır (yeni paket yok)",
   _ithal <= {"json", "logging", "os", "sys", "threading", "time", "hava_besleyici", "ust_agent", "synapse_agent", "hastaneler",
-              "enerji_aktarim", "ekran_kontrol"}, _ithal)
+              "enerji_aktarim", "ekran_kontrol", "eposta_bildirim"}, _ithal)
+_eb = open(os.path.join(_dz, "eposta_bildirim.py"), encoding="utf-8").read()
+c("e-posta bildirimi yalnızca stdlib (smtplib)",
+  set(_re.findall(r"^(?:import|from) (\w+)", _eb, _re.M)) <= {"email", "os", "smtplib", "socket", "datetime"})
 # ekran_kontrol'ün ana süreç tarafı da yalnız stdlib (streamlit yalnız ayrı çocuk süreçte) — test_ekran_kontrol.py
 c("agent servisi diske yazmaz", not _re.search(r"open\([^)]*['\"]w", _kaynak))
 _ua = open(os.path.join(_dz, "ust_agent.py"), encoding="utf-8").read()
@@ -93,11 +96,14 @@ _sql = "".join(open(os.path.join(_dz, "..", "veritabani", f), encoding="utf-8").
                for f in ("06_ust_agent_rolu.sql", "07_synapse_agent_yetkisi.sql",
                          os.path.join("degisiklikler", "004_yama_uygulamalari.sql"),
                          os.path.join("degisiklikler", "005_lokasyon_ayarlari.sql"),
-                         os.path.join("degisiklikler", "011_enerji_aktarim_okuma.sql")))
+                         os.path.join("degisiklikler", "011_enerji_aktarim_okuma.sql"),
+                         os.path.join("degisiklikler", "012_eposta_bildirim.sql")))
 _sa = open(os.path.join(_dz, "synapse_agent.py"), encoding="utf-8").read()
 _sa += open(os.path.join(_dz, "enerji_aktarim.py"), encoding="utf-8").read()
+_sa += _eb
 _eris = set(_re.findall(r'(?:rest/v1/|")(agent_turlar|agent_bulgular|agent_raporlar|lokasyonlar|hava_gunluk|'
-                        r'energy_data|komutlar|guncellemeler|ayarlar|canli_guc|yama_uygulamalari|ayar_degisiklikleri)[?"]', _ua + _hb + _sa))
+                        r'energy_data|komutlar|guncellemeler|ayarlar|canli_guc|yama_uygulamalari|ayar_degisiklikleri|'
+                        r'bildirim_alicilari|bildirim_gonderimleri)[?"]', _ua + _hb + _sa))
 c("servisin eriştiği her tablo kısıtlı rolde (06 + 07) tanımlı, ayarlar tablosu yok",
   _eris and all(("ON public.%s " % t) in _sql for t in _eris) and "ayarlar" not in _eris,
   _eris)
