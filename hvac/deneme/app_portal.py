@@ -1358,6 +1358,14 @@ _energy_schema = _loc_config.get("energy_schema", {})
 # Isıtma hatları: ayar/bacnet_esleme.json (Faz 1 / C2; Maslak: MAS-1 + MAS-2). Hat yoksa tek hat sütunları.
 _HATLAR = [h for h in _energy_schema.get("lines", []) if h.get("isitma")]
 _has_dual_lines = bool(_HATLAR)
+# Tesis yapısı (08.12.2026): veri girişinde yalnız var olan trafo / kojen gösterilir.
+# ayar/tesis_yapisi.json yoksa (Maslak, eski kurulum) bugünkü düzen: 4 trafo, 4 kojen.
+import tesis_yapisi as _tesis_yapisi
+try:
+    _TESIS = _tesis_yapisi.yukle()
+except Exception:
+    _TESIS = dict(_tesis_yapisi.VARSAYILAN, hat=2 if _has_dual_lines else 1, hat_adlari=[], tanimli=False)
+_N_TRAFO, _N_KOJEN = int(_TESIS["trafo"]), int(_TESIS["kojen"])
 
 
 def _hat_anahtar(h):
@@ -3779,12 +3787,25 @@ with tab1:
                 "💡 **Chiller Set Önerisi:** "
                 "0–7°C → **8.0°C** | 7–23°C → **7.5°C** | 23–26°C → **7.0°C** | 26°C+ → **6.5°C**"
             )
-            ch_count = st.number_input("Chiller Adet (Çalışan)", step=1, min_value=0, key="entry_ch_count")
+            # Üst sınır tesis yapısından (tanımlıysa); kayıtlı değer sınırı aşıyorsa sınır kaldırılır
+            # (eski kayıt açılırken StreamlitValueAboveMaxError olmasın)
+            def _ust(n, anahtar):
+                if not _TESIS.get("tanimli") or not n:          # 0 / tanımsız: sınır yok
+                    return None
+                return None if (st.session_state.get(anahtar) or 0) > n else n
+            ch_count = st.number_input("Chiller Adet (Çalışan)", step=1, min_value=0, key="entry_ch_count",
+                                       max_value=_ust(_TESIS["chiller"], "entry_ch_count"))
             abs_count = st.number_input("Absorption Chiller Adet", step=1, min_value=0, key="entry_abs_count")
-            kazan_count = st.number_input("Kazan Adet", step=1, min_value=0, key="entry_kazan_count")
-            kojen_count = st.number_input("Kojen Adet (Çalışan)", step=1, min_value=0, max_value=4,
-                                          key="entry_kojen_count",
-                                          help="BACnet KOJEN-1..4 durumundan her sabah otomatik yazılır.")
+            kazan_count = st.number_input("Kazan Adet", step=1, min_value=0, key="entry_kazan_count",
+                                          max_value=_ust(_TESIS["kazan"], "entry_kazan_count"))
+            if _N_KOJEN > 0:
+                kojen_count = st.number_input("Kojen Adet (Çalışan)", step=1, min_value=0,
+                                              max_value=_ust(_N_KOJEN, "entry_kojen_count") or 4,
+                                              key="entry_kojen_count",
+                                              help="BACnet KOJEN-1..%d durumundan her sabah otomatik yazılır."
+                                                   % _N_KOJEN)
+            else:
+                kojen_count = _fv("Kojen_Adet", 0)
 
         with c3:
             # Lokasyona göre sıcaklık alanları
@@ -3834,23 +3855,31 @@ with tab1:
         st.divider()
         st.subheader("Tüketim / Üretim")
 
-        a1, a2, a3, a4 = st.columns(4)
+        # Tesis yapısında olmayan trafo / kojen gösterilmez (sütunu da açılmaz); değeri o günün kayıtlı
+        # değeridir (yoksa 0). Maslak: 4 sütun, bugünkü düzen.
+        _bolum = [b for b, n in (("trafo", _N_TRAFO), ("kojen", _N_KOJEN)) if n > 0] + ["kaynak", "alt"]
+        _kol = dict(zip(_bolum, st.columns(len(_bolum))))
+        a1, a2 = _kol.get("trafo", _kol["kaynak"]), _kol.get("kojen", _kol["kaynak"])
+        a3, a4 = _kol["kaynak"], _kol["alt"]
+        _trdp, _koj = [], []
         with a1:
-            st.markdown("**Trafo Tüketimleri (TRDP)**")
-            trdp1 = st.number_input("TRDP-1 (kWh)", step=50.0, min_value=0.0, key="entry_trdp1")
-            trdp2 = st.number_input("TRDP-2 (kWh)", step=50.0, min_value=0.0, key="entry_trdp2")
-            trdp3 = st.number_input("TRDP-3 (kWh)", step=50.0, min_value=0.0, key="entry_trdp3")
-            trdp4 = st.number_input("TRDP-4 (kWh)", step=50.0, min_value=0.0, key="entry_trdp4")
+            if _N_TRAFO > 0:
+                st.markdown("**Trafo Tüketimleri (TRDP)**")
+            for _i in range(1, 5):
+                _trdp.append(st.number_input("TRDP-%d (kWh)" % _i, step=50.0, min_value=0.0, key="entry_trdp%d" % _i)
+                             if _i <= _N_TRAFO else _fv("TRDP%d_kWh" % _i, 0.0))
+        trdp1, trdp2, trdp3, trdp4 = _trdp
         with a2:
             # KOJEN-3/4 her sabah sayaçtan otomatik yazılır (data_bridge);
             # henüz bağlı olmayan kojenler buradan elle girilir.
-            st.markdown("**Kojen Üretimleri**")
-            koj1 = st.number_input("Kojen-1 Üretim (kWh)", step=50.0, min_value=0.0, key="entry_kojen1")
-            koj2 = st.number_input("Kojen-2 Üretim (kWh)", step=50.0, min_value=0.0, key="entry_kojen2")
-            koj3 = st.number_input("Kojen-3 Üretim (kWh)", step=50.0, min_value=0.0, key="entry_kojen3",
-                                   help="Sayaçtan (PAC3200) her sabah otomatik yazılır.")
-            koj4 = st.number_input("Kojen-4 Üretim (kWh)", step=50.0, min_value=0.0, key="entry_kojen4",
-                                   help="Sayaçtan (PAC3200) her sabah otomatik yazılır.")
+            if _N_KOJEN > 0:
+                st.markdown("**Kojen Üretimleri**")
+            for _i in range(1, 5):
+                _koj.append(st.number_input("Kojen-%d Üretim (kWh)" % _i, step=50.0, min_value=0.0,
+                                            key="entry_kojen%d" % _i,
+                                            help="Sayaçtan (PAC3200) her sabah otomatik yazılır." if _i >= 3 else None)
+                            if _i <= _N_KOJEN else _fv("Kojen%d_kWh" % _i, 0.0))
+        koj1, koj2, koj3, koj4 = _koj
         with a3:
             st.markdown("**Kaynak Tüketim**")
             # 29.10.2026: Toplam = Şebeke + Kojen. 02.11.2026: şebeke EDAŞ giriş
@@ -3865,8 +3894,11 @@ with tab1:
                                       _otomatik_not("su_ana"))
             kazan_gaz = st.number_input("Kazan Doğalgaz (m³)" + (" · otomatik" if _ot_kg else ""), step=10.0,
                                         min_value=0.0, key="entry_kazan_gaz", help=_ot_kg)
-            koj_gaz = st.number_input("Kojen Doğalgaz (m³)" + (" · otomatik" if _ot_kj else ""), step=10.0,
-                                      min_value=0.0, key="entry_kojen_gaz", help=_ot_kj)
+            if _N_KOJEN > 0:
+                koj_gaz = st.number_input("Kojen Doğalgaz (m³)" + (" · otomatik" if _ot_kj else ""), step=10.0,
+                                          min_value=0.0, key="entry_kojen_gaz", help=_ot_kj)
+            else:
+                koj_gaz = _fv("Kojen_Dogalgaz_m3", 0.0)
             su = st.number_input("Su Tüketimi (m³)" + (" · otomatik" if _ot_su else ""), step=1.0, min_value=0.0,
                                  key="entry_su", help=_ot_su)
         with a4:
@@ -3914,7 +3946,8 @@ with tab1:
         preview_total_h = float(_on["Toplam_Hastane_Tuketim_kWh"])
         trafo_toplam = trdp1 + trdp2 + trdp3 + trdp4
         _eksik = [a for a, v in (("TRDP-1", trdp1), ("TRDP-2", trdp2),
-                                 ("TRDP-3", trdp3), ("TRDP-4", trdp4)) if v <= 0]
+                                 ("TRDP-3", trdp3), ("TRDP-4", trdp4))[:_N_TRAFO] if v <= 0]
+        _koj_ar = "1-%d" % _N_KOJEN if _N_KOJEN > 1 else str(_N_KOJEN)
         mekanik_not = (" ⚠️ %s girilmedi — şebeke eksik ölçülüyor" % ", ".join(_eksik)) \
             if _eksik else ""
         _ihrac_not = " (eksi: şebekeye verildi)" if sebeke < 0 else ""
@@ -3923,18 +3956,20 @@ with tab1:
             # Şebeke sayaçtan / elle; yoksa toplam yalnız kojendir (uyarılır)
             _sebeke_txt = (f"Şebeke = **{sebeke:,.0f} kWh**{_ihrac_not}" if sebeke != 0
                            else "Şebeke = **—** ⚠️ şebeke verisi eksik, toplam yalnız kojen")
-            _kaynak_txt = (f"{_sebeke_txt} | Kojen Üretim (1-4) = **{koj:,.0f} kWh** | "
-                           f"Hastane Genel Toplam (şebeke + kojen) = **{preview_total_h:,.0f} kWh** | "
-                           f"Trafo Toplamı = **{trafo_toplam:,.0f} kWh** | ")
+            _kaynak_txt = (f"{_sebeke_txt} | "
+                           + (f"Kojen Üretim ({_koj_ar}) = **{koj:,.0f} kWh** | " if _N_KOJEN else "")
+                           + f"Hastane Genel Toplam (şebeke + kojen) = **{preview_total_h:,.0f} kWh** | "
+                           + (f"Trafo Toplamı = **{trafo_toplam:,.0f} kWh** | " if _N_TRAFO else ""))
         else:
             _kaynak_txt = (f"Trafo Toplamı = **{trafo_toplam:,.0f} kWh**{mekanik_not} | "
-                           f"Kojen Üretim (1-4) = **{koj:,.0f} kWh** | "
+                           f"Kojen Üretim ({_koj_ar}) = **{koj:,.0f} kWh** | "
                            f"Şebeke (trafo − kojen) = **{sebeke:,.0f} kWh**{_ihrac_not} | "
                            f"Toplam Hastane (şebeke + kojen) = **{preview_total_h:,.0f} kWh** | ")
+        # Bina (1+3) / Mekanik (2+4) ayrımı Maslak'ın 4 trafo düzenine aittir
         st.info(
             f"**Otomatik Hesap Önizleme:** " + _kaynak_txt +
-            f"Bina Yükü (1+3) = **{preview_bina_yuk:,.0f} kWh** | "
-            f"Mekanik (2+4) = **{preview_mekanik:,.0f} kWh** | "
+            (f"Bina Yükü (1+3) = **{preview_bina_yuk:,.0f} kWh** | "
+             f"Mekanik (2+4) = **{preview_mekanik:,.0f} kWh** | " if _N_TRAFO == 4 else "") +
             f"Toplam Soğutma = **{preview_total_cool:,.0f} kWh**"
         )
 

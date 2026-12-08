@@ -189,6 +189,57 @@ def _onizleme(f):
             st.caption("… ve %d değişiklik daha" % (len(d["degisen"]) - 40))
 
 
+def _tesis_yapisi(base):
+    """Trafo / kojen / chiller / kazan sayısı ve ısıtma-soğutma hatları (tesis_yapisi.py, 08.12.2026)."""
+    import tesis_yapisi as T
+    ss = _ss()
+    y = T.yukle(base)
+    st.caption("Enerji veri giriş ekranı bu yapıya göre açılır: olmayan trafo / kojen alanları gösterilmez. "
+               "Üst sınırlar merkezdeki tablodan gelir (4 trafo, 4 kojen, 5 chiller).")
+    if not y["tanimli"]:
+        st.info("Tesis yapısı henüz tanımlanmadı; şu an varsayılan düzen kullanılıyor (%s)." % T.ozet(y))
+    with st.form(_ON + "tesis_form"):
+        k = st.columns(4)
+        yeni = {}
+        for kol, ad in zip(k, ("trafo", "kojen", "chiller", "kazan")):
+            alt, ust = T.SINIR[ad]
+            with kol:
+                yeni[ad] = int(st.number_input("%s sayısı" % T.ETIKET[ad], min_value=alt, max_value=ust, step=1,
+                                               value=min(ust, int(y[ad] if y[ad] is not None else 0))))
+        h = st.columns([1, 1.5, 1.5])
+        with h[0]:
+            yeni["hat"] = st.radio("Isıtma / soğutma hattı", (1, 2), index=y["hat"] - 1, horizontal=True,
+                                   format_func=lambda n: "Tek hat" if n == 1 else "Çift hat")
+        adlar = (y["hat_adlari"] + ["", ""])[:2]
+        with h[1]:
+            ad1 = st.text_input("1. hat adı (çift hatta)", value=adlar[0], max_chars=20, placeholder="ör. ATA-1")
+        with h[2]:
+            ad2 = st.text_input("2. hat adı (çift hatta)", value=adlar[1], max_chars=20, placeholder="ör. ATA-2")
+        yeni["hat_adlari"] = [ad1, ad2] if yeni["hat"] == 2 else []
+        if y["hat"] == 2:
+            st.caption("Tek hatta geçilirse hat sıcaklıkları (%s) artık yazılmaz; geçmiş veri silinmez."
+                       % " / ".join(y["hat_adlari"]))
+        kaydet = st.form_submit_button("💾 Tesis yapısını kaydet ve programı yeniden başlat", type="primary")
+    if kaydet:
+        hatalar = T.dogrula(yeni)
+        if hatalar:
+            st.error(" ".join(hatalar))
+        else:
+            try:
+                r = T.kaydet(yeni, base, kullanici="ayar paneli")
+            except Exception as e:
+                st.error("Kaydedilemedi: %s" % e)
+            else:
+                ss[_ON + "tesis_sonuc"] = r
+                st.rerun()
+    r = ss.pop(_ON + "tesis_sonuc", None)
+    if r is not None:
+        if r["yazilan"]:
+            st.success("Kaydedildi: %s. Program birkaç saniye içinde yeniden başlayacak." % ", ".join(r["yazilan"]))
+        else:
+            st.info("Değişiklik yoktu, bir şey yazılmadı.")
+
+
 def ciz(base: str = None):
     base = base or BURASI
     ss = _ss()
@@ -235,7 +286,9 @@ def ciz(base: str = None):
 
     karsilik = D.sistem_karsiligi(base)
     duzen = {}
-    sekmeler = st.tabs(["Analizörler", "BMS okuma noktaları", "AHU noktaları"])
+    sekmeler = st.tabs(["Analizörler", "BMS okuma noktaları", "AHU noktaları", "Tesis yapısı"])
+    with sekmeler[3]:
+        _tesis_yapisi(base)
     aciklama = {
         "analizorler": "Enerji analizörleri (Modbus). IP'si olmayan satır bekleyen listede durur, okunmaz. "
                        "Satır eklemek için tablonun sağ üstündeki + düğmesini kullanın; silmek için satırın "

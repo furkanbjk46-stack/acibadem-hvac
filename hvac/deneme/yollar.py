@@ -44,6 +44,8 @@ KAYIT = [
     ("ayar/lokasyon_profili.json", ["configs/lokasyon_profili.json"]),
     ("ayar/sayaclar.json", []),
     ("ayar/bacnet_esleme.json", []),
+    ("ayar/tesis_yapisi.json", []),
+    ("durum/tesis_yapisi_yedek/", []),
     ("ayar/bacnet_noktalari.json", ["configs/ahu_nokta_konfig.json", "ahu_nokta_konfig.json"]),
     ("ayar/bacnet_okuma_sablonu.xlsx", ["configs/hedefli_okuma_sablonu_2.xlsx", "hedefli_okuma_sablonu_2.xlsx"]),
     ("ayar/bacnet_points.json", ["configs/bacnet_points.json"]),

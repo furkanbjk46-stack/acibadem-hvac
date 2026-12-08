@@ -119,6 +119,9 @@ REM ---[6/7] Profil, sablon, lisans ve kontrol ------------------------
 set "LOKAD="
 if not exist "ayar\lokasyon_profili.json" if not exist "configs\lokasyon_profili.json" set /p LOKAD="[6/7] Lokasyon adi (or. Acibadem Atasehir): "
 "%PY%" kurulum_kontrol.py --ilk --lokasyon "!LOK!" --ad "!LOKAD!" --agentsiz
+REM Tesis yapisi (trafo / kojen / chiller / kazan / hat): Enerji veri girisi buna gore acilir.
+REM Tanimliysa (merkezden geri yuklendiyse) sormaz; sonradan Lokasyon Donanimi'ndan degisir.
+"%PY%" tesis_yapisi.py --sor
 echo.
 
 REM ---[7/7] Kisayollar ------------------------------------------------
