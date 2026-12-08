@@ -9,12 +9,14 @@ Yönetici systemd servisi olarak kurar (veritabani/UST_AGENT_SERVIS_TALEBI.md):
     EnvironmentFile=/etc/canliizleme/ust_agent.env     # SYNAPSE_URL, SYNAPSE_AGENT_KEY
     ExecStart=/opt/canliizleme_app/venv/bin/python agent_servisi.py
 
-Dört iş parçacığı çalıştırır:
+Beş iş parçacığı çalıştırır:
   * üst agent (ust_agent.py)        her 120 sn: bulgu → iş emri, takip, kapatma
   * Synapse agent'ı (synapse_agent.py) her 15 dk: merkez ve lokasyonların genel durumu
   * hava besleyici (hava_besleyici.py) her 3 saat: lokasyonların günlük havası
   * enerji aktarımı (enerji_aktarim.py) her 30 dk: ayın 1'i 10:00'da önceki ayın şebeke /
     kojen dosyası → Enerji Yönetim portalı (ENERJI_AKTARIM_KLASOR)
+  * ekran kontrolü (ekran_kontrol.py) her 60 dk: Synapse ekranlarını AYRI bir süreçte
+    (Synapse'in kendi ayarıyla, salt okunur) çizer; sonucu Synapse agent'ı bulguya çevirir
 
 Bu servis çalışırken merkez portalının içindeki yedek kopyalar kendiliğinden
 devre dışı kalır (tur satırındaki "kaynak": "servis" işaretine bakarlar);
@@ -24,6 +26,7 @@ Disk: yalnız enerji aktarım klasörüne yazar (ReadWritePaths). Log: stdout (j
 
     python agent_servisi.py          → sürekli
     python agent_servisi.py --tek    → her işten bir tur, sonucu yazdır, çık
+                                       (ekran kontrolü dakikalar sürer: python ekran_kontrol.py)
 """
 import json
 import logging
@@ -39,6 +42,7 @@ import hava_besleyici  # noqa: E402
 import synapse_agent  # noqa: E402
 import ust_agent  # noqa: E402
 import enerji_aktarim  # noqa: E402
+import ekran_kontrol  # noqa: E402
 
 logger = logging.getLogger("agent_servisi")
 
@@ -91,6 +95,21 @@ def aktarim_dongu(url, key, ilk_bekleme=120):
         time.sleep(enerji_aktarim.TUR_SN)
 
 
+def ekran_dongu(ilk_bekleme=300):
+    time.sleep(ilk_bekleme)                       # açılışta diğer işlerle çakışmasın
+    onceki = None
+    while True:
+        try:
+            s = ekran_kontrol.calistir()
+            o = ekran_kontrol.ozet(s)
+            if o != onceki or s.get("hata"):          # aynı sonuç her saat yazılmasın
+                logger.info("Ekran kontrolü: %s (%.0f sn)", o, s["sure_sn"])
+            onceki = o
+        except Exception as e:
+            logger.warning("Ekran kontrolü turu tamamlanamadı: %s: %s", type(e).__name__, e)
+        time.sleep(ekran_kontrol.TUR_SN)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -111,6 +130,7 @@ def main():
     threading.Thread(target=hava_dongu, args=(url, key, koor), name="hava", daemon=True).start()
     threading.Thread(target=synapse_dongu, args=(url, key), name="synapse", daemon=True).start()
     threading.Thread(target=aktarim_dongu, args=(url, key), name="enerji_aktarim", daemon=True).start()
+    threading.Thread(target=ekran_dongu, name="ekran_kontrol", daemon=True).start()
     while True:                                   # üst agent ana iş parçacığında
         try:
             s = ust_agent.tur(db, kaynak="servis")

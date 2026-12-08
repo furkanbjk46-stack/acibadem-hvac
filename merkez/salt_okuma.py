@@ -20,10 +20,15 @@ kez kurulur ama her çağrıda O ANKİ oturumun izleyici olup olmadığına baka
 Yönetici oturumları hiçbir şekilde etkilenmez.
 """
 
+import os
 import threading
 
+# Ekran kontrolü süreci (ekran_kontrol.py) bu ortam değişkeniyle çalışır: salt okunur
+EKRAN_KONTROL_BAYRAGI = "SYNAPSE_EKRAN_KONTROL"
+
 # Yazma yapmayan, izleyicide serbest olan RPC'ler (POST ile çağrılır ama okur)
-IZINLI_RPC = {"synapse_kullanim"}
+IZINLI_RPC = {"synapse_kullanim",
+              "synapse_sql_durumu"}   # STABLE, yalnız okur (001_sql_durumu_olcumu.sql) — Yönetim > SQL
 
 _YAZMA_METODLARI = {"POST", "PATCH", "PUT", "DELETE"}
 _kuruldu = False
@@ -32,7 +37,12 @@ _kilit_istemci = threading.Lock()
 
 
 def izleyici_mi() -> bool:
-    """Şu an çalışan Streamlit oturumu izleyici mi? (oturum dışında: False)"""
+    """Şu an çalışan Streamlit oturumu izleyici mi? (oturum dışında: False)
+
+    Ekran kontrolü (ekran_kontrol.py, SYNAPSE_EKRAN_KONTROL=1) ayrı bir süreçte
+    yönetici ekranlarını çizer; o süreçte HER yazma burada engellenir."""
+    if os.environ.get(EKRAN_KONTROL_BAYRAGI, "").strip() == "1":
+        return True
     try:
         import streamlit as st
         return bool(st.session_state.get("izleyici"))

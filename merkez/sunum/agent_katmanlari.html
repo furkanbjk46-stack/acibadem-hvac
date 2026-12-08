@@ -651,7 +651,8 @@ body.canli ul.kontrol li.ek::after { content:none; }
          "Eşikler ve talimatlar": ["oz_test"], "API uçları": ["portal_api"], "Sabah analizi": ["otomatik_analiz"],
          "Watchdog": ["watchdog", "portal_api"], "Koruma alanı": ["oto_set"], "Bakım kartları": ["bakim_karti"],
          "Ayarlar": ["ayarlar"], "Giriş ekranı": ["giris_qr"] },
-    s: { "Harita": ["lokasyon_baglanti"], "Canlı izleme": ["canli_sayac", "synapse_portal"],
+    s: { "Ana sayfa": ["ekran_ana"], "Canlı uyarılar": ["ekran_ana"], "Lokasyon detayları": ["ekran_detay"],
+         "Harita": ["lokasyon_baglanti", "ekran_ana"], "Canlı izleme": ["canli_sayac", "synapse_portal"],
          "Lokasyon eşitlemesi": ["gunluk_esitleme"], "Canlı bayat sayaç": ["canli_sayac"],
          "Yama kuyruğu": ["yama_kuyrugu", "surum"], "Güvenlik": ["anahtarsiz_erisim"],
          "Yerel sunucu": ["sunucu", "synapse_portal"] }
@@ -745,7 +746,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
     var not2 = document.createElement("p"); not2.className = "canli-not";
     not2.textContent = "Canlı: servis ve veri kontrolleri. Oto-set yalnızca izlenir (koruma alanı); bakım kartı, ayarlar ve PDF ekranları aşama 3.";
     kutular[1].appendChild(not2);
-    var not3 = document.createElement("p"); not3.className = "canli-not"; not3.textContent = "Canlı: lokasyon, eşitleme, yama, komut ve sunucu kontrolleri (15 dk'da bir, thapps'teki agent servisinde). Ana sayfa, canlı uyarılar ve lokasyon detayı ekranları aşama 3. Yalnızca izler.";
+    var not3 = document.createElement("p"); not3.className = "canli-not"; not3.textContent = "Canlı: lokasyon, eşitleme, yama, komut ve sunucu kontrolleri (15 dk'da bir, thapps'teki agent servisinde). Ekranlar (aşama 3): ana sayfa, Ayarlar, lokasyon detayları, özet karşılaştırma ve Yönetim saatte bir salt okunur çizilir. Yalnızca izler.";
     kutular[2].appendChild(not3);
     var bas = document.querySelectorAll("h2.bolum"); bas[bas.length - 1].textContent = "İş emirleri";
     bas[bas.length - 1].nextElementSibling.textContent = v.acik_sayisi + " açık · son kapananlar altta. Durumu değiştirmek için bu sayfanın altındaki düğmeleri kullan.";

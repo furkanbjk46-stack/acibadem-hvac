@@ -84,7 +84,8 @@ _kaynak = open(os.path.join(_dz, "agent_servisi.py"), encoding="utf-8").read()
 _ithal = set(_re.findall(r"^(?:import|from) (\w+)", _kaynak, _re.M))
 c("agent servisi yalnızca stdlib + kendi modüllerini kullanır (yeni paket yok)",
   _ithal <= {"json", "logging", "os", "sys", "threading", "time", "hava_besleyici", "ust_agent", "synapse_agent", "hastaneler",
-              "enerji_aktarim"}, _ithal)
+              "enerji_aktarim", "ekran_kontrol"}, _ithal)
+# ekran_kontrol'ün ana süreç tarafı da yalnız stdlib (streamlit yalnız ayrı çocuk süreçte) — test_ekran_kontrol.py
 c("agent servisi diske yazmaz", not _re.search(r"open\([^)]*['\"]w", _kaynak))
 _ua = open(os.path.join(_dz, "ust_agent.py"), encoding="utf-8").read()
 _hb = open(os.path.join(_dz, "hava_besleyici.py"), encoding="utf-8").read()

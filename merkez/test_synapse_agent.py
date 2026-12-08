@@ -34,9 +34,16 @@ def iso(dk_once, saat_dilimsiz=False):
 
 class SahteSunucu:
     def __init__(self, disk=(50, 100, 50), bellek=(4000, 16000), servis=None, yedek="var", yuk=(0.4, 2),
-                 aktarim=()):
+                 aktarim=(), ekran="saglikli"):
         self._disk, self._bellek, self._servis, self._yedek, self._yuk = disk, bellek, servis or {}, yedek, yuk
         self._aktarim = aktarim
+        self._ekran = ekran
+
+    def ekran_kontrol(self):
+        if self._ekran == "saglikli":
+            return {"zaman": iso(20), "ekranlar": [{"grup": g, "kod": g, "ad": g, "durum": "gecti", "sorunlar": []}
+                                                   for g in ("ana", "detay", "ozet", "yonetim")]}
+        return self._ekran
 
     def enerji_aktarim(self, simdi):
         return None if self._aktarim is None else list(self._aktarim)
@@ -318,6 +325,45 @@ _b = S.k_enerji_aktarim(aktarim_ortami([("dosya:2026-11", "uyari", "Kasım 2026 
 c("dosya yoksa uyarı bulgusu", len(_b) == 1 and _b[0]["anahtar"] == "enerji_aktarim:dosya:2026-11"
   and _b[0]["onem"] == "uyari" and _b[0]["bolum"] == "Enerji aktarımı", _b)
 c("sorun yoksa bulgu yok", S.k_enerji_aktarim(aktarim_ortami([])) == [])
+
+print("\nEkran kontrolü (aşama 3)")
+
+
+def ekran_ortami(sonuc):
+    o = ortam()[0]
+    o.sunucu = SahteSunucu(ekran=sonuc)
+    return o
+
+
+_EK = {"zaman": iso(30), "ekranlar": [
+    {"grup": "ana", "kod": "ana", "ad": "Ana sayfa", "durum": "gecti", "sorunlar": []},
+    {"grup": "detay", "kod": "detay:maslak", "ad": "MASLAK detayı", "durum": "sorun", "sorunlar": [
+        {"ayirt": "detay:maslak:istisna", "onem": "kritik", "baslik": "MASLAK detayı ekranı hata veriyor",
+         "bulunan": "KeyError: 'Tarih'"}]},
+    {"grup": "detay", "kod": "detay:maslak:grafik=Su", "ad": "MASLAK detayı · Su grafiği", "durum": "sorun",
+     "sorunlar": [{"ayirt": "detay:maslak:grafik=Su:bos_deger", "onem": "uyari", "baslik": "boş değer",
+                   "bulunan": "Toplam nan kWh"}]}]}
+c("ekran sonucu yoksa (portal içindeki yedek kopya / ilk tur) dört kontrol atlanır",
+  all(_atlar(lambda f=f: f(ekran_ortami(None)))
+      for f in (S.k_ekran_ana, S.k_ekran_detay, S.k_ekran_ozet, S.k_ekran_yonetim)))
+c("sorunsuz ekran bulgu üretmez", S.k_ekran_ana(ekran_ortami(_EK)) == [])
+_b = S.k_ekran_detay(ekran_ortami(_EK))
+c("her ekran sorunu ayrı bulgu (anahtar ekran_detay:<ayirt>, önem korunur)",
+  [b["anahtar"] for b in _b] == ["ekran_detay:detay:maslak:istisna", "ekran_detay:detay:maslak:grafik=Su:bos_deger"]
+  and _b[0]["onem"] == "kritik" and _b[0]["bolum"] == "Lokasyon detayı"
+  and "MASLAK detayı" in _b[0]["tekrar_adimi"] and _b[0]["olasi_yer"].endswith("lokasyon_detay.py"), _b)
+c("bu turda çizilmeyen grup atlanır", _atlar(lambda: S.k_ekran_ozet(ekran_ortami(_EK))))
+_h = {"zaman": iso(5), "hata": "tur 20 dk içinde bitmedi", "ekranlar": []}
+_b = S.k_ekran_ana(ekran_ortami(_h))
+c("tur tamamlanamadıysa yalnız ana kontrol uyarır, diğerleri atlanır (bulgusu kapanmaz)",
+  len(_b) == 1 and _b[0]["anahtar"] == "ekran_ana:tur" and "20 dk" in _b[0]["bulunan"]
+  and _atlar(lambda: S.k_ekran_detay(ekran_ortami(_h))), _b)
+_e = dict(_EK, zaman=iso(4 * 60))
+c("son tur 3 saatten eskiyse 'tamamlanamadı' uyarısı",
+  [b["anahtar"] for b in S.k_ekran_ana(ekran_ortami(_e))] == ["ekran_ana:tur"]
+  and _atlar(lambda: S.k_ekran_detay(ekran_ortami(_e))))
+import ekran_kontrol as _EKM  # noqa: E402
+c("bayatlık eşiği iki modülde aynı", S.EKRAN_BAYAT_SN == _EKM.BAYAT_SN)
 
 print("\nSaat")
 c("saat dilimsiz ping İstanbul saati kabul edilir", S.zaman("2026-11-11T14:00:00") == SIMDI)

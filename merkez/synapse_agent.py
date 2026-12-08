@@ -17,6 +17,12 @@ KONTROLLER
   synapse_portal      Synapse'in sağlık adresi 200 mü
   sunucu              disk, bellek, servisler, gece yedeği
   enerji_aktarim      ayın 1'i 12:00'de önceki ayın Enerji aktarım dosyası var mı, eksik gün var mı
+  ekran_ana           (aşama 3) ana ekran + Ayarlar çiziliyor mu; hata, boş değer, eksik düğme / sekme
+  ekran_detay         (aşama 3) lokasyon detayları ve her grafik
+  ekran_ozet          (aşama 3) özet karşılaştırma, her kalem ve dönem
+  ekran_yonetim       (aşama 3) Yönetim / Sistem ekranı
+                      Ekranları agent servisi saatte bir ayrı süreçte çizer (ekran_kontrol.py);
+                      bu kontroller son turun sonucunu bulguya çevirir.
 
 SINIRLAR
   * Yalnızca OKUR (yetkisi de yalnız okuma). Yazdığı tek şey kendi tur ve bulgu satırları
@@ -159,6 +165,11 @@ class Sunucu:
         """[(ayirt, onem, baslik, ayrinti)] ya da klasör yoksa None (enerji_aktarim.uyarilar)."""
         import enerji_aktarim
         return enerji_aktarim.uyarilar(simdi=simdi)
+
+    def ekran_kontrol(self):
+        """Bu süreçteki son ekran turunun sonucu (ekran_kontrol.son); hiç çalışmadıysa None."""
+        import ekran_kontrol
+        return ekran_kontrol.son()
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -465,6 +476,54 @@ def k_enerji_aktarim(o):
             for ayirt, onem, baslik, ayrinti in liste]
 
 
+EKRAN_BAYAT_SN = 3 * 60 * 60          # ekran_kontrol.BAYAT_SN ile aynı (saatte bir tur + pay)
+EKRAN_OLASI_YER = {"ana": "merkez/app_merkez.py (ana ekran, Ayarlar)",
+                   "detay": "merkez/pages/lokasyon_detay.py",
+                   "ozet": "merkez/pages/ozet_karsilastirma.py",
+                   "yonetim": "merkez/pages/yonetim.py"}
+GRUP_BOLUM = {"ana": "Ana sayfa", "detay": "Lokasyon detayı", "ozet": "Özet karşılaştırma", "yonetim": "Yönetim"}
+
+
+def _ekran(o, grup):
+    fn = getattr(o.sunucu, "ekran_kontrol", None)
+    s = fn() if fn else None
+    if s is None:
+        raise Atla("ekran turu bu süreçte çalışmıyor ya da ilk tur bekleniyor")
+    yas = (o.simdi() - (zaman(s.get("zaman")) or o.simdi())).total_seconds()
+    sorun = s.get("hata") or (yas > EKRAN_BAYAT_SN and "son ekran turu %d saat önce" % (yas // 3600))
+    if sorun:
+        if grup != "ana":
+            raise Atla("ekran turu tamamlanamadı")
+        return [bulgu("ekran_ana", "tur", "uyari", "Ekran kontrolü", "Ekran kontrolü tamamlanamadı",
+                      "saatte bir tam tur", str(sorun)[:300],
+                      tekrar_adimi="canliizlemectl agent-logs (Ekran kontrolü satırları)",
+                      olasi_yer="merkez/ekran_kontrol.py / canliizleme-agent")]
+    ekranlar = [e for e in s.get("ekranlar") or [] if e.get("grup") == grup]
+    if not ekranlar:
+        raise Atla("bu turda bu ekran çizilmedi")
+    return [bulgu("ekran_" + grup, x["ayirt"], x["onem"], GRUP_BOLUM.get(grup, "Ekran"), x["baslik"],
+                  "ekran hatasız çizilir, değerler dolu, düğmeler yerinde", x["bulunan"],
+                  tekrar_adimi="Synapse'te '%s' ekranını aç" % e["ad"], olasi_yer=EKRAN_OLASI_YER.get(grup, ""),
+                  kanit={"ekran": e["kod"], "tur": s.get("zaman")})
+            for e in ekranlar for x in e.get("sorunlar") or []]
+
+
+def k_ekran_ana(o):
+    return _ekran(o, "ana")
+
+
+def k_ekran_detay(o):
+    return _ekran(o, "detay")
+
+
+def k_ekran_ozet(o):
+    return _ekran(o, "ozet")
+
+
+def k_ekran_yonetim(o):
+    return _ekran(o, "yonetim")
+
+
 KONTROLLER = [
     ("lokasyon_baglanti", "Lokasyon bağlantısı", k_lokasyon_baglanti),
     ("gunluk_esitleme", "Lokasyon eşitlemesi", k_gunluk_esitleme),
@@ -477,6 +536,10 @@ KONTROLLER = [
     ("synapse_portal", "Synapse portalı", k_synapse_portal),
     ("sunucu", "Yerel sunucu", k_sunucu),
     ("enerji_aktarim", "Enerji aktarımı", k_enerji_aktarim),
+    ("ekran_ana", "Ekran: ana sayfa ve Ayarlar", k_ekran_ana),
+    ("ekran_detay", "Ekran: lokasyon detayları", k_ekran_detay),
+    ("ekran_ozet", "Ekran: özet karşılaştırma", k_ekran_ozet),
+    ("ekran_yonetim", "Ekran: Yönetim", k_ekran_yonetim),
 ]
 
 

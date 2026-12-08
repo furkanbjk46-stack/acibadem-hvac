@@ -1159,6 +1159,9 @@ giris.giris_kapisi()   # giriş yoksa giriş ekranını basar ve durdurur
 
 # İzleyici linkiyle gelindiyse: her şey görünür, hiçbir şey değiştirilemez
 _IZLEYICI = giris.izleyici_mi()
+# Agent'ın ekran kontrolü (ekran_kontrol.py): yönetici ekranı çizilir ama yazmalar
+# salt_okuma'da engellenir ve ücretli / yan etkili işler (yapay zekâ analizi) başlatılmaz
+_EKRAN_KONTROL = os.environ.get(_salt_okuma.EKRAN_KONTROL_BAYRAGI, "").strip() == "1"
 if _IZLEYICI:
     st.markdown(
         "<div style='position:fixed;top:10px;left:50%;transform:translateX(-50%);"
@@ -3613,7 +3616,7 @@ with sag:
             _yenile_btn = False  # varsayılan
 
             # Çalıştırma koşulu: DB'de bugün yoksa VEYA yenile butonuna basıldıysa
-            _calistir = ((_sb_metin is None) or _yenile_btn) and not _IZLEYICI
+            _calistir = ((_sb_metin is None) or _yenile_btn) and not _IZLEYICI and not _EKRAN_KONTROL
 
             if not _calistir:
                 _ai_metin  = _sb_metin
