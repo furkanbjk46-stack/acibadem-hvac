@@ -820,8 +820,9 @@ def _ekran(o, grup):
                 "ekran_genel", "tur", "uyari", "Genel", "Enerji portalı ekran turu tamamlanamadı",
                 "portal ekranları ayrı süreçte çizilir", s["hata"][:400],
                 tekrar_adimi="Lokasyon PC'sinde: python portal_ekran.py --enerji",
-                olasi_yer="hatada adı geçen ekran / ağ adresi (app_portal.py ya da yardımcı modül)",
-                kanit={"yavas_ag": s.get("yavas_ag") or []}))
+                olasi_yer="hatadaki 'takıldığı yer' satırı; yoksa adı geçen ekran / ağ adresi "
+                          "(app_portal.py ya da yardımcı modül)",
+                kanit={"yavas_ag": s.get("yavas_ag") or [], "takilma": s.get("takilma") or []}))
         elif not ekranlar:
             raise Atla("ekran turu tamamlanamadı (Genel ekran kontrolüne bakın)")
     elif not ekranlar:

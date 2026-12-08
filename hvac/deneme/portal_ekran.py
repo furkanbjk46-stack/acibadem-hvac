@@ -185,6 +185,26 @@ def ilerleme_oku(yol):
     return ekranlar, baslayan, yavas
 
 
+def takilma_oku(yol):
+    """İlerleme dosyasındaki yığın bekçisi kayıtları → (son takılma yerleri [metin], çocuk kapatıldı mı)."""
+    yerler, kapandi = [], False
+    try:
+        with open(yol, encoding="utf-8") as f:
+            satirlar = f.read().splitlines()
+    except OSError:
+        satirlar = []
+    for s in satirlar:
+        try:
+            k = json.loads(s)
+        except ValueError:
+            continue
+        if k.get("t") == "yigin":
+            yerler = list(k.get("yerler") or []) or ["(kendi kodumuzda değil: Streamlit / kütüphane içinde)"]
+        elif k.get("t") == "cikis":
+            kapandi = True
+    return yerler, kapandi
+
+
 def enerji_calistir(dizin=BASE_DIR, zaman_asimi=SURE_SINIRI_SN, python=None):
     import tempfile
     fd, iz_yolu = tempfile.mkstemp(prefix="enerji_ekran_", suffix=".jsonl")
@@ -207,16 +227,21 @@ def enerji_calistir(dizin=BASE_DIR, zaman_asimi=SURE_SINIRI_SN, python=None):
     except Exception as e:
         sonuc = {"hata": "çocuk süreç başlatılamadı: %s: %s" % (type(e).__name__, e)}
     biten, takilan, yavas = ilerleme_oku(iz_yolu)
+    yerler, kapandi = takilma_oku(iz_yolu)
     try:
         os.remove(iz_yolu)
     except OSError:
         pass
+    if kapandi and not sonuc.get("ekranlar"):
+        sonuc = {"hata": "bir ekran %d dk'yı geçti, takıldığı için tur kesildi" % (CIKIS_SN // 60)}
     if sonuc.get("hata") and not sonuc.get("ekranlar"):
         # yarım kalan tur: biten ekranların sonucu yine kullanılır; nerede takıldığı hataya yazılır
         sonuc["ekranlar"] = biten
         ek = ["%d ekran çizildi" % len(biten)]
         if takilan:
             ek.append("takıldığı ekran: %s" % takilan)
+        if yerler:
+            ek.append("takıldığı yer: " + "; ".join(yerler[:2]))
         if biten:
             en = max(biten, key=lambda e: e.get("sure_sn") or 0)
             ek.append("en yavaş: %s %.0f sn" % (en.get("ad"), en.get("sure_sn") or 0))
@@ -224,6 +249,7 @@ def enerji_calistir(dizin=BASE_DIR, zaman_asimi=SURE_SINIRI_SN, python=None):
             ek.append("yavaş / yanıtsız ağ: " + "; ".join(yavas[:3]))
         sonuc["hata"] += " — " + " · ".join(ek)
     sonuc["yavas_ag"] = yavas[:5]
+    sonuc["takilma"] = yerler[:6]
     sonuc.setdefault("ekranlar", [])
     sonuc["zaman_sn"] = time.time()
     sonuc["sure_sn"] = round(time.monotonic() - bas, 1)
@@ -434,10 +460,67 @@ def ag_izi(esik=YAVAS_AG_SN, en_cok=200):
     socket.socket.connect = _baglan
 
 
+AG_SURE_SINIRI_SN = 60               # çocukta süre sınırı olmayan soket bu kadar bekler, sonra hata verir
+YIGIN_SN = CIZIM_SINIRI_SN + 30      # bir ekran bu kadar sürerse iş parçacıklarının yığını yazılır
+CIKIS_SN = CIZIM_SINIRI_SN + 120     # bu kadar sürerse çocuk kapanır (tur 25 dk boşuna beklemesin)
+_su_an = {}
+
+
+def yigin_ozeti(cerceveler, dizinler, haric=()):
+    """{iş parçacığı kimliği: çerçeve} → ["app_portal.py:812 fonk → socket.py:720 recv", ...].
+    Yalnız kodu dizinler altındaki dosyalardan geçen iş parçacıkları; her biri için son kendi satırımız ve
+    beklediği en alt çağrı."""
+    import traceback
+    kokler = [os.path.normcase(os.path.abspath(d)) + os.sep for d in dizinler]
+    cikti = []
+    for kimlik, cerceve in cerceveler.items():
+        if kimlik in haric:
+            continue
+        yigin = traceback.extract_stack(cerceve)
+        bizim = [f for f in yigin if os.path.normcase(os.path.abspath(f.filename)).startswith(tuple(kokler))
+                 and os.path.basename(f.filename) != "portal_ekran.py"]
+        if not bizim:
+            continue
+        son, alt = bizim[-1], yigin[-1]
+        m = "%s:%d %s" % (os.path.basename(son.filename), son.lineno, son.name)
+        if alt is not son:
+            m += " → %s:%d %s" % (os.path.basename(alt.filename), alt.lineno, alt.name)
+        cikti.append(m)
+    return cikti
+
+
+def yigin_bekcisi(dizinler, yigin_sn=None, cikis_sn=None, aralik=5, cikis=None):
+    """Çocukta: bir ekran yigin_sn'yi aşarsa takıldığı yeri ilerleme dosyasına yazar, cikis_sn'yi aşarsa
+    süreci kapatır. (AppTest'in kendi süre sınırı takılan betiği durduramıyor: request_stop + join betik
+    bir sonraki st çağrısına gelene dek bekler — 08.12.2026 Maslak'ta 25 dk, 0 ekran.)"""
+    import threading
+    yigin_sn = YIGIN_SN if yigin_sn is None else yigin_sn
+    cikis_sn = CIKIS_SN if cikis_sn is None else cikis_sn
+
+    def _bekle():
+        yazilan = None
+        while True:
+            time.sleep(aralik)
+            s = dict(_su_an)
+            if not s:
+                continue
+            sure = time.monotonic() - s["bas"]
+            if sure >= yigin_sn and yazilan != s["bas"]:
+                yazilan = s["bas"]
+                _iz({"t": "yigin", "kod": s["kod"], "ad": s["ad"], "sure": round(sure),
+                     "yerler": yigin_ozeti(sys._current_frames(), dizinler, haric=(threading.get_ident(),))[:6]})
+            if sure >= cikis_sn:
+                _iz({"t": "cikis", "ad": s["ad"], "sure": round(sure)})
+                (cikis or os._exit)(3)
+                return
+    threading.Thread(target=_bekle, name="yigin_bekcisi", daemon=True).start()
+
+
 def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
     bas = time.monotonic()
     at = None
     _iz({"t": "basla", "kod": kod, "ad": ad})
+    _su_an.update(kod=kod, ad=ad, bas=bas)
     try:
         at = is_()
         p = _oku(at)
@@ -447,6 +530,7 @@ def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
     except Exception as e:
         sorunlar = [{"ayirt": kod + ":cizilemedi", "onem": "kritik", "baslik": "%s: ekran çizilemedi" % ad,
                      "bulunan": _kisa("%s: %s" % (type(e).__name__, e), 300)}]
+    _su_an.clear()
     cikti.append({"grup": grup, "kod": kod, "ad": ad, "durum": "sorun" if sorunlar else "gecti",
                   "sure_sn": round(time.monotonic() - bas, 1), "sorunlar": sorunlar})
     _iz(dict(cikti[-1], t="ekran"))
@@ -480,6 +564,9 @@ def tur_cocuk(dizin):
 
     kum_havuzu([tempfile.gettempdir()])
     ag_izi()
+    import socket
+    socket.setdefaulttimeout(AG_SURE_SINIRI_SN)      # yanıtsız bağlantı ekranı sonsuza dek bekletmesin
+    yigin_bekcisi([dizin, BASE_DIR], aralik=min(5, max(0.2, CIZIM_SINIRI_SN / 20)))
     try:
         import hata_ozeti                            # uyarı özeti dosyası bu süreçte tutulmaz
         hata_ozeti.kur = lambda *a, **k: None

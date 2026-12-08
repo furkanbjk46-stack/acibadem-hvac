@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 BURASI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BURASI)
@@ -112,6 +113,64 @@ c("ilerleme: biten ekranlar, takıldığı ekran, yavaş ağ özeti",
 _r = P.enerji_calistir(zaman_asimi=0.05)
 c("süre aşımında hata, biten ekran yoksa boş liste; ilerleme dosyası silinir",
   "bitmedi" in _r["hata"] and "0 ekran çizildi" in _r["hata"] and _r["ekranlar"] == [], _r)
+# Takılma teşhisi (14.21): AppTest'in süre sınırı takılan betiği durduramıyor (Maslak 08.12.2026: 25 dk, 0 ekran)
+c("çocukta yanıtsız ağ için süre sınırı ve yığın bekçisi kurulur",
+  "socket.setdefaulttimeout(AG_SURE_SINIRI_SN)" in open(P.__file__, encoding="utf-8").read()
+  and P.CIZIM_SINIRI_SN < P.YIGIN_SN < P.CIKIS_SN < P.SURE_SINIRI_SN)
+_td = tempfile.mkdtemp()
+with open(os.path.join(_td, "takil.py"), "w", encoding="utf-8") as _f:
+    _f.write("def bekle(e):\n    e.wait(10)\n")
+sys.path.insert(0, _td)
+import takil  # noqa: E402
+_ev = threading.Event()
+_th = threading.Thread(target=takil.bekle, args=(_ev,), daemon=True)
+_th.start()
+time.sleep(0.2)
+_yo = P.yigin_ozeti(sys._current_frames(), [_td])
+_ev.set()
+c("yığın özeti: kendi dosyamızdaki satır → beklediği alt çağrı",
+  len(_yo) == 1 and _yo[0].startswith("takil.py:2 bekle → threading.py:") and "wait" in _yo[0], _yo)
+
+_iz2 = os.path.join(tempfile.mkdtemp(), "iz.jsonl")
+os.environ[P.ILERLEME] = _iz2
+_cik = []
+_ev2 = threading.Event()
+_th2 = threading.Thread(target=takil.bekle, args=(_ev2,), daemon=True)
+_th2.start()
+P._su_an.update(kod="genel", ad="Enerji portalı", bas=time.monotonic())
+P.yigin_bekcisi([_td], yigin_sn=0.2, cikis_sn=0.6, aralik=0.05, cikis=_cik.append)
+time.sleep(1.2)
+_ev2.set()
+P._su_an.clear()
+os.environ.pop(P.ILERLEME)
+_yer, _kap = P.takilma_oku(_iz2)
+c("bekçi: süre aşılınca takıldığı yeri bir kez yazar, sonra süreci kapatır",
+  _kap and _cik == [3] and len(_yer) == 1 and _yer[0].startswith("takil.py:2 bekle"),
+  (_yer, _kap, _cik, open(_iz2, encoding="utf-8").read()[:400]))
+c("takılma kaydı yoksa boş", P.takilma_oku(os.path.join(_td, "yok.jsonl")) == ([], False))
+
+_asil_run = P.subprocess.run
+
+
+def _sahte_run(*a, **k):                             # çocuk takılıp bekçi tarafından kapatılmış gibi
+    with open(k["env"][P.ILERLEME], "a", encoding="utf-8") as f:
+        f.write('{"t": "basla", "kod": "genel", "ad": "Enerji portalı"}\n'
+                '{"t": "yigin", "kod": "genel", "ad": "Enerji portalı", "sure": 270, '
+                '"yerler": ["cloud_sync.py:88 baglan → ssl.py:1103 read"]}\n'
+                '{"t": "cikis", "ad": "Enerji portalı", "sure": 360}\n')
+    return P.subprocess.CompletedProcess(a, 3, "", "")
+
+
+P.subprocess.run = _sahte_run
+try:
+    _r = P.enerji_calistir()
+finally:
+    P.subprocess.run = _asil_run
+c("bekçi kapattıysa: hata takıldığı ekranı ve dosya / satırı söyler",
+  "tur kesildi" in _r["hata"] and "takıldığı ekran: Enerji portalı" in _r["hata"]
+  and "takıldığı yer: cloud_sync.py:88 baglan → ssl.py:1103 read" in _r["hata"]
+  and _r["takilma"] == ["cloud_sync.py:88 baglan → ssl.py:1103 read"], _r)
+
 c("özet", P.ozet({"ekranlar": [{"kod": "genel", "sorunlar": []}, {"kod": "rapor:x", "sorunlar": [1]}]})
   == "2 ekran, 1 sorunlu (rapor:x)" and P.ozet({"atla": "y"}) == "atlandı: y")
 
@@ -190,6 +249,27 @@ _s, _u = P.arayuz_denetle(_html, "", _mp)
 c("gerçek Mekanik Zeka arayüzünde eksik işlev / öğe / uç yok", _s == [], _s)
 c("gerçek arayüz yalnız var olan uçları çağırır (lokasyon seçici kaldırıldı)",
   "/api/locations" not in _u and "/api/health" in _u)
+
+# 5b) Maslak takılmasının canlandırması: portal betiği st çağrısına dönmeden bekler → AppTest'in süre sınırı
+#     onu durduramaz; bekçi takıldığı satırı yazar ve çocuğu kapatır (sınırlar burada saniyeler)
+_tak = tempfile.mkdtemp()
+with open(os.path.join(_tak, "app_portal.py"), "w", encoding="utf-8") as _f:
+    _f.write("import time\nwhile True:\n    time.sleep(0.2)\n")
+_iz3 = os.path.join(_tak, "iz.jsonl")
+_kod3 = ("import sys; sys.path.insert(0, %r); import portal_ekran as P\n"
+         "P.CIZIM_SINIRI_SN, P.YIGIN_SN, P.CIKIS_SN = 1, 2, 4\n"
+         "print(P.tur_cocuk(%r))\n" % (BURASI, _tak))
+_bas3 = time.monotonic()
+try:
+    _c3 = subprocess.run([sys.executable, "-c", _kod3], capture_output=True, text=True, encoding="utf-8",
+                         env=dict(os.environ, **{P.ILERLEME: _iz3}), timeout=90)
+    _kod_c3 = _c3.returncode
+except subprocess.TimeoutExpired:
+    _kod_c3 = "zaman aşımı"
+_yer3, _kap3 = P.takilma_oku(_iz3)
+c("takılan portal: bekçi yeri yazar ve çocuğu saniyeler içinde kapatır (25 dk değil)",
+  _kod_c3 == 3 and _kap3 and any(y.startswith("app_portal.py:3 <module>") for y in _yer3)
+  and time.monotonic() - _bas3 < 60, (_kod_c3, _yer3, _kap3))
 
 # 6) Kaynak kuralları
 _agac = ast.parse(_KAYNAK)
