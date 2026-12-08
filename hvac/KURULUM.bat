@@ -14,28 +14,39 @@ REM Geri yukleme sablondan ONCE: yeni PC'de ayarlar merkezdeki son halden gelir 
 REM yeni lokasyonda merkezde kayit yoktur, ayarlar sablondan gelir. Hicbir adim var olan ayari ezmez.
 
 REM ---[1/7] Python -------------------------------------------------
-python --version >nul 2>&1
-if errorlevel 1 (
-    REM Internetsiz kurulum paketi Python yukleyicisini de tasir (kurulum_paketi.py --python-yukleyici)
-    for %%P in ("%~dp0python-*.exe") do (
-        echo [BILGI] Python yuklu degil - paketteki yukleyici calistiriliyor: %%~nxP
-        echo         ^(yonetici yetkisi gerekir^)
-        "%%~fP" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0
-        echo.
-        echo [OK] Python yuklendi. Bu pencereyi kapatip KURULUM.bat'i YENIDEN calistirin
-        echo      ^(yeni PATH ancak yeni pencerede gecerli olur^).
-        pause
-        exit /b 0
-    )
-    echo [HATA] Python bulunamadi ve pakette yukleyici yok!
-    echo.
-    echo Lokasyonda internet yoksa python-3.x-amd64.exe dosyasini bu klasore koyun.
-    echo Kurulumda "Add Python to PATH" secenegini isaretleyin.
-    echo.
+REM Paketteki kutuphaneler Python 3.13 64-bit icindir (08.12.2026). PC'de baska surum Python varsa
+REM ona dokunulmaz: 3.13 ayrica kurulur ve program onunla calisir. Secilen yol python_yolu.txt'e
+REM yazilir; PORTAL_BASLAT.bat ayni Python'u kullanir.
+set "PY="
+if exist "%~dp0python_yolu.txt" (
+    set /p PYDOSYA=<"%~dp0python_yolu.txt"
+    call :py_dene "!PYDOSYA!"
+)
+if not defined PY for /f "usebackq delims=" %%E in (`py -3.13 -c "import sys;print(sys.executable)" 2^>nul`) do call :py_dene "%%E"
+if not defined PY call :py_dene "%ProgramFiles%\Python313\python.exe"
+if not defined PY call :py_dene "%LocalAppData%\Programs\Python\Python313\python.exe"
+if not defined PY call :py_dene python
+if defined PY goto py_hazir
+set "YUKLEYICI="
+for %%P in ("%~dp0python-3.13*.exe") do set "YUKLEYICI=%%~fP"
+if not defined YUKLEYICI (
+    echo [HATA] Python 3.13 ^(64-bit^) bulunamadi ve pakette yukleyici yok!
+    echo        python-3.13.x-amd64.exe dosyasini bu klasore koyup tekrar calistirin.
     pause
     exit /b 1
 )
-echo [1/7] Python bulundu.
+echo [1/7] Python 3.13 kuruluyor: %YUKLEYICI%
+echo       ^(yonetici yetkisi gerekir; PC'deki baska Python surumlerine dokunulmaz^)
+"%YUKLEYICI%" /quiet InstallAllUsers=1 PrependPath=0 Include_test=0 Include_launcher=1
+call :py_dene "%ProgramFiles%\Python313\python.exe"
+if not defined PY (
+    echo [HATA] Python 3.13 kurulamadi. KURULUM.bat'i sag tiklayip "Yonetici olarak calistir" ile acin.
+    pause
+    exit /b 1
+)
+:py_hazir
+> "%~dp0python_yolu.txt" echo(%PY%
+echo [1/7] Python: %PY%
 
 cd /d "%~dp0"
 cd deneme
@@ -44,11 +55,11 @@ REM ---[2/7] Kutuphaneler --------------------------------------------
 REM Bu dosyanin yaninda "paketler" klasoru varsa kurulum INTERNETSIZ yapilir. Liste: requirements.txt
 echo [2/7] Kutuphaneler yukleniyor...
 if exist "%~dp0paketler\" (
-    python -m pip install --no-index --find-links "%~dp0paketler" --upgrade pip --quiet
-    python -m pip install --no-index --find-links "%~dp0paketler" -r "%~dp0requirements.txt"
+    "%PY%" -m pip install --no-index --find-links "%~dp0paketler" --upgrade pip --quiet
+    "%PY%" -m pip install --no-index --find-links "%~dp0paketler" -r "%~dp0requirements.txt"
 ) else (
-    python -m pip install --upgrade pip --quiet
-    python -m pip install -r "%~dp0requirements.txt" --quiet
+    "%PY%" -m pip install --upgrade pip --quiet
+    "%PY%" -m pip install -r "%~dp0requirements.txt" --quiet
 )
 if errorlevel 1 (
     echo [HATA] Kutuphane yukleme basarisiz!
@@ -60,7 +71,7 @@ echo.
 
 REM ---[3/7] Lokasyon kimligi ----------------------------------------
 set "LOK="
-for /f "usebackq delims=" %%L in (`python -c "import json,yollar;print(json.load(open(yollar.yol('configs/lokasyon_profili.json','.'),encoding='utf-8-sig')).get('lokasyon_id',''))" 2^>nul`) do set "LOK=%%L"
+for /f "usebackq delims=" %%L in (`call "%PY%" -c "import json,yollar;print(json.load(open(yollar.yol('configs/lokasyon_profili.json','.'),encoding='utf-8-sig')).get('lokasyon_id',''))" 2^>nul`) do set "LOK=%%L"
 if not defined LOK if exist "%~dp0lokasyon.txt" set /p LOK=<"%~dp0lokasyon.txt"
 if not defined LOK set /p LOK="[3/7] Lokasyon kimligi (or. atasehir): "
 if not defined LOK (
@@ -97,7 +108,7 @@ REM ---[5/7] Merkezden geri yukleme -----------------------------------
 REM Ayarlar, enerji gecmisi, bakim kartlari. Var olan dosyanin uzerine YAZMAZ.
 if defined BAGLI (
     echo [5/7] Merkezdeki kopya kontrol ediliyor ^(ayarlar, enerji gecmisi, bakim kartlari^)...
-    python geri_yukle.py --lokasyon "!LOK!" --uygula
+    "%PY%" geri_yukle.py --lokasyon "!LOK!" --uygula
     if errorlevel 1 echo [UYARI] Merkezden geri yukleme yapilamadi - ayarlar sablondan gelecek.
 ) else (
     echo [5/7] Merkez baglantisi yok - geri yukleme atlandi.
@@ -107,7 +118,7 @@ echo.
 REM ---[6/7] Profil, sablon, lisans ve kontrol ------------------------
 set "LOKAD="
 if not exist "ayar\lokasyon_profili.json" if not exist "configs\lokasyon_profili.json" set /p LOKAD="[6/7] Lokasyon adi (or. Acibadem Atasehir): "
-python kurulum_kontrol.py --ilk --lokasyon "!LOK!" --ad "!LOKAD!" --agentsiz
+"%PY%" kurulum_kontrol.py --ilk --lokasyon "!LOK!" --ad "!LOKAD!" --agentsiz
 echo.
 
 REM ---[7/7] Kisayollar ------------------------------------------------
@@ -140,10 +151,18 @@ echo.
 choice /c EH /n /m "Program simdi baslatilsin ve ilk gun kontrolu yapilsin mi? [E]vet / [H]ayir: "
 if errorlevel 2 goto son
 start "HVAC Portal" "%BAT_PATH%"
-python kurulum_kontrol.py --bekle 240
+"%PY%" kurulum_kontrol.py --bekle 240
 :son
 echo.
 echo Masaustundeki "HVAC Portal" ikonuyla sistemi baslatabilirsiniz.
 echo Sonuc: deneme\durum\kurulum_kontrol.json
 echo.
 pause
+exit /b 0
+
+REM Aday Python 3.13 64-bit ise PY'ye tam yolunu yazar
+:py_dene
+call "%~1" -c "import sys,struct;sys.exit(0 if sys.version_info[:2]==(3,13) and struct.calcsize('P')==8 else 1)" >nul 2>&1
+if errorlevel 1 exit /b 1
+for /f "usebackq delims=" %%E in (`call "%~1" -c "import sys;print(sys.executable)"`) do set "PY=%%E"
+exit /b 0
