@@ -643,10 +643,14 @@ body.canli ul.kontrol li.ek::after { content:none; }
   // ══ CANLI MOD ══ Synapse veriyi window.SYNAPSE_CANLI olarak verir; değerler sunucuda kaçırılmıştır.
   // Sorumluluk listesindeki madde → agent'ın kontrol kodu(ları). Kod yoksa madde "aşama 3"tür.
   var KONTROL_KOD = {
-    e: { "Enerji diyagramı": ["diyagram_toplami"], "Günlük döngü": ["gunluk_dongu"],
+    e: { "Enerji diyagramı": ["diyagram_toplami", "ekran_diyagram"], "Günlük döngü": ["gunluk_dongu"],
+         "Veri girişi ve Excel": ["ekran_veri_girisi"], "Dashboard ve karşılaştırma": ["ekran_dashboard"],
+         "PDF rapor, veri görüntüleme, aylık birleşik rapor": ["ekran_rapor"], "Tahmin ve trend": ["ekran_tahmin"],
+         "Bildirim çubuğu": ["ekran_genel"], "Genel": ["ekran_genel"], "Düzenleme ve silme": "surum2",
          "Sayaç erişimi": ["sayac_erisimi"], "Donmuş veri": ["donmus_veri"], "Veri kalitesi": ["veri_kalitesi"],
          "Hava durumu servisi": ["hava_durumu"], "Yerel ↔ bulut": ["yerel_bulut"], "Portal sağlığı": ["portal_sagligi"] },
-    m: { "Tüm kurallar": ["oz_test"], "Sayfadaki tüm butonlar ve grafikler": ["talep_uretim"],
+    m: { "Tüm kurallar": ["oz_test"], "Sayfadaki tüm butonlar ve grafikler": ["talep_uretim", "arayuz"],
+         "Talimat penceresi ve PDF": ["talimat_pdf"],
          "BACnet okuma": ["donmus_ahu", "ahu_veri"], "Sensör arızası": ["sensor_mantigi"],
          "Eşikler ve talimatlar": ["oz_test"], "API uçları": ["portal_api"], "Sabah analizi": ["otomatik_analiz"],
          "Watchdog": ["watchdog", "portal_api"], "Koruma alanı": ["oto_set"], "Bakım kartları": ["bakim_karti"],
@@ -661,6 +665,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
   function cipYap(kodlar, kontroller) {
     var c = document.createElement("span"), en = null;
     if (kodlar === "ust") { c.className = "dcip gecti"; c.textContent = "● üst agent, her tur"; return c; }
+    if (kodlar === "surum2") { c.className = "dcip sonra"; c.textContent = "sürüm 2 (yazma gerekir)"; return c; }
     kodlar.forEach(function (kod) { var k = kontroller[kod]; if (k && (!en || DURUM_SIRA[k.durum] < DURUM_SIRA[en.durum])) { en = k; } });
     if (en) { c.className = "dcip " + en.durum; c.textContent = DCIP[en.durum] || en.durum;
               c.title = (en.lokasyon + " · " + en.zaman + (en.mesaj ? " · " + en.mesaj : "")).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'"); }
@@ -674,7 +679,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
     kutu.querySelectorAll("ul.kontrol li").forEach(function (li) {
       var b = li.querySelector("b"); var ad = b ? b.textContent.replace(/:\s*$/, "").trim() : "";
       var kodlar = harita[ad] || [];
-      if (kodlar !== "ust") { kodlar.forEach(function (k) { kullanilan[k] = 1; }); }
+      if (typeof kodlar !== "string") { kodlar.forEach(function (k) { kullanilan[k] = 1; }); }
       li.appendChild(cipYap(kodlar, kontroller));
     });
     var listeler = kutu.querySelectorAll("ul.kontrol"), son = listeler[listeler.length - 1];
@@ -741,10 +746,10 @@ body.canli ul.kontrol li.ek::after { content:none; }
     kutuIsle(document.querySelector(".kutu.capraz"), { "Portallar arası tutarlılık": ["portal_tutarliligi"],
       "Kapsam": ["kapsam"], "Agent'ların kendisi": "ust", "Yama sonrası": "ust", "Tekrarlayan sorun": "ust" }, kc);
     var not1 = document.createElement("p"); not1.className = "canli-not";
-    not1.textContent = "Canlı: veri kontrolleri (aşama 1). Ekran ve buton kontrolleri aşama 3'te eklenecek. Agent sürüm 1'de yalnızca izler; dosyaya yazmaz, portalı yeniden başlatmaz.";
+    not1.textContent = "Canlı: veri kontrolleri (15 dk'da bir). Ekranlar (aşama 3): 8 sekme, veri girişi, diyagram, dashboard, raporlar ve tahmin saatte bir ayrı süreçte salt okunur çizilir; düğmeye basılmaz. Düzenleme ve silme yazma gerektirdiği için sürüm 2'de. Agent yalnızca izler; dosyaya yazmaz, portalı yeniden başlatmaz.";
     kutular[0].appendChild(not1);
     var not2 = document.createElement("p"); not2.className = "canli-not";
-    not2.textContent = "Canlı: servis ve veri kontrolleri. Oto-set yalnızca izlenir (koruma alanı); bakım kartı, ayarlar ve PDF ekranları aşama 3.";
+    not2.textContent = "Canlı: servis ve veri kontrolleri. Oto-set yalnızca izlenir (koruma alanı); arayüz (aşama 3): düğme işlevleri, sayfa öğeleri, yerel dosyalar, API uçları, talimat ve PDF yazı tipi her tur tarayıcısız denetlenir; yalnız okuma uçları çağrılır.";
     kutular[1].appendChild(not2);
     var not3 = document.createElement("p"); not3.className = "canli-not"; not3.textContent = "Canlı: lokasyon, eşitleme, yama, komut ve sunucu kontrolleri (15 dk'da bir, thapps'teki agent servisinde). Ekranlar (aşama 3): ana sayfa, Ayarlar, lokasyon detayları, özet karşılaştırma ve Yönetim saatte bir salt okunur çizilir. Yalnızca izler.";
     kutular[2].appendChild(not3);

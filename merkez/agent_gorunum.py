@@ -32,6 +32,11 @@ KONTROL_AD = {
     "internet": "İnternet erişimi",
     "giris_qr": "Giriş ekranı", "watchdog": "Watchdog", "bakim_karti": "Bakım kartları",
     "ayarlar": "Ayarlar", "portal_tutarliligi": "Portallar arası tutarlılık", "kapsam": "Kapsam (izlenmeyen sayaç)",
+    "arayuz": "Arayüz düğmeleri ve uçları", "talimat_pdf": "Talimat ve PDF",
+    # Enerji agent'ı aşama 3 (hvac/deneme/portal_ekran.py)
+    "ekran_genel": "Ekran: genel ve sekmeler", "ekran_veri_girisi": "Ekran: veri girişi",
+    "ekran_diyagram": "Ekran: enerji diyagramı", "ekran_dashboard": "Ekran: dashboard ve karşılaştırma",
+    "ekran_rapor": "Ekran: raporlar ve veri görüntüleme", "ekran_tahmin": "Ekran: tahmin ve trend",
     # Synapse agent'ı (merkez/synapse_agent.py)
     "lokasyon_baglanti": "Lokasyon bağlantısı", "gunluk_esitleme": "Lokasyon eşitlemesi",
     "canli_sayac": "Canlı sayaçlar", "yama_kuyrugu": "Yama kuyruğu", "komutlar": "Saha komutları",

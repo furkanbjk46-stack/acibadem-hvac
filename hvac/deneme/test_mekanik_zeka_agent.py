@@ -34,6 +34,9 @@ def satir(lok, status="OK", severity="OPTIMAL", rule="", sat="OK", action="Optim
     return {"Location": lok, "Status": status, "Severity": severity, "Rule": rule, "SAT Status": sat, "Action": action}
 
 
+ARAYUZ = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
+
+
 class Kur:
     def __init__(self, analiz_dk=5, oat=11.4, satirlar=None, oz="GECTI", oto_yazim="2026-11-11T08:00:20",
                  donmus=False, grafik_dk=5, kural=(True, 8, 23)):
@@ -90,9 +93,11 @@ class Kur:
             yol = url[len(M.PORTAL):] or "/"
             if yol in self.sayfalar:
                 return self.sayfalar[yol]
+            if yol.startswith("/static/"):                 # arayüz dosyaları (aşama 3)
+                return (200, ARAYUZ) if yol == "/static/index.html" else (200, "x" * 200_000)
         for uc, kod in self.api.items():
             if url.endswith(uc):
-                return kod, "x"
+                return kod, ('{"adimlar": ["Vanayı kontrol et, çalıştır"]}' if uc == "/api/instruction-guide" else "x")
         if "open-meteo" in url:
             return (self.internet, "{}") if self.internet == 200 else (None, "getaddrinfo failed")
         if "/ayarlar?" in url:
@@ -119,7 +124,9 @@ def durumlar(s):
 k = Kur()
 s = k.tur()
 c("sağlıklı Mekanik Zeka'da bulgu yok", s["bulgular"] == [], anahtarlar(s))
-c("on dört kontrolün hepsi geçti (watchdog elle çalıştırmada atlanır)", set(durumlar(s).values()) <= {"gecti", "atlandi"} and durumlar(s)["watchdog"] == "atlandi" and len(s["kontroller"]) == 14, durumlar(s))
+c("on altı kontrolün hepsi geçti (watchdog elle çalıştırmada atlanır)", set(durumlar(s).values()) <= {"gecti", "atlandi"} and durumlar(s)["watchdog"] == "atlandi" and len(s["kontroller"]) == 16, durumlar(s))
+c("arayüz ve talimat/PDF (aşama 3) gerçek index.html ile geçti",
+  durumlar(s)["arayuz"] == "gecti" and durumlar(s)["talimat_pdf"] == "gecti", durumlar(s))
 post = [g for y, u, g in k.istekler if y == "POST" and "agent_turlar" in u]
 c("tur 'mekanik_zeka' agent'ı olarak yazılır", post and post[0]["agent"] == "mekanik_zeka", post[:1])
 c("durum dosyası Enerji agent'ınkinden ayrı (durum/ katmanında)",

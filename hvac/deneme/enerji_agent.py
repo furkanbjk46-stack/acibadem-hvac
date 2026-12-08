@@ -29,7 +29,15 @@ KONTROLLER (aşama 1 — ekran açmadan yapılabilenler)
   kapsam           veri gelen ama donmuş veri kontrolünde olmayan sayaç sütunu (bilgi)
   hava_durumu      dünün hava alanları dolu mu; boşsa servis yanıt veriyor mu
   portal_sagligi   8501 açık mı; eşitleme kaydında yeni hata var mı
-  (Aşama 3: ekran ve buton kontrolleri — bu dosyada YOK.)
+
+KONTROLLER (aşama 3 — ekran; portal_ekran.py, saatte bir ayrı süreçte, salt okunur)
+  ekran_genel      8 sekme çiziliyor mu; program hatası, hata kutusu, görünür nan / None
+  ekran_veri_girisi dün seçilince forma gelen değerler = energy_data.csv
+  ekran_diyagram   önceki günün diyagramı
+  ekran_dashboard  önceki ay, karşılaştırma yılı
+  ekran_rapor      PDF rapor (başka ay, özel aralık), veri görüntüleme, aylık birleşik rapor
+  ekran_tahmin     tahmin yılları, soğutma hedefi
+  Hiçbir düğmeye basılmaz; düzenleme / silme ekranları yazma gerektirdiği için sürüm 1'de yok.
 
 SINIRLAR (sürüm 1)
   * SALT OKUR. energy_data.csv'yi değiştirmez, süreç başlatmaz/durdurmaz.
@@ -55,7 +63,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 
-SURUM = "1.1"
+SURUM = "1.2"                    # 1.2: aşama 3 ekran kontrolleri (sürüm 1 sınırları aynı)
 AGENT = "enerji"
 # Agent kimliği: tur/gönderim/döngü çekirdeği Mekanik Zeka agent'ı ile ORTAK (mekanik_zeka_agent.py)
 ENERJI = {"agent": "enerji", "ad": "Enerji Portal Agent'ı", "on": "enerji_agent"}
@@ -778,6 +786,78 @@ def _esitleme_kaydi_canli_mi(o, yol, satirlar):
     return cikti
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# AŞAMA 3 — EKRAN KONTROLLERİ (portal_ekran.py; saatte bir, ayrı süreçte, salt okunur)
+# ══════════════════════════════════════════════════════════════════════════
+EKRAN_YER = {
+    "genel": "app_portal.py (sekme düzeni, bildirim çubuğu, hata satırındaki bölüm)",
+    "veri_girisi": "app_portal.py Veri Girişi sekmesi (entry_tarih → _set_ss ön yükleme)",
+    "diyagram": "app_portal.py Enerji Diyagramı sekmesi (ed_tarih)",
+    "dashboard": "app_portal.py Dashboard & Karşılaştırma sekmesi",
+    "rapor": "app_portal.py PDF Rapor / Veri Görüntüleme / Aylık Birleşik Rapor sekmeleri",
+    "tahmin": "app_portal.py Tahmin & Trend sekmesi (forecast_year_select, gm_hedef)",
+}
+
+
+def _ekran_sonucu(o):
+    if getattr(o, "ekran", None) is not None:         # test / dışarıdan verilen sonuç
+        return o.ekran
+    if not os.path.exists(o.yol("app_portal.py")):
+        raise Atla("app_portal.py yok")
+    import portal_ekran
+    return portal_ekran.enerji_sonucu(o.dizin)
+
+
+def _ekran(o, grup):
+    s = _ekran_sonucu(o)
+    if s.get("atla"):
+        raise Atla(s["atla"])
+    if s.get("hata"):
+        if grup != "genel":
+            raise Atla("ekran turu tamamlanamadı (Genel ekran kontrolüne bakın)")
+        return [bulgu("ekran_genel", "tur", "uyari", "Genel", "Enerji portalı ekran turu tamamlanamadı",
+                      "portal ekranları ayrı süreçte çizilir", s["hata"][:300],
+                      tekrar_adimi="Lokasyon PC'sinde: python portal_ekran.py --enerji",
+                      olasi_yer="portal_ekran.py / app_portal.py açılışı")]
+    ekranlar = [e for e in s.get("ekranlar") or [] if e.get("grup") == grup]
+    if not ekranlar:
+        raise Atla("bu bölümün seçimi ekranda yok")
+    cikti = []
+    for e in ekranlar:
+        for x in e.get("sorunlar") or []:
+            cikti.append(bulgu(
+                "ekran_" + grup, x["ayirt"], x["onem"], e["ad"].split(" (")[0], x["baslik"],
+                "ekran hatasız açılır, boş değer yok", x["bulunan"],
+                denenen="ekran tarayıcısız çizildi (salt okunur; düğmeye basılmadı)",
+                tekrar_adimi="Lokasyon PC'sinde Enerji portalında: %s" % e["ad"],
+                olasi_yer=EKRAN_YER.get(grup, "app_portal.py"), kanit={"ekran": e["kod"]}))
+    return cikti
+
+
+def k_ekran_genel(o):
+    return _ekran(o, "genel")
+
+
+def k_ekran_veri_girisi(o):
+    return _ekran(o, "veri_girisi")
+
+
+def k_ekran_diyagram(o):
+    return _ekran(o, "diyagram")
+
+
+def k_ekran_dashboard(o):
+    return _ekran(o, "dashboard")
+
+
+def k_ekran_rapor(o):
+    return _ekran(o, "rapor")
+
+
+def k_ekran_tahmin(o):
+    return _ekran(o, "tahmin")
+
+
 KONTROLLER = [
     ("gunluk_dongu", "Günlük döngü", k_gunluk_dongu),
     ("sayac_erisimi", "Sayaç erişimi", k_sayac_erisimi),
@@ -789,6 +869,12 @@ KONTROLLER = [
     ("kapsam", "Kapsam (izlenmeyen sayaç)", k_kapsam),
     ("hava_durumu", "Hava durumu", k_hava_durumu),
     ("portal_sagligi", "Portal sağlığı", k_portal_sagligi),
+    ("ekran_genel", "Ekran: genel ve sekmeler", k_ekran_genel),
+    ("ekran_veri_girisi", "Ekran: veri girişi", k_ekran_veri_girisi),
+    ("ekran_diyagram", "Ekran: enerji diyagramı", k_ekran_diyagram),
+    ("ekran_dashboard", "Ekran: dashboard ve karşılaştırma", k_ekran_dashboard),
+    ("ekran_rapor", "Ekran: raporlar ve veri görüntüleme", k_ekran_rapor),
+    ("ekran_tahmin", "Ekran: tahmin ve trend", k_ekran_tahmin),
 ]
 
 

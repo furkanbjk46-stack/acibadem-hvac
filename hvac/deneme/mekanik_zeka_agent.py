@@ -27,6 +27,10 @@ KONTROLLER
   oz_test           Mekanik Zeka öz testi (kurallar, eşik–talimat tutarlılığı) geçti mi
   oto_set           son gündüz/gece geçişi uygulandı mı (YALNIZCA İZLER)
   internet          lokasyon internete çıkabiliyor mu (bilgi; yedek yollar devrede)
+  arayuz            (aşama 3) arayüzün yerel dosyaları açılıyor mu; her düğmenin işlevi tanımlı mı;
+                    betiğin aradığı öğeler var mı; çağrılan /api uçları sunucuda var mı; GET uçları yanıt veriyor mu
+  talimat_pdf       (aşama 3) talimat rehberi geliyor mu; PDF kütüphaneleri ve DejaVu yazı tipi yükleniyor mu
+                    (portal_ekran.py; yalnız GET, kaydet / rapor üret uçlarına dokunulmaz)
 
 SINIRLAR (sürüm 1)
   * SALT OKUR. Dosya yazmaz (kendi durum dosyası hariç), süreç başlatmaz.
@@ -40,6 +44,7 @@ import csv
 import json
 import logging
 import os
+import pathlib
 import sys
 import urllib.parse
 from datetime import datetime, timedelta
@@ -479,6 +484,86 @@ def k_ayarlar(o):
     return cikti
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# AŞAMA 3 — ARAYÜZ (tarayıcısız; yalnız GET, hiçbir şey kaydedilmez / üretilmez)
+# ══════════════════════════════════════════════════════════════════════════
+def _sayfa(o):
+    """(index.html metni, yerel betiklerin metni, {yerel dosya: (kod, bayt)}) — 8005 üzerinden."""
+    import portal_ekran as P
+    taban = o.portal_url.rstrip("/")
+    kod, sayfa = o.http(taban + "/static/index.html", zaman_asimi=15)
+    if kod is None:
+        raise Atla("Mekanik Zeka yanıt vermiyor (portal_api kontrolüne bakın)")
+    if kod != 200 or not sayfa:
+        return kod, None, "", {}
+    betik, kaynak = [], {}
+    for k in P.yerel_kaynaklar(sayfa):
+        yol = k if k.startswith("/") else "/static/" + k.lstrip("./")
+        kk, metin = o.http(taban + yol.split("?")[0], zaman_asimi=20)
+        kaynak[yol] = (kk, len(metin or ""))
+        if kk == 200 and yol.endswith(".js") and "vendor/" not in yol and len(metin or "") < 3_000_000:
+            betik.append(metin)
+    return kod, sayfa, "\n".join(betik), kaynak
+
+
+def k_arayuz(o):
+    """Mekanik Zeka arayüzünün düğmeleri, öğeleri, yerel dosyaları ve API uçları."""
+    import portal_ekran as P
+    kod, sayfa, betik, kaynak = _sayfa(o)
+    taban = o.portal_url.rstrip("/")
+    if sayfa is None:
+        return [bulgu("arayuz", "sayfa", "kritik", "Arayüz", "Mekanik Zeka arayüzü açılmıyor",
+                      "/static/index.html → HTTP 200", "HTTP %s" % kod,
+                      tekrar_adimi="Lokasyon PC'sinde %s/hvac aç" % taban,
+                      olasi_yer="static/index.html eksik (main_portal.py başlangıçta kopyalar)")]
+    cikti = []
+    acilmayan = ["%s → %s" % (y, k) for y, (k, _) in sorted(kaynak.items()) if k != 200]
+    if acilmayan:
+        cikti.append(bulgu("arayuz", "dosya", "uyari", "Arayüz",
+                           "Arayüzün %d yerel dosyası açılmıyor" % len(acilmayan),
+                           "sayfanın yüklediği her yerel dosya HTTP 200", ", ".join(acilmayan[:8]),
+                           tekrar_adimi="Tarayıcıda F12 → Ağ sekmesi, kırmızı satırlar",
+                           olasi_yer="static/ klasörü (yama eksik dosya bırakmış olabilir)"))
+    try:
+        rota = P.rotalar(pathlib.Path(o.yol("main_portal.py")).read_text(encoding="utf-8"))
+    except OSError:
+        rota = []
+    sorun, _ = P.arayuz_denetle(sayfa, betik, rota) if rota else (
+        [s for s in P.arayuz_denetle(sayfa, betik, [("GET", "/")])[0] if s[0] != "uc_yok"], [])
+    yer = {"islev_yok": "static/index.html (onclick'teki işlev adı betikte yok / yeniden adlandırılmış)",
+           "oge_yok": "static/index.html (getElementById ile aranan id sayfada yok)",
+           "uc_yok": "static/index.html ↔ main_portal.py (arayüzün çağırdığı uç sunucuda tanımlı değil)"}
+    for ayirt, onem, baslik, bulunan in sorun:
+        cikti.append(bulgu("arayuz", ayirt, onem, "Arayüz", baslik, "eksik yok", bulunan,
+                           denenen="sayfa ve betikler tarayıcısız incelendi",
+                           tekrar_adimi="Mekanik Zeka arayüzünde ilgili düğme; F12 → Konsol hatası",
+                           olasi_yer=yer.get(ayirt, "static/index.html")))
+    yanitsiz = []
+    for uc in P.okuma_uclari(rota):
+        k, _ = o.http(taban + uc, zaman_asimi=20)
+        if k != 200 and not (k == 404 and uc in P.OKUMA_404_OLAGAN):
+            yanitsiz.append("%s → %s" % (uc, k))
+    if yanitsiz:
+        cikti.append(bulgu("arayuz", "okuma_ucu", "uyari", "Arayüz",
+                           "%d okuma ucu yanıt vermiyor" % len(yanitsiz), "her GET ucu HTTP 200",
+                           ", ".join(yanitsiz[:8]), denenen="yalnız GET çağrıldı",
+                           tekrar_adimi="Tarayıcıda %s<uç> aç" % taban, olasi_yer="main_portal.py ilgili uç"))
+    return cikti
+
+
+def k_talimat_pdf(o):
+    """Talimat penceresinin verisi ve PDF üretiminin kütüphaneleri / Türkçe yazı tipi."""
+    import portal_ekran as P
+    kod, sayfa, _, kaynak = _sayfa(o)
+    if sayfa is None:
+        raise Atla("arayüz açılmıyor (arayuz kontrolüne bakın)")
+    rk, rehber = _json(o, "/api/instruction-guide")
+    return [bulgu("talimat_pdf", ayirt, onem, "Talimat ve PDF", baslik, "talimat dolu, PDF Türkçe yazı tipiyle",
+                  bulunan, tekrar_adimi="Mekanik Zeka → Talimat penceresi → PDF indir (Türkçe harfler doğru mu)",
+                  olasi_yer="main_portal.py INSTRUCTION_GUIDE / static/vendor, fonts_dejavu_b64.js")
+            for ayirt, onem, baslik, bulunan in P.talimat_pdf_denetle(sayfa, rk, rehber, kaynak)]
+
+
 KONTROLLER = [
     ("portal_api", "API uçları (8005)", k_portal_api),
     ("giris_qr", "Giriş ekranı", k_giris),
@@ -494,6 +579,8 @@ KONTROLLER = [
     ("oz_test", "Öz test", k_oz_test),
     ("oto_set", "Oto-set geçişi", k_oto_set),
     ("internet", "İnternet erişimi", k_internet),
+    ("arayuz", "Arayüz düğmeleri ve uçları", k_arayuz),
+    ("talimat_pdf", "Talimat ve PDF", k_talimat_pdf),
 ]
 
 

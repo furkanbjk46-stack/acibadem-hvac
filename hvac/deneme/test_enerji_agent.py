@@ -131,7 +131,9 @@ def durumlar(s):
 k = Kur()
 s = k.tur()
 c("sağlıklı lokasyonda bulgu yok", s["bulgular"] == [], anahtarlar(s))
-c("on kontrolün hepsi geçti", set(durumlar(s).values()) == {"gecti"} and len(s["kontroller"]) == 10, durumlar(s))
+c("on veri kontrolü geçti; altı ekran kontrolü app_portal.py olmayan klasörde atlanır",
+  len(s["kontroller"]) == 16 and {v for k, v in durumlar(s).items() if not k.startswith("ekran_")} == {"gecti"}
+  and {v for k, v in durumlar(s).items() if k.startswith("ekran_")} == {"atlandi"}, durumlar(s))
 c("energy_data.csv DEĞİŞMEDİ (agent salt okur)",
   open(k.yol("energy_data.csv"), encoding="utf-8").read().count("\n") == 41)
 
@@ -411,7 +413,7 @@ post = {u.split("/rest/v1/")[1].split("?")[0]: g for y, u, g in k.istekler if y 
 c("tur ve bulgu doğru tablolara yazılır", set(post) == {"agent_turlar", "agent_bulgular"}, list(post))
 c("tur satırı: lokasyon, agent, özet, kontroller",
   post["agent_turlar"]["lokasyon_id"] == "maslak" and post["agent_turlar"]["agent"] == "enerji"
-  and post["agent_turlar"]["ozet"]["sorun"] == 1 and len(post["agent_turlar"]["kontroller"]) == 10)
+  and post["agent_turlar"]["ozet"]["sorun"] == 1 and len(post["agent_turlar"]["kontroller"]) == 16)
 c("bulgu satırı tablo sütunlarıyla uyumlu",
   set(post["agent_bulgular"][0]) == {"lokasyon_id", "agent", "anahtar", "kontrol", "bolum", "onem", "baslik",
                                      "beklenen", "bulunan", "denenen", "tekrar_adimi", "olasi_yer", "kanit",

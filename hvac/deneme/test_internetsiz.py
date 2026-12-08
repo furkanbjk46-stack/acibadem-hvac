@@ -44,7 +44,7 @@ for ad in yerel:
 c("Chart.js sürümü 4.4.1", "4.4.1" in oku("static", "vendor", "chart.umd.min.js")[:5000] or
   "4.4.1" in oku("static", "vendor", "chart.umd.min.js"))
 c("açılış adımları ayrı ayrı korunur (bir grafik hatası diğerlerini durdurmaz)",
-  "[loadLocations, checkConnection, initChart, initUretimTuketimChart, loadUretimTuketimGecmis]" in idx
+  "[checkConnection, initChart, initUretimTuketimChart, loadUretimTuketimGecmis]" in idx
   and "try { adim(); }" in idx)
 
 import guncelleme_yayinla as GY  # noqa: E402

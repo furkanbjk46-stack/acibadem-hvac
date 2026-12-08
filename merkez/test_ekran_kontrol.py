@@ -38,6 +38,8 @@ _s = E.denetle("ana", "Ana sayfa", metinler=["<p>Şebeke: nan kWh</p>", "Kojen N
 c("görünür nan / None bulunur, Türkçe kelime içindeki 'nan' bulunmaz",
   len(_s) == 1 and _s[0]["ayirt"] == "ana:bos_deger" and _s[0]["onem"] == "uyari"
   and "Şebeke: nan kWh" in _s[0]["bulunan"] and "Kojen None" in _s[0]["bulunan"] and "Tanınan" not in _s[0]["bulunan"], _s)
+c("agent'ın kendi bulgusu (uyarı listesinde) boş değer sayılmaz",
+  E.denetle("ana", "A", metinler=["Merkez: 🤖 MASLAK detayı ekranında boş değer (nan)"]) == [])
 c("&lt;etiket&gt; kaçışı açılır", "<b>" in E.gorunur_metin("&lt;b&gt;"))
 
 print("\nDenetim")

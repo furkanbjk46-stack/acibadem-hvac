@@ -166,7 +166,8 @@ def denetle(kod, ad, istisnalar=(), hata_kutulari=(), metinler=(), dugmeler=None
     bos = []
     for m in metinler:
         for satir in gorunur_metin(m).splitlines():
-            if BOS_DEGER.search(satir):
+            # "boş değer" geçen satır agent'ın kendi bulgusunun uyarı listesindeki yansımasıdır, sayılmaz
+            if BOS_DEGER.search(satir) and "boş değer" not in satir:
                 bos.append(_kisa(satir, 80))
     if bos:
         s.append({"ayirt": kod + ":bos_deger", "onem": "uyari",

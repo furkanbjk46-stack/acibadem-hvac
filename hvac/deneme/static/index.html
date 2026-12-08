@@ -2430,7 +2430,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             // Her adım ayrı korunur: biri hata verirse (ör. grafik kütüphanesi yüklenemedi)
             // diğerleri yine çalışır. Eskiden ilk grafik hatası talep/üretim grafiğini de durduruyordu.
-            [loadLocations, checkConnection, initChart, initUretimTuketimChart, loadUretimTuketimGecmis]
+            [checkConnection, initChart, initUretimTuketimChart, loadUretimTuketimGecmis]
                 .forEach(function (adim) {
                     try { adim(); } catch (e) { console.error('Açılış adımı hata verdi: ' + adim.name, e); }
                 });
@@ -2539,41 +2539,8 @@
             }
         }
 
-        // ─── Lokasyon Yönetimi ───
-        async function loadLocations() {
-            try {
-                const res = await fetch('/api/locations');
-                const data = await res.json();
-                if (data.success) {
-                    const sel = document.getElementById('locationSelect');
-                    sel.innerHTML = '';
-                    data.locations.forEach(loc => {
-                        const opt = document.createElement('option');
-                        opt.value = loc.id;
-                        opt.textContent = '📍 ' + loc.short_name;
-                        if (loc.id === data.active) opt.selected = true;
-                        sel.appendChild(opt);
-                    });
-                }
-            } catch (e) {
-                console.warn('Lokasyon yükleme hatası:', e);
-            }
-        }
-
-        async function changeLocation() {
-            const sel = document.getElementById('locationSelect');
-            try {
-                await fetch('/api/location/active', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ location_id: sel.value })
-                });
-                // Sayfayı yenile — yeni lokasyon verileri yüklensin
-                window.location.reload();
-            } catch (e) {
-                alert('Lokasyon değiştirilirken hata: ' + e.message);
-            }
-        }
+        // 08.12.2026: lokasyon seçici (loadLocations / changeLocation) kaldırıldı — her lokasyon PC'si
+        // tek lokasyon; /api/locations sunucuda yoktu, açılışta her seferinde 404 dönüyordu.
 
         // Check backend connection
         async function checkConnection() {
