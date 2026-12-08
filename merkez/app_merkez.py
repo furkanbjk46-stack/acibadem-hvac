@@ -4306,6 +4306,39 @@ with st.container(key="ayarlar_panel"):
             </div>
             """, unsafe_allow_html=True)
 
+        # ── Kurulum paketi (internetsiz yeni lokasyon kurulumu) ──
+        st.markdown("---")
+        st.markdown("**📥 Kurulum Paketi**")
+        import kurulum_paketleri as _KP
+        _paketler = _KP.listele()
+        if _paketler is None:
+            st.info("Sunucudaki kurulum paketi klasörüne ulaşılamadı.")
+        elif not _paketler:
+            st.info("Sunucuda henüz kurulum paketi yok.")
+        else:
+            st.caption("İndirdiğiniz zip'i açıp KURULUM.bat'i yönetici olarak çalıştırın. "
+                       "Merkez bağlantı dosyası pakette yoktur, ayrıca getirilir.")
+            for _i, _p in enumerate(_paketler):
+                _baslik = " · ".join(x for x in (
+                    ("sürüm " + _p["surum"]) if _p["surum"] else "",
+                    _p["lokasyon"], _p["tarih"], "%.1f MB" % _p["boyut_mb"]) if x)
+                _k1, _k2 = st.columns([4, 1])
+                with _k1:
+                    st.markdown(f"<div style='font-size:12px; color:#133273; font-weight:600;'>"
+                                f"{'🆕 ' if _i == 0 else ''}{_p['ad']}</div>"
+                                f"<div style='font-size:10.5px; color:#46536b;'>{_baslik}</div>",
+                                unsafe_allow_html=True)
+                with _k2:
+                    # Düz bağlantı: zip nginx'ten iner (Streamlit'ten geçmez); renk iki temada da okunur
+                    st.markdown(f"<a href='{_p['adres']}' download='{_p['ad']}' "
+                                f"style='display:block; text-align:center; padding:6px 8px; border-radius:8px; "
+                                f"background:#133273; color:#ffffff; font-size:12px; font-weight:600; "
+                                f"text-decoration:none;'>⬇️ İndir</a>", unsafe_allow_html=True)
+                if _p["sha256"]:
+                    with st.expander("Doğrulama özeti (SHA-256)", expanded=False):
+                        st.code(_p["sha256"], language=None)
+                        st.caption("PowerShell: Get-FileHash <paket>.zip -Algorithm SHA256 — sonuç bununla aynı olmalı.")
+
     # ── Hastaneler ──
     with ayar_tab3:
         st.markdown("**Kayıtlı Lokasyonlar**")
