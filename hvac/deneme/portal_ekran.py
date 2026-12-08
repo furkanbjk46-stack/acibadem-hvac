@@ -295,7 +295,10 @@ def ozet(sonuc):
 # ══════════════════════════════════════════════════════════════════════════
 # ENERJİ — çocuk süreç (streamlit; salt okunur)
 # ══════════════════════════════════════════════════════════════════════════
-class YazmaEngellendi(PermissionError):
+class YazmaEngellendi(OSError):
+    """PermissionError DEĞİL: Windows'ta tempfile.mkstemp PermissionError'u "kilitli dosya" sayıp başka adla
+    yeniden dener; eski Python'da (TMP_MAX ≈ 2 milyar) bu sonsuz döngüydü — Maslak'ta portal açılışta
+    _atomik_csv_yaz → mkstemp'te takılıp ekran turu hiç bitmiyordu (08.12.2026, 14.21 teşhisi)."""
     pass
 
 
@@ -319,7 +322,8 @@ def kum_havuzu(izinli_kokler):
         return any(p == k or p.startswith(k + os.sep) for k in kokler)
 
     def engelle(ne, yol=""):
-        _engellenen.append("%s %s" % (ne, yol))
+        if len(_engellenen) < 50:
+            _engellenen.append("%s %s" % (ne, yol))
         raise YazmaEngellendi("ekran kontrolü salt okunur — %s engellendi: %s" % (ne, yol))
 
     asil_open = builtins.open

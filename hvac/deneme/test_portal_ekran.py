@@ -194,6 +194,12 @@ hedef = %r
 dene("open_w", lambda: open(os.path.join(hedef, "a.csv"), "w"))
 dene("open_r", lambda: open(__file__).read())
 dene("mkstemp", lambda: tempfile.mkstemp(dir=hedef))
+import time
+_tmax, tempfile.TMP_MAX = tempfile.TMP_MAX, 10 ** 9   # Maslak'taki eski Python: Windows'ta TMP_MAX ≈ 2 milyar
+_b = time.monotonic()
+dene("mkstemp_eski_python", lambda: tempfile.mkstemp(suffix=".tmp", prefix="energy_", dir=hedef))
+sonuc[-1] += "" if time.monotonic() - _b < 5 else "_YAVAS"
+tempfile.TMP_MAX = _tmax
 dene("replace", lambda: os.replace(os.path.join(hedef, "x"), os.path.join(hedef, "y")))
 dene("makedirs_var", lambda: os.makedirs(hedef, exist_ok=True))
 dene("makedirs_yeni", lambda: os.makedirs(os.path.join(hedef, "yeni")))
@@ -212,11 +218,17 @@ except ImportError:
     sonuc.append("httpx_post=engel|httpx_get=serbest")
 print("|".join(sonuc)); print("DOSYA", sorted(os.listdir(hedef)))
 ''' % (BURASI, _tmp)
-_c = subprocess.run([sys.executable, "-c", _kod], capture_output=True, text=True, encoding="utf-8").stdout
+try:
+    _c = subprocess.run([sys.executable, "-c", _kod], capture_output=True, text=True, encoding="utf-8",
+                        timeout=120).stdout
+except subprocess.TimeoutExpired:
+    _c = "ZAMAN AŞIMI (mkstemp döngüsü?)"
 c("veri klasörüne yazma, mkstemp, replace, yeni klasör ve POST engellenir; okuma, GET, var olan klasör, "
   "geçici klasör serbest",
-  "open_w=engel|open_r=serbest|mkstemp=engel|replace=engel|makedirs_var=serbest|makedirs_yeni=engel|"
+  "open_w=engel|open_r=serbest|mkstemp=engel|mkstemp_eski_python=engel|replace=engel|makedirs_var=serbest|makedirs_yeni=engel|"
   "izinli_yaz=serbest|post=engel|get=serbest" in _c, _c)
+c("engel PermissionError değil (mkstemp yeniden denemez; Maslak 14.21: _atomik_csv_yaz sonsuz döngü)",
+  not issubclass(P.YazmaEngellendi, PermissionError) and issubclass(P.YazmaEngellendi, OSError))
 c("alt süreç stderr=DEVNULL çalışır (lisans.py anakart UUID'sini okuyabilir)", "devnull_alt_surec=serbest" in _c, _c)
 c("supabase istemcisinin (httpx) yazması engellenir, okuması serbest (lisans talebi bırakılmaz)",
   "httpx_post=engel" in _c and "httpx_get=serbest" in _c, _c)
