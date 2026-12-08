@@ -104,6 +104,16 @@ dene("makedirs_yeni", lambda: os.makedirs(os.path.join(hedef, "yeni")))
 dene("izinli_yaz", lambda: open(os.path.join(izinli, "b.txt"), "w").close())
 dene("post", lambda: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:9/x", data=b"{}"), timeout=1))
 dene("get", lambda: urllib.request.urlopen("http://127.0.0.1:9/x", timeout=1))
+import subprocess
+def uuid_oku():   # lisans.py gibi: stderr=DEVNULL (os.devnull O_RDWR açılır)
+    subprocess.check_output([sys.executable, "-c", "print(1)"], stderr=subprocess.DEVNULL, timeout=30)
+dene("devnull_alt_surec", uuid_oku)
+try:
+    import httpx
+    dene("httpx_post", lambda: httpx.post("http://127.0.0.1:9/rest/v1/rpc/lisans_talep_et", json={}, timeout=1))
+    dene("httpx_get", lambda: httpx.get("http://127.0.0.1:9/rest/v1/lisanslar", timeout=1))
+except ImportError:
+    sonuc.append("httpx_post=engel|httpx_get=serbest")
 print("|".join(sonuc)); print("DOSYA", sorted(os.listdir(hedef)))
 ''' % (BURASI, _tmp)
 _c = subprocess.run([sys.executable, "-c", _kod], capture_output=True, text=True, encoding="utf-8").stdout
@@ -111,6 +121,9 @@ c("veri klasörüne yazma, mkstemp, replace, yeni klasör ve POST engellenir; ok
   "geçici klasör serbest",
   "open_w=engel|open_r=serbest|mkstemp=engel|replace=engel|makedirs_var=serbest|makedirs_yeni=engel|"
   "izinli_yaz=serbest|post=engel|get=serbest" in _c, _c)
+c("alt süreç stderr=DEVNULL çalışır (lisans.py anakart UUID'sini okuyabilir)", "devnull_alt_surec=serbest" in _c, _c)
+c("supabase istemcisinin (httpx) yazması engellenir, okuması serbest (lisans talebi bırakılmaz)",
+  "httpx_post=engel" in _c and "httpx_get=serbest" in _c, _c)
 c("engellenen yazmalar iz bırakmaz (boş geçici dosya yok)", "DOSYA []" in _c, _c)
 
 # 5) Mekanik Zeka arayüzü

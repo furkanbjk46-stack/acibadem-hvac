@@ -235,7 +235,13 @@ def kum_havuzu(izinli_kokler):
     asil_os_open = os.open
     _YAZ = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
+    bos_aygit = os.path.normcase(os.devnull)
+
     def _os_open(yol, bayraklar, *a, **k):        # tempfile.mkstemp dahil
+        # os.devnull serbest: subprocess(stderr=DEVNULL) onu O_RDWR açar. Engellenince lisans.py
+        # anakart UUID'sini okuyamıyor, ağ kartı adresiyle lisans talebi bırakıyordu (08.12.2026, Maslak)
+        if isinstance(yol, str) and os.path.normcase(yol) == bos_aygit:
+            return asil_os_open(yol, bayraklar, *a, **k)
         if bayraklar & _YAZ and not izinli(yol):
             engelle("yazma", yol)
         return asil_os_open(yol, bayraklar, *a, **k)
@@ -280,6 +286,19 @@ def kum_havuzu(izinli_kokler):
                 engelle(str(metod).upper(), url)
             return asil_istek(self, metod, url, *a, **k)
         requests.Session.request = _istek
+    except ImportError:
+        pass
+    try:                                             # supabase / postgrest istemcisi httpx kullanır
+        import httpx
+
+        for sinif in (httpx.Client, httpx.AsyncClient):
+            asil_gonder = sinif.send
+
+            def _gonder(self, istek, *a, _asil=asil_gonder, **k):
+                if str(istek.method).upper() not in ("GET", "HEAD", "OPTIONS"):
+                    engelle(str(istek.method).upper(), istek.url)
+                return _asil(self, istek, *a, **k)
+            sinif.send = _gonder
     except ImportError:
         pass
 
