@@ -83,15 +83,18 @@ c("rapor sayfası adları Türkçe karaktersiz (PDF yedek yazı tipi)",
 _kaynak = open(os.path.join(_dz, "agent_servisi.py"), encoding="utf-8").read()
 _ithal = set(_re.findall(r"^(?:import|from) (\w+)", _kaynak, _re.M))
 c("agent servisi yalnızca stdlib + kendi modüllerini kullanır (yeni paket yok)",
-  _ithal <= {"json", "logging", "os", "sys", "threading", "time", "hava_besleyici", "ust_agent", "synapse_agent", "hastaneler"}, _ithal)
+  _ithal <= {"json", "logging", "os", "sys", "threading", "time", "hava_besleyici", "ust_agent", "synapse_agent", "hastaneler",
+              "enerji_aktarim"}, _ithal)
 c("agent servisi diske yazmaz", not _re.search(r"open\([^)]*['\"]w", _kaynak))
 _ua = open(os.path.join(_dz, "ust_agent.py"), encoding="utf-8").read()
 _hb = open(os.path.join(_dz, "hava_besleyici.py"), encoding="utf-8").read()
 _sql = "".join(open(os.path.join(_dz, "..", "veritabani", f), encoding="utf-8").read()
                for f in ("06_ust_agent_rolu.sql", "07_synapse_agent_yetkisi.sql",
                          os.path.join("degisiklikler", "004_yama_uygulamalari.sql"),
-                         os.path.join("degisiklikler", "005_lokasyon_ayarlari.sql")))
+                         os.path.join("degisiklikler", "005_lokasyon_ayarlari.sql"),
+                         os.path.join("degisiklikler", "011_enerji_aktarim_okuma.sql")))
 _sa = open(os.path.join(_dz, "synapse_agent.py"), encoding="utf-8").read()
+_sa += open(os.path.join(_dz, "enerji_aktarim.py"), encoding="utf-8").read()
 _eris = set(_re.findall(r'(?:rest/v1/|")(agent_turlar|agent_bulgular|agent_raporlar|lokasyonlar|hava_gunluk|'
                         r'energy_data|komutlar|guncellemeler|ayarlar|canli_guc|yama_uygulamalari|ayar_degisiklikleri)[?"]', _ua + _hb + _sa))
 c("servisin eriştiği her tablo kısıtlı rolde (06 + 07) tanımlı, ayarlar tablosu yok",

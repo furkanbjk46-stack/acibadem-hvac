@@ -16,6 +16,7 @@ KONTROLLER
   anahtarsiz_erisim   veritabanına anahtarsız istek reddediliyor mu (401)
   synapse_portal      Synapse'in sağlık adresi 200 mü
   sunucu              disk, bellek, servisler, gece yedeği
+  enerji_aktarim      ayın 1'i 12:00'de önceki ayın Enerji aktarım dosyası var mı, eksik gün var mı
 
 SINIRLAR
   * Yalnızca OKUR (yetkisi de yalnız okuma). Yazdığı tek şey kendi tur ve bulgu satırları
@@ -153,6 +154,11 @@ class Sunucu:
     def yedekler(self):
         import sql_durumu
         return sql_durumu.yedekler(YEDEK_KLASORU)
+
+    def enerji_aktarim(self, simdi):
+        """[(ayirt, onem, baslik, ayrinti)] ya da klasör yoksa None (enerji_aktarim.uyarilar)."""
+        import enerji_aktarim
+        return enerji_aktarim.uyarilar(simdi=simdi)
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -445,6 +451,20 @@ def k_sunucu(o):
     return cikti
 
 
+def k_enerji_aktarim(o):
+    fn = getattr(o.sunucu, "enerji_aktarim", None)
+    if fn is None:
+        raise Atla("aktarım okunamıyor")
+    liste = fn(o.simdi())
+    if liste is None:
+        raise Atla("aktarım klasörü yok")
+    return [bulgu("enerji_aktarim", ayirt, onem, "Enerji aktarımı", baslik,
+                  "her ayın 1'i 10:00'da önceki ayın tam dosyası", ayrinti,
+                  tekrar_adimi="Ayarlar → 💾 Veri → Enerji aktarımı",
+                  olasi_yer="canliizleme-agent (agent-logs) / lokasyonun günlük eşitlemesi")
+            for ayirt, onem, baslik, ayrinti in liste]
+
+
 KONTROLLER = [
     ("lokasyon_baglanti", "Lokasyon bağlantısı", k_lokasyon_baglanti),
     ("gunluk_esitleme", "Lokasyon eşitlemesi", k_gunluk_esitleme),
@@ -456,6 +476,7 @@ KONTROLLER = [
     ("anahtarsiz_erisim", "Anahtarsız erişim", k_anahtarsiz_erisim),
     ("synapse_portal", "Synapse portalı", k_synapse_portal),
     ("sunucu", "Yerel sunucu", k_sunucu),
+    ("enerji_aktarim", "Enerji aktarımı", k_enerji_aktarim),
 ]
 
 

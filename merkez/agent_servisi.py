@@ -9,19 +9,21 @@ Yönetici systemd servisi olarak kurar (veritabani/UST_AGENT_SERVIS_TALEBI.md):
     EnvironmentFile=/etc/canliizleme/ust_agent.env     # SYNAPSE_URL, SYNAPSE_AGENT_KEY
     ExecStart=/opt/canliizleme_app/venv/bin/python agent_servisi.py
 
-Üç iş parçacığı çalıştırır:
+Dört iş parçacığı çalıştırır:
   * üst agent (ust_agent.py)        her 120 sn: bulgu → iş emri, takip, kapatma
   * Synapse agent'ı (synapse_agent.py) her 15 dk: merkez ve lokasyonların genel durumu
   * hava besleyici (hava_besleyici.py) her 3 saat: lokasyonların günlük havası
+  * enerji aktarımı (enerji_aktarim.py) her 30 dk: ayın 1'i 10:00'da önceki ayın şebeke /
+    kojen dosyası → Enerji Yönetim portalı (ENERJI_AKTARIM_KLASOR)
 
 Bu servis çalışırken merkez portalının içindeki yedek kopyalar kendiliğinden
 devre dışı kalır (tur satırındaki "kaynak": "servis" işaretine bakarlar);
 servis durursa ~5 dk içinde merkez yedeği devreye girer.
 
-Disk: hiçbir şey yazmaz. Log: stdout (journald). Bağımlılık: yalnızca stdlib.
+Disk: yalnız enerji aktarım klasörüne yazar (ReadWritePaths). Log: stdout (journald). Bağımlılık: yalnızca stdlib.
 
     python agent_servisi.py          → sürekli
-    python agent_servisi.py --tek    → bir üst agent turu + bir hava turu, sonucu yazdır, çık
+    python agent_servisi.py --tek    → her işten bir tur, sonucu yazdır, çık
 """
 import json
 import logging
@@ -36,6 +38,7 @@ import hastaneler  # noqa: E402
 import hava_besleyici  # noqa: E402
 import synapse_agent  # noqa: E402
 import ust_agent  # noqa: E402
+import enerji_aktarim  # noqa: E402
 
 logger = logging.getLogger("agent_servisi")
 
@@ -73,6 +76,21 @@ def synapse_dongu(url, key, ilk_bekleme=60):
         time.sleep(synapse_agent.TUR_SN)
 
 
+def aktarim_dongu(url, key, ilk_bekleme=120):
+    time.sleep(ilk_bekleme)
+    onceki = None
+    while True:
+        try:
+            s = enerji_aktarim.tur(url, key)
+            # boş tur ve aynı "klasör yok" sonucu her 30 dk'da bir yazılmasın
+            if s.get("yazilan") or s.get("hata") or s != onceki:
+                logger.info("Enerji aktarımı: %s", s)
+            onceki = s
+        except Exception as e:
+            logger.warning("Enerji aktarım turu tamamlanamadı: %s: %s", type(e).__name__, e)
+        time.sleep(enerji_aktarim.TUR_SN)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -84,13 +102,15 @@ def main():
     if "--tek" in sys.argv:
         print(json.dumps({"ust_agent": ust_agent.tur(db, kaynak="servis"),
                           "synapse": synapse_agent.tur(synapse_agent.Ortam(url, key)),
-                          "hava": hava_besleyici.tur(url, key, koor)}, ensure_ascii=False, indent=1,
+                          "hava": hava_besleyici.tur(url, key, koor),
+                          "enerji_aktarim": enerji_aktarim.tur(url, key)}, ensure_ascii=False, indent=1,
                          default=str))
         return
     logger.info("Agent servisi başladı (üst agent her %d sn, Synapse agent'ı her %d sn, hava her %d sn)",
                 ust_agent.TUR_SN, synapse_agent.TUR_SN, hava_besleyici.ARALIK_SN)
     threading.Thread(target=hava_dongu, args=(url, key, koor), name="hava", daemon=True).start()
     threading.Thread(target=synapse_dongu, args=(url, key), name="synapse", daemon=True).start()
+    threading.Thread(target=aktarim_dongu, args=(url, key), name="enerji_aktarim", daemon=True).start()
     while True:                                   # üst agent ana iş parçacığında
         try:
             s = ust_agent.tur(db, kaynak="servis")

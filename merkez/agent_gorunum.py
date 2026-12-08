@@ -36,7 +36,7 @@ KONTROL_AD = {
     "lokasyon_baglanti": "Lokasyon bağlantısı", "gunluk_esitleme": "Lokasyon eşitlemesi",
     "canli_sayac": "Canlı sayaçlar", "yama_kuyrugu": "Yama kuyruğu", "komutlar": "Saha komutları",
     "surum": "Lokasyon sürümleri", "anahtarsiz_erisim": "Anahtarsız erişim", "synapse_portal": "Synapse portalı",
-    "sunucu": "Yerel sunucu", "ayar_degisikligi": "Lokasyon ayar değişiklikleri",
+    "sunucu": "Yerel sunucu", "ayar_degisikligi": "Lokasyon ayar değişiklikleri", "enerji_aktarim": "Enerji aktarımı",
 }
 DUGUM = {"enerji": "e", "mekanik_zeka": "m", "synapse": "s"}
 

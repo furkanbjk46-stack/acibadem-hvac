@@ -33,8 +33,13 @@ def iso(dk_once, saat_dilimsiz=False):
 
 
 class SahteSunucu:
-    def __init__(self, disk=(50, 100, 50), bellek=(4000, 16000), servis=None, yedek="var", yuk=(0.4, 2)):
+    def __init__(self, disk=(50, 100, 50), bellek=(4000, 16000), servis=None, yedek="var", yuk=(0.4, 2),
+                 aktarim=()):
         self._disk, self._bellek, self._servis, self._yedek, self._yuk = disk, bellek, servis or {}, yedek, yuk
+        self._aktarim = aktarim
+
+    def enerji_aktarim(self, simdi):
+        return None if self._aktarim is None else list(self._aktarim)
 
     def yuk(self):
         if isinstance(self._yuk, Exception):
@@ -290,6 +295,29 @@ def patlak(o):
 s = S.tur(ortam()[0], [("x", "X", patlak)] + S.KONTROLLER)
 c("çöken kontrol 'hata' olur, tur sürer", s["kontroller"][0]["durum"] == "hata"
   and s["ozet"]["gecti"] == len(S.KONTROLLER))
+
+print("\nEnerji aktarımı")
+
+
+def aktarim_ortami(liste):
+    o = ortam()[0]
+    o.sunucu = SahteSunucu(aktarim=liste)
+    return o
+
+
+def _atlar(fn):
+    try:
+        fn()
+    except S.Atla:
+        return True
+    return False
+
+
+c("aktarım klasörü yoksa kontrol atlanır", _atlar(lambda: S.k_enerji_aktarim(aktarim_ortami(None))))
+_b = S.k_enerji_aktarim(aktarim_ortami([("dosya:2026-11", "uyari", "Kasım 2026 enerji aktarım dosyası yazılmadı", "x")]))
+c("dosya yoksa uyarı bulgusu", len(_b) == 1 and _b[0]["anahtar"] == "enerji_aktarim:dosya:2026-11"
+  and _b[0]["onem"] == "uyari" and _b[0]["bolum"] == "Enerji aktarımı", _b)
+c("sorun yoksa bulgu yok", S.k_enerji_aktarim(aktarim_ortami([])) == [])
 
 print("\nSaat")
 c("saat dilimsiz ping İstanbul saati kabul edilir", S.zaman("2026-11-11T14:00:00") == SIMDI)

@@ -4488,6 +4488,69 @@ with st.container(key="ayarlar_panel"):
                        "ayraç ;), yanında satır sayılarını gösteren ozet.txt. Okunamayan tablo olursa "
                        "dosyanın içinde yazar.")
 
+        # ── Enerji aktarımı: Enerji Yönetim portalına aylık şebeke / kojen dosyası ──
+        import enerji_aktarim as _ea
+        st.markdown("---")
+        st.markdown("**⚡ Enerji Yönetim Aktarımı**")
+        st.caption("Her ayın 1'i 10:00'da önceki ayın günlük şebeke tüketimi ve kojen üretimi "
+                   "Enerji Yönetim portalının okuduğu klasöre yazılır (ayın 1–5'i arasında her gün "
+                   "yenilenir). Veri olmayan gün boş bırakılır. Klasör: `%s`" % _ea.KLASOR)
+        _ea_liste = _ea.mevcut()
+        if _ea_liste is None:
+            st.info("Aktarım klasörü bu sunucuda yok ya da okunamıyor. Klasör yönetici tarafından "
+                    "açılınca (veritabani/ENERJI_AKTARIM_KLASOR_TALEBI.md) dosyalar burada görünür.")
+        else:
+            for _ea_u in (_ea.uyarilar() or []):
+                (st.warning if _ea_u[1] == "uyari" else st.info)("%s — %s" % (_ea_u[2], _ea_u[3]))
+            if not _ea_liste:
+                st.caption("Henüz dosya yazılmadı.")
+            _ea_satir = []
+            for _ea_o in _ea_liste[:12]:
+                _ea_y, _ea_a = int(_ea_o["donem"][:4]), int(_ea_o["donem"][5:7])
+                for _ea_lok, _ea_b in sorted((_ea_o.get("lokasyonlar") or {}).items()) or [("—", {})]:
+                    _ea_satir.append({
+                        "Dönem": _ea.donem_adi(_ea_y, _ea_a),
+                        "Lokasyon": _ea_b.get("ad", _ea_lok),
+                        "Veri olan gün": "%d / %d" % (_ea_b.get("veri_gun", 0), _ea_b.get("gun", 0)) if _ea_b else "—",
+                        "Şebeke (kWh)": _ea_b.get("sebeke_kwh"),
+                        "Kojen üretimi (kWh)": _ea_b.get("kojen_uretim_kwh"),
+                        "Eksik gün": ", ".join(g[8:10] for g in _ea_b.get("eksik", [])[:15])
+                                     + (" …" if len(_ea_b.get("eksik", [])) > 15 else ""),
+                        "Şüpheli gün": ", ".join(g[8:10] for g in _ea_b.get("supheli", [])),
+                        "Yazıldı": str(_ea_o.get("olusturma", ""))[:16].replace("T", " "),
+                    })
+            if _ea_satir:
+                _ea_df = pd.DataFrame(_ea_satir)
+                _ea_df["Yazıldı"] = pd.to_datetime(_ea_df["Yazıldı"], errors="coerce").dt.strftime("%d.%m.%Y %H:%M")
+                st.dataframe(_ea_df, hide_index=True, use_container_width=True,
+                             column_config={"Şebeke (kWh)": st.column_config.NumberColumn(format="%.0f"),
+                                            "Kojen üretimi (kWh)": st.column_config.NumberColumn(format="%.0f")})
+            _ea_simdi = datetime.now(_ea.IST)
+            _ea_aylar = [ya for ya in (_ea.onceki_ay(_ea_simdi.year, _ea_simdi.month, k) for k in range(1, 25))
+                         if ya >= _ea.BASLANGIC]
+            if not _ea_aylar:
+                st.caption("İlk dosya %s için, ayın bitiminde (01.%02d.%d 10:00) yazılacak. Öncesi aktarılmaz; "
+                           "Enerji'de geçmiş aylar Excel'den kalır." % (
+                               _ea.donem_adi(*_ea.BASLANGIC), _ea.BASLANGIC[1] % 12 + 1,
+                               _ea.BASLANGIC[0] + (_ea.BASLANGIC[1] == 12)))
+        if _ea_liste is not None and _ea_aylar:
+            _ea_c1, _ea_c2, _ = st.columns([1.2, 1, 2])
+            with _ea_c1:
+                _ea_sec = st.selectbox("Ay", _ea_aylar, format_func=lambda ya: _ea.donem_adi(*ya), key="ea_ay")
+            with _ea_c2:
+                st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+                _ea_yaz = st.button("📝 Şimdi yaz", key="ea_yaz", use_container_width=True,
+                                    disabled=not (url and key and _ea.klasor_hazir()))
+            if _ea_yaz:
+                try:
+                    _ea_oz = _ea.ay_yaz(url, _agent_anahtari(key), *_ea_sec)
+                    st.success("%s yazıldı: %d satır (%s)." % (
+                        _ea.donem_adi(*_ea_sec), _ea_oz["satir"],
+                        ", ".join("%s %d/%d gün" % (v["ad"], v["veri_gun"], v["gun"])
+                                  for v in _ea_oz["lokasyonlar"].values()) or "veri yok"))
+                except Exception as _ea_e:
+                    st.error("Yazılamadı: %s: %s" % (type(_ea_e).__name__, str(_ea_e)[:200]))
+
     # ── Uzaktan Kontrol ──
     with ayar_tab6:
         st.markdown("**🎛️ Uzaktan BACnet Set Kontrolü**")
