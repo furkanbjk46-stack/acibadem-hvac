@@ -190,6 +190,16 @@ def denetle(kod, ad, istisnalar=(), hata_kutulari=(), metinler=(), dugmeler=None
     return s
 
 
+def tekrarsiz(temel, cesit):
+    """Aynı ekranın başka bir seçimle çizimi (grafik / dönem): temel çizimde zaten olan sorunu
+    (aynı tür, aynı bulunan) tekrar saymaz — tek bir boş kart 14 grafik görünümünde 14 bulgu açmasın."""
+    var = {(x["ayirt"].rsplit(":", 1)[-1], x["bulunan"]) for x in temel.get("sorunlar") or []}
+    cesit["sorunlar"] = [x for x in cesit.get("sorunlar") or []
+                         if (x["ayirt"].rsplit(":", 1)[-1], x["bulunan"]) not in var]
+    cesit["durum"] = "sorun" if cesit["sorunlar"] else "gecti"
+    return cesit
+
+
 def cark_durumlari(markdownlar):
     """Çark sahnesinin data-veri JSON'undan {lokasyon_id: on|off|yok}; bulunamazsa {}."""
     for m in markdownlar:
@@ -307,11 +317,13 @@ def tur_cocuk(app=APP):
         if secim is None:
             continue
         ilk = secim.value
+        temel = cikti[-1]
         for g in [x for x in secim.options if x != ilk]:
             def _g(at=at, g=g):
                 at.selectbox(key="grafik_sec").set_value(g)
                 return at.run()
             _ekran(cikti, "detay", "detay:%s:grafik=%s" % (lok, g), "%s · %s grafiği" % (ad, g), _g)
+            tekrarsiz(temel, cikti[-1])
     for lok in kurulmamis:
         _ekran(cikti, "detay", "detay:kurulmamis", "Kurulmamış lokasyon (%s) detayı" % adlar[lok],
                lambda: c.ciz({"detay_lokasyon": lok}), beklenen_dugmeler=("detay_geri",))
@@ -327,11 +339,13 @@ def tur_cocuk(app=APP):
         except KeyError:
             continue
         ilk = radyo.value
+        temel = cikti[-1]
         for d in [x for x in radyo.options if x != ilk]:
             def _d(at=at, d=d):
                 at.radio(key="ozet_donem").set_value(d)
                 return at.run()
             _ekran(cikti, "ozet", "ozet:%s:%s" % (k, d), "Özet karşılaştırma · %s · %s" % (k, d), _d)
+            tekrarsiz(temel, cikti[-1])
 
     # ── yönetim ──
     at = _ekran(cikti, "yonetim", "yonetim", "Yönetim", lambda: c.ciz({"yonetim": True}),

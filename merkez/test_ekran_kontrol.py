@@ -57,6 +57,16 @@ c("ayırt anahtarları kararlı (aynı sorun her turda aynı bulgu)",
   [x["ayirt"] for x in E.denetle("k", "K", hata_kutulari=["a"])]
   == [x["ayirt"] for x in E.denetle("k", "K", hata_kutulari=["b farklı metin"])])
 
+_t = {"sorunlar": [{"ayirt": "detay:m:bos_deger", "bulunan": "nan °C"}]}
+_v = E.tekrarsiz(_t, {"durum": "sorun", "sorunlar": [{"ayirt": "detay:m:grafik=Su:bos_deger", "bulunan": "nan °C"},
+                                                    {"ayirt": "detay:m:grafik=Su:bos_deger2", "bulunan": "nan °C"},
+                                                    {"ayirt": "detay:m:grafik=Su:istisna", "bulunan": "KeyError"}]})
+c("grafik görünümü temel ekrandaki sorunu tekrar saymaz, yenisini sayar",
+  [x["ayirt"] for x in _v["sorunlar"]] == ["detay:m:grafik=Su:bos_deger2", "detay:m:grafik=Su:istisna"]
+  and _v["durum"] == "sorun")
+c("yalnız tekrar varsa görünüm geçer",
+  E.tekrarsiz(_t, {"durum": "sorun", "sorunlar": [{"ayirt": "x:bos_deger", "bulunan": "nan °C"}]})["durum"] == "gecti")
+
 print("\nÇark durumları")
 _v = json.dumps({"lok": {"maslak": {"durum": "on"}, "kartal": {"durum": "off"}, "bodrum": {"durum": "yok"}}})
 _html = '<div class="ck-sahne" data-surum="1" data-veri="%s">' % _v.replace('"', "&quot;")

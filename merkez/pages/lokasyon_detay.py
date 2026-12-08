@@ -718,7 +718,9 @@ with tab1:
             f"{kwh_bu_ay:,.0f}", "kWh", "#0ca30c",
             alt_bilgi=f"{ay_bas_str} → {ay_bit_str}  ({ay_gun_sayi} gün)"
         )
-        metric_card_v("chiller", "Chiller Set", f"{ch_set:.1f}" if ch_set else "—", "°C", "#4a3aa7")
+        # Son gün set okunmadıysa ortalama NaN olur — "nan °C" değil "—" (ekran kontrolü, 08.12.2026)
+        metric_card_v("chiller", "Chiller Set", f"{ch_set:.1f}" if ch_set and pd.notna(ch_set) else "—", "°C",
+                      "#4a3aa7")
 
         # Soğutma tüketimi
         if sog_tuk is not None and sog_tuk > 0:
