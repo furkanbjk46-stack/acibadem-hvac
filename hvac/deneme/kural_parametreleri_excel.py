@@ -59,7 +59,7 @@ df7 = pd.DataFrame([
     ["NOT_HEATING", "9.0", "CRITICAL", "AHU + FCU", "SAT (°C), Mode=Heating, SAT < Set-tol, vana >=%70"],
     ["LOW_FLOW_DETECTED", "8.0", "CRITICAL", "AHU + FCU (Chiller hariç)", "Inlet/Outlet ΔT >= 15°C VE SAT < 28°C (isitma modu; AHU haric)"],
     ["INSUFFICIENT_CAPACITY", "6.0", "WARNING", "Sadece FCU", "Room (°C) vs Set (°C) sapması + ilgili Valve (%) (>2°C sapma, vana >%80)"],
-    ["HEAT_EFF_LOW", "7.0", "CRITICAL", "Sadece AHU", "Heat Valve >=%90 + üfleme (SAT) < SAT_HEATING_MIN (28°C)"],
+    ["HEAT_EFF_LOW", "7.0", "CRITICAL", "Sadece AHU", "Heat Valve >=%90 + üfleme (SAT) < santral ısıtma sınırı (yoksa SAT_HEATING_MIN) − SAT_TOLERANS"],
     ["COOL_EFF_LOW", "7.0", "CRITICAL", "Sadece AHU", "Cool Valve >=%90 + Approach (Supply-Inlet) > APPROACH_MAX (10°C)"],
     ["CHILLER_LOW_DT", "6.0", "WARNING", "Sadece CHILLER", "Plant/Inlet-Outlet ΔT < 3.0°C"],
     ["AIR_DT_LOW_COOL", "5.0", "WARNING", "Sadece AHU", "Cool Valve >=%90 ama hava ΔT < 3.0°C"],

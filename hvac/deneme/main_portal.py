@@ -522,7 +522,7 @@ INSTRUCTION_GUIDE = {
         "severity": "CRITICAL",
         "score": 7.0,
         "title": "Isıtma Etkisi Düşük",
-        "description": "Isıtma vanası çok açık (≥90%) ama üfleme havası soğuk (<28°C).",
+        "description": "Isıtma vanası çok açık (≥90%) ama üfleme havası soğuk (santralin ısıtma alt sınırı − SAT toleransının altında).",
         "steps": [
             "AHU SAT setpoint'i yükseltin (örn. 30-35°C)",
             "Kolektör/Transfer gidiş setpoint'i yükseltin",
@@ -1934,12 +1934,19 @@ class HVACAnalyzer:
             # HEATING: valve high but supply air still cold
             if (is_heating and profile.valves.heating is not None and
                 profile.valves.heating >= self.config.get("HIGH_VALVE_THRESHOLD", 90)):
-                heat_min = self.config.get("SAT_HEATING_MIN", 27.0)
-                if supply_air is not None and supply_air < heat_min:
+                # Eşik ana SAT kuralıyla AYNI: santrale özel ısıtma sınırı (yoksa SAT_HEATING_MIN)
+                # − SAT_TOLERANS. Eskiden tolerans ve santral sınırı burada yoktu; Maslak toleransı
+                # 3°C yapınca ana kural 25°C'ye kadar susarken bu kural 27°C'de KRİTİK veriyordu (10.12.2026).
+                heat_min = _ahu_sat_limit(profile.location, profile.name, "heating")
+                if heat_min is None:
+                    heat_min = self.config.get("SAT_HEATING_MIN", 27.0)
+                heat_alt = heat_min - self.config.get("SAT_TOLERANS", 1.0)
+                if supply_air is not None and supply_air < heat_alt:
                     result.update({
                         "action": "KRİTİK: Isıtma Etkisi Düşük (Üfleme Soğuk)",
                         "reason": (
-                            f"Heat valve yüksek (%{profile.valves.heating:.0f}) ama üfleme {supply_air:.1f}°C (<{heat_min:.0f}°C). "
+                            f"Heat valve yüksek (%{profile.valves.heating:.0f}) ama üfleme {supply_air:.1f}°C "
+                            f"(<{heat_alt:g}°C = alt sınır {heat_min:g}°C − tolerans). "
                             "Setpoint zinciri: AHU SAT setpoint ↑ → Kolektör/Transfer gidiş seti ↑ → Kazan seti ↑."
                         ),
                         "rule": "HEAT_EFF_LOW"

@@ -827,6 +827,10 @@ def _ekran(o, grup):
             raise Atla("ekran turu tamamlanamadı (Genel ekran kontrolüne bakın)")
     elif not ekranlar:
         raise Atla("bu bölümün seçimi ekranda yok")
+    atlanan = [e for e in ekranlar if e.get("atla")]
+    if ekranlar and len(atlanan) == len(ekranlar) and not cikti:
+        # test aracının kendi hatası (portal değil): bulgu açılmaz, kontrol "atlandı" görünür
+        raise Atla(atlanan[0]["atla"][:200])
     for e in ekranlar:
         for x in e.get("sorunlar") or []:
             cikti.append(bulgu(

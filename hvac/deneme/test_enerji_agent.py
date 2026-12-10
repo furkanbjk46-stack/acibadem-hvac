@@ -478,5 +478,22 @@ k.o.ekran = {"atla": "ekran turu sürüyor (ilk sonuç bekleniyor)", "ekranlar":
 c("ekran turu arka planda sürerken altı ekran kontrolü atlanır, bulgu yok",
   {v for kk, v in durumlar(k.tur()).items() if kk.startswith("ekran_")} == {"atlandi"})
 
+# Test aracının kendi hatası (eski Streamlit AppTest, Maslak 10.12.2026): bulgu değil, "atlandı"
+_arac = "ekran testi aracı bu ekranı çizemedi (Streamlit 1.3x · Python 3.11): AttributeError: _widget_state"
+k = Kur()
+k.o.ekran = {"surum": "Streamlit 1.3x · Python 3.11",
+             "ekranlar": [{"grup": "genel", "kod": "genel", "ad": "Enerji portalı", "sorunlar": []},
+                          {"grup": "rapor", "kod": "rapor:pdf_month_select", "ad": "PDF rapor (başka ay)",
+                           "durum": "atlandi", "atla": _arac, "sorunlar": []},
+                          {"grup": "dashboard", "kod": "dashboard:dash_month_select", "ad": "Dashboard (önceki ay)",
+                           "durum": "atlandi", "atla": _arac, "sorunlar": []},
+                          {"grup": "dashboard", "kod": "dashboard:dash_cmp_year_select", "ad": "Karşılaştırma",
+                           "sorunlar": []}]}
+s = k.tur()
+d = durumlar(s)
+c("test aracı çizemediyse: bölüm 'atlandı', 'ekran çizilemedi' bulgusu açılmaz",
+  d["ekran_rapor"] == "atlandi" and not [a for a in anahtarlar(s) if "cizilemedi" in a], (d, anahtarlar(s)))
+c("bölümün bir ekranı çizildiyse bölüm geçer (atlanan ekran bulgu değil)", d["ekran_dashboard"] == "gecti", d)
+
 print("\n%d/%d PASS" % (gecti, gecti + kaldi))
 sys.exit(1 if kaldi else 0)

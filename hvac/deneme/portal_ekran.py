@@ -105,6 +105,8 @@ def denetle(kod, ad, istisnalar=(), hata_kutulari=(), metinler=(), sekmeler=None
 
 def tekrarsiz(temel, cesit):
     """Başka bir seçimle çizim: temel çizimde zaten olan sorunu (aynı tür, aynı bulunan) tekrar saymaz."""
+    if cesit.get("atla"):                            # test aracı çizemedi: atlandı olarak kalır
+        return cesit
     var = {(x["ayirt"].rsplit(":", 1)[-1], x["bulunan"]) for x in temel.get("sorunlar") or []}
     cesit["sorunlar"] = [x for x in cesit.get("sorunlar") or []
                          if (x["ayirt"].rsplit(":", 1)[-1], x["bulunan"]) not in var]
@@ -289,7 +291,9 @@ def ozet(sonuc):
         return "tamamlanamadı: %s" % sonuc["hata"]
     ek = sonuc.get("ekranlar") or []
     sorunlu = [e["kod"] for e in ek if e.get("sorunlar")]
-    return "%d ekran, %d sorunlu%s" % (len(ek), len(sorunlu), (" (%s)" % ", ".join(sorunlu[:5])) if sorunlu else "")
+    atlanan = sum(1 for e in ek if e.get("atla"))
+    return "%d ekran, %d sorunlu%s%s" % (len(ek), len(sorunlu), (" (%s)" % ", ".join(sorunlu[:5])) if sorunlu else "",
+                                         (", %d atlandı (test aracı)" % atlanan) if atlanan else "")
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -520,9 +524,69 @@ def yigin_bekcisi(dizinler, yigin_sn=None, cikis_sn=None, aralik=5, cikis=None):
     threading.Thread(target=_bekle, name="yigin_bekcisi", daemon=True).start()
 
 
+def apptest_uyum():
+    """Eski Streamlit AppTest'i için: tanımadığı bir öğeyi (ör. indirme düğmesi) widget sanıp durumunu okurken
+    'AttributeError: _widget_state' ile düşüyordu — seçim değiştirilen her yeniden çizim (Maslak 08-10.12.2026,
+    10 ekran). Asıl yöntem önce denenir; yalnız bu hata olursa durumu okunabilen widget'larla devam edilir."""
+    try:
+        from streamlit.testing.v1 import element_tree as et
+        from streamlit.proto.WidgetStates_pb2 import WidgetStates
+    except Exception:
+        return False
+    yamandi = False
+    for ad in ("ElementTree", "Block"):
+        sinif = getattr(et, ad, None)
+        asil = sinif.__dict__.get("get_widget_states") if sinif is not None else None
+        if asil is None or getattr(asil, "_uyum", False):
+            continue
+
+        def get_widget_states(self, _asil=asil):
+            try:
+                return _asil(self)
+            except AttributeError as e:
+                if "_widget_state" not in str(e):
+                    raise
+            ws = WidgetStates()
+            for node in self:
+                try:
+                    w = node._widget_state
+                except AttributeError:               # tanınmayan öğe: atlanır
+                    continue
+                if w is not None:
+                    ws.widgets.append(w)
+            return ws
+        get_widget_states._uyum = True
+        setattr(sinif, "get_widget_states", get_widget_states)
+        yamandi = True
+    return yamandi
+
+
+def arac_hatasi(e):
+    """Hata Streamlit'in ekran test aracının İÇİNDEN mi geliyor (portaldan değil)? Süre aşımı hariç —
+    yavaş ekran gerçek bulgudur."""
+    import traceback
+    if "timed out" in str(e):
+        return False
+    try:
+        son = traceback.extract_tb(e.__traceback__)[-1].filename.replace("\\", "/")
+    except (IndexError, AttributeError):
+        return False
+    return "/streamlit/testing/" in son or "/google/protobuf/" in son
+
+
+def surumler():
+    try:
+        import streamlit
+        st_surum = streamlit.__version__
+    except Exception:
+        st_surum = "?"
+    return "Streamlit %s · Python %s" % (st_surum, sys.version.split()[0])
+
+
 def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
     bas = time.monotonic()
     at = None
+    atla = None
     _iz({"t": "basla", "kod": kod, "ad": ad})
     _su_an.update(kod=kod, ad=ad, bas=bas)
     try:
@@ -532,11 +596,18 @@ def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
             p["sekmeler"] = None
         sorunlar = denetle(kod, ad, beklenen_sekmeler=SEKMELER if sekmeler else (), **p)
     except Exception as e:
-        sorunlar = [{"ayirt": kod + ":cizilemedi", "onem": "kritik", "baslik": "%s: ekran çizilemedi" % ad,
-                     "bulunan": _kisa("%s: %s" % (type(e).__name__, e), 300)}]
+        sorunlar = []
+        if arac_hatasi(e):                           # portalın değil test aracının hatası: bulgu değil
+            atla = _kisa("ekran testi aracı bu ekranı çizemedi (%s): %s: %s" % (surumler(), type(e).__name__, e), 300)
+        else:
+            sorunlar = [{"ayirt": kod + ":cizilemedi", "onem": "kritik", "baslik": "%s: ekran çizilemedi" % ad,
+                         "bulunan": _kisa("%s: %s" % (type(e).__name__, e), 300)}]
     _su_an.clear()
-    cikti.append({"grup": grup, "kod": kod, "ad": ad, "durum": "sorun" if sorunlar else "gecti",
+    cikti.append({"grup": grup, "kod": kod, "ad": ad,
+                  "durum": "atlandi" if atla else ("sorun" if sorunlar else "gecti"),
                   "sure_sn": round(time.monotonic() - bas, 1), "sorunlar": sorunlar})
+    if atla:
+        cikti[-1]["atla"] = atla
     _iz(dict(cikti[-1], t="ekran"))
     return at
 
@@ -571,6 +642,7 @@ def tur_cocuk(dizin):
     import socket
     socket.setdefaulttimeout(AG_SURE_SINIRI_SN)      # yanıtsız bağlantı ekranı sonsuza dek bekletmesin
     yigin_bekcisi([dizin, BASE_DIR], aralik=min(5, max(0.2, CIZIM_SINIRI_SN / 20)))
+    apptest_uyum()
     try:
         import hata_ozeti                            # uyarı özeti dosyası bu süreçte tutulmaz
         hata_ozeti.kur = lambda *a, **k: None
@@ -584,7 +656,7 @@ def tur_cocuk(dizin):
     cikti = []
     at = _ekran(cikti, "genel", "genel", "Enerji portalı", ciz, sekmeler=True)
     if at is None or at.exception:
-        return {"ekranlar": cikti, "engellenen": _engellenen[:10]}
+        return {"ekranlar": cikti, "engellenen": _engellenen[:10], "surum": surumler()}
     temel = cikti[-1]
     dun = date.today() - timedelta(days=1)
 
@@ -664,7 +736,7 @@ def tur_cocuk(dizin):
                       "radio", "gm_hedef", h)
 
     # Portal her açılışta energy_data.csv'yi yeniden yazar (load_data); bu olağan, bulgu değil — günlüğe gider
-    return {"ekranlar": cikti, "engellenen": list(dict.fromkeys(_engellenen))[:10]}
+    return {"ekranlar": cikti, "engellenen": list(dict.fromkeys(_engellenen))[:10], "surum": surumler()}
 
 
 def _cocuk_main(dizin):

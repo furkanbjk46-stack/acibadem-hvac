@@ -67,6 +67,29 @@ c("[Ahu-7] sapma = ΔT − hedef, negatif (eskiden +0.6 'hedefe yakın' görün�
 c("[Ahu-7] kritik kural korunur (NOT_HEATING/HEAT_EFF_LOW)",
   r.rule in ("NOT_HEATING", "HEAT_EFF_LOW"), r.rule)
 
+# HEAT_EFF_LOW eşiği ana SAT kuralıyla aynı: santral ısıtma sınırı − SAT_TOLERANS (10.12.2026, Maslak:
+# tolerans 3, sınır 28 → ana kural 25'e kadar susarken bu kural 27°C'de KRİTİK veriyordu)
+_asil_limit = mp._ahu_sat_limit
+mp._ahu_sat_limit = lambda loc, ad, tip: 28.0 if tip == "heating" else 18.0
+_az_m = mp.HVACAnalyzer(dict(mp.CONFIG, SAT_TOLERANS=3.0, SAT_HEATING_MIN=28.0, SAT_HEATING_MAX=31.0))
+try:
+    _r27 = _az_m.analyze_equipment(_prof(ad="Ahu-1", sat=27.0, ret=22.0, setp=23.0, hv=95), None, None, None, 1.0, 3.0)
+    _r24 = _az_m.analyze_equipment(_prof(ad="Ahu-1", sat=24.5, ret=22.0, setp=23.0, hv=95), None, None, None, 1.0, 3.0)
+    _az_t1 = mp.HVACAnalyzer(dict(mp.CONFIG, SAT_TOLERANS=1.0, SAT_HEATING_MIN=28.0))
+    _r27_t1 = _az_t1.analyze_equipment(_prof(ad="Ahu-1", sat=26.5, ret=22.0, setp=23.0, hv=95), None, None, None, 1.0, 3.0)
+finally:
+    mp._ahu_sat_limit = _asil_limit
+c("[Maslak] sınır 28, tolerans 3: üfleme 27°C, vana %95 → HEAT_EFF_LOW YOK (ana kural da susar)",
+  _r27.rule != "HEAT_EFF_LOW" and _r27.severity != "CRITICAL", (_r27.rule, _r27.severity, _r27.action))
+c("[Maslak] tolerans dışına çıkınca (24.5 < 25) HEAT_EFF_LOW KRİTİK, gerekçe eşiği yazar",
+  _r24.rule == "HEAT_EFF_LOW" and _r24.severity == "CRITICAL" and "<25°C" in _r24.reason, (_r24.rule, _r24.reason))
+c("tolerans 1 iken 26.5 < 27 → HEAT_EFF_LOW (varsayılan davranış korunur)", _r27_t1.rule == "HEAT_EFF_LOW",
+  (_r27_t1.rule, _r27_t1.reason))
+c("talimat açıklaması arka uç ve arayüzde aynı (tolerans dahil)",
+  mp.INSTRUCTION_GUIDE["HEAT_EFF_LOW"]["description"] in open(os.path.join(BURASI, "static", "index.html"),
+                                                               encoding="utf-8").read()
+  and "tolerans" in mp.INSTRUCTION_GUIDE["HEAT_EFF_LOW"]["description"])
+
 # Isıtma normal çalışıyorsa ΔT pozitif kalmalı
 r = _analiz(_prof(sat=32.0, ret=22.0, setp=22.0, hv=80, cv=0))
 c("AUTO ısıtma, üfleme sıcak → ΔT +10 (pozitif)", r.delta_t is not None and abs(r.delta_t - 10.0) < 0.01,

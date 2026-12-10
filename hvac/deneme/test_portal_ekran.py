@@ -283,6 +283,67 @@ c("takılan portal: bekçi yeri yazar ve çocuğu saniyeler içinde kapatır (25
   _kod_c3 == 3 and _kap3 and any(y.startswith("app_portal.py:3 <module>") for y in _yer3)
   and time.monotonic() - _bas3 < 60, (_kod_c3, _yer3, _kap3))
 
+# 5c) Eski Streamlit AppTest uyumu (Maslak 08-10.12.2026: yeniden çizimlerde 'AttributeError: _widget_state')
+_uy = tempfile.mkdtemp()
+with open(os.path.join(_uy, "app.py"), "w", encoding="utf-8") as _f:
+    _f.write("import streamlit as st\nv = st.selectbox('Ay', ['Ocak', 'Şubat'], key='ay')\n"
+             "st.download_button('PDF indir', b'x', file_name='r.pdf')\nst.data_editor({'a': [1]}, key='tablo')\n"
+             "st.markdown('SECILEN ' + v)\n")
+_kod4 = r'''
+import sys; sys.path.insert(0, %r)
+import portal_ekran as P
+from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1 import element_tree as et
+from streamlit.proto.WidgetStates_pb2 import WidgetStates
+def eski(self):                       # eski sürümün davranışı: kimliği olan tanımadığı öğeyi de widget sanar
+    ws = WidgetStates()
+    for node in self:
+        if isinstance(node, et.Widget):
+            ws.widgets.append(node._widget_state)
+        elif isinstance(node, et.Element) and getattr(getattr(node, "proto", None), "id", ""):
+            ws.widgets.append(node._widget_state)          # → proto'da yok: AttributeError
+    return ws
+et.ElementTree.get_widget_states = eski
+at = AppTest.from_file(%r, default_timeout=60).run()
+try:
+    at.selectbox(key="ay").set_value("Şubat"); at.run(); print("YAMASIZ geçti")
+except AttributeError as e:
+    print("YAMASIZ", type(e).__name__, e, "ARAC" if P.arac_hatasi(e) else "PORTAL")
+print("YAMA", P.apptest_uyum(), P.apptest_uyum())
+at = AppTest.from_file(%r, default_timeout=60).run()
+at.selectbox(key="ay").set_value("Şubat"); at.run()
+print("SONUC", [m.value for m in at.markdown], len(at.exception))
+''' % (BURASI, os.path.join(_uy, "app.py"), os.path.join(_uy, "app.py"))
+_c4 = subprocess.run([sys.executable, "-c", _kod4], capture_output=True, text=True, encoding="utf-8",
+                     timeout=180).stdout
+c("eski AppTest davranışı canlanır ve test aracı hatası sayılır (portal değil)",
+  "YAMASIZ AttributeError _widget_state ARAC" in _c4, _c4[-400:])
+c("uyum katmanı bir kez uygulanır; yeniden çizim çalışır, seçim değişir",
+  "YAMA True False" in _c4 and "SONUC ['SECILEN Şubat'] 0" in _c4, _c4[-400:])
+
+
+def _firlat(dosya, ileti):
+    try:
+        exec(compile("raise AttributeError(%r)" % ileti, dosya, "exec"))
+    except AttributeError as e:
+        return e
+
+
+c("hata sınıfı: test aracı / protobuf içinden → araç; portaldan ya da süre aşımı → bulgu",
+  P.arac_hatasi(_firlat("C:/py/Lib/site-packages/streamlit/testing/v1/element_tree.py", "_widget_state"))
+  and P.arac_hatasi(_firlat("/usr/lib/python3/site-packages/google/protobuf/message.py", "x"))
+  and not P.arac_hatasi(_firlat("C:/hvac/deneme/app_portal.py", "x"))
+  and not P.arac_hatasi(RuntimeError("AppTest script run timed out after 240(s)")))
+_cik5 = []
+P._ekran(_cik5, "rapor", "rapor:x", "PDF rapor (başka ay)",
+         lambda: (_ for _ in ()).throw(_firlat("/site-packages/streamlit/testing/v1/element_tree.py", "_widget_state")))
+P.tekrarsiz({"sorunlar": []}, _cik5[-1])
+c("araç hatası: ekran 'atlandı', bulgu yok, sürüm yazılır; tekrarsız onu 'geçti' yapmaz",
+  _cik5[-1]["durum"] == "atlandi" and not _cik5[-1]["sorunlar"] and "Streamlit" in _cik5[-1]["atla"]
+  and "_widget_state" in _cik5[-1]["atla"], _cik5)
+c("özet atlananları sayar", P.ozet({"ekranlar": [{"kod": "genel", "sorunlar": []}, _cik5[-1]]})
+  == "2 ekran, 0 sorunlu, 1 atlandı (test aracı)")
+
 # 6) Kaynak kuralları
 _agac = ast.parse(_KAYNAK)
 _ust = [n for n in _agac.body if isinstance(n, (ast.Import, ast.ImportFrom))]
