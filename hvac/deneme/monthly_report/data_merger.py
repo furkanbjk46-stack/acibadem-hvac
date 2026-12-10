@@ -294,6 +294,7 @@ class UnifiedDataMerger:
         total_hospital = safe_sum("total_hospital")
         total_boiler_gas = safe_sum("boiler_gas")
         total_cogen_gas = safe_sum("cogen_gas")
+        total_cogen_production = safe_sum("cogen_production")   # kojen elektrik üretimi (kWh)
         total_mcc = safe_sum("mcc_consumption")
         
         # Yeni: VRF/Split ve Su tüketimi toplamları
@@ -364,6 +365,7 @@ class UnifiedDataMerger:
             "total_gas": total_boiler_gas + total_cogen_gas,
             "total_boiler_gas": total_boiler_gas,
             "total_cogen_gas": total_cogen_gas,
+            "total_cogen_production": total_cogen_production,
             "total_mcc_consumption": total_mcc,
             
             # Yeni: VRF, Su, Chiller toplamları

@@ -3688,7 +3688,7 @@
         }
 
         async function exportMaintenanceReportPDF() {
-            // DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU (21.09.2026 yenilendi)
+            // Dijital Bakım ve Bileşen Durum Raporu (21.09.2026 yenilendi; 10.12.2026 kurumsal görünüm)
             // Eski rapor yalnızca SAYI veriyordu ("7 / 7", "Arıza sayısı: 2") — HANGİ
             // bileşenin arızalı/bakımda olduğu görünmüyordu. Yeni rapor:
             //   1) Özet kutuları
@@ -3771,85 +3771,112 @@
                 summary.sort((a, b) => (b.faulty > 0) - (a.faulty > 0) || (b.maint > 0) - (a.maint > 0)
                                        || a.eqName.localeCompare(b.eqName, 'tr', { numeric: true }));
 
+                // ── Kurumsal görünüm (10.12.2026) — bakim_raporu.py (otomatik aylık rapor) ile AYNI kalıp ──
                 const { jsPDF } = window.jspdf;
                 const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
                 const pageWidth = pdf.internal.pageSize.getWidth();
                 const pageHeight = pdf.internal.pageSize.getHeight();
-                const NAVY = [0, 43, 94];
-                const KIRMIZI = [211, 47, 47], TURUNCU = [217, 119, 6], YESIL = [46, 125, 50];
+                const MM = 2.8346;
+                const LACIVERT = [22, 37, 61], ARDUVAZ = [52, 72, 102], ETIKET = [96, 116, 142], SOLUK = [112, 126, 146];
+                const METIN = [38, 46, 58], CIZGI = [220, 226, 233], ZEMIN = [245, 247, 250];
+                const KIRMIZI = [170, 30, 30], TURUNCU = [176, 82, 8], YESIL = [21, 115, 62], GRI = [150, 158, 170];
+                summary.forEach(s => { s.badgeColor = s.faulty ? KIRMIZI : s.maint ? TURUNCU : GRI; });
 
                 const trFontOk = await ensureTurkishPdfFont(pdf);
                 const FN = trFontOk ? 'DejaVu' : 'helvetica';
-
                 const filterLabels = {
                     ALL: 'Tüm Santraller',
                     FAULTY: 'Sadece Arızalı Santraller',
                     MAINTENANCE: 'Sadece Bakımdaki Santraller',
                     FAULTY_MAINT: 'Arızalı + Bakımdaki Santraller'
                 };
+                const margin = 17 * MM;
+                const W = pageWidth - 2 * margin;
+                const altBosluk = 20 * MM;
+                const yazi = (stil, boy, renk) => { pdf.setFont(FN, stil); pdf.setFontSize(boy); pdf.setTextColor(renk[0], renk[1], renk[2]); };
+                const cizgi = (y, renk, k) => { pdf.setDrawColor(renk[0], renk[1], renk[2]); pdf.setLineWidth(k * MM); pdf.line(margin, y, margin + W, y); };
 
-                // ── Kurumsal başlık ──
-                const margin = 30;
-                pdf.setFillColor(NAVY[0], NAVY[1], NAVY[2]);
-                pdf.roundedRect(margin, 24, 44, 44, 6, 6, 'F');
-                pdf.setDrawColor(255, 255, 255);
-                pdf.setLineWidth(1.6);
-                pdf.line(margin + 9, 36, margin + 29, 36);
-                pdf.line(margin + 9, 46, margin + 33, 46);
-                pdf.line(margin + 9, 56, margin + 25, 56);
+                // Kapak
+                pdf.setFillColor(LACIVERT[0], LACIVERT[1], LACIVERT[2]);
+                pdf.rect(margin, 12 * MM, W, 1.1 * MM, 'F');
+                yazi('bold', 8, ETIKET);
+                if (pdf.setCharSpace) pdf.setCharSpace(0.6);
+                pdf.text('ACIBADEM HASTANESİ · MEKANİK ZEKA', margin, 21 * MM);
+                if (pdf.setCharSpace) pdf.setCharSpace(0);
+                yazi('bold', 19, LACIVERT);
+                pdf.text('Dijital Bakım ve Bileşen Durum Raporu', margin, 31 * MM);
+                const sag = [['Filtre:', filterLabels[filter] || filter], ['Santral:', String(summary.length)],
+                             ['Oluşturma:', new Date().toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })]];
+                let ry = (32.5 - 5 * sag.length) * MM + 3.6 * MM;
+                sag.forEach(([e, d]) => {
+                    yazi('normal', 9, ARDUVAZ);
+                    pdf.text(d, margin + W, ry, { align: 'right' });
+                    const dw = pdf.getTextWidth(d);
+                    yazi('bold', 9, LACIVERT);
+                    pdf.text(e + ' ', margin + W - dw, ry, { align: 'right' });
+                    ry += 5 * MM;
+                });
+                cizgi(36.5 * MM, CIZGI, 0.3);
+                let y = 42 * MM;
 
-                pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
-                pdf.setFont(FN, 'bold');
-                pdf.setFontSize(15);
-                pdf.text('DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU', margin + 56, 42);
-                pdf.setFont(FN, 'normal');
-                pdf.setFontSize(9);
-                pdf.setTextColor(102, 102, 102);
-                pdf.text(
-                    'Tarih / Saat: ' + new Date().toLocaleString('tr-TR') +
-                    '   |   Filtre: ' + (filterLabels[filter] || filter) +
-                    '   |   Santral: ' + summary.length,
-                    margin + 56, 58
-                );
-                pdf.setDrawColor(NAVY[0], NAVY[1], NAVY[2]);
-                pdf.setLineWidth(2);
-                pdf.line(margin, 78, pageWidth - margin, 78);
+                const bolum = (baslik) => {
+                    if (y + 26 * MM > pageHeight - altBosluk) { pdf.addPage(); y = 15 * MM; }
+                    else if (y > 45 * MM) y += 5 * MM;
+                    yazi('bold', 13.5, LACIVERT);
+                    pdf.text(baslik, margin, y + 5.8 * MM);
+                    y += 8.5 * MM;
+                    cizgi(y, LACIVERT, 0.45);
+                    y += 4 * MM;
+                };
+                const tabloStil = {
+                    theme: 'plain',
+                    margin: { left: margin, right: margin, bottom: altBosluk, top: 15 * MM },
+                    styles: { font: FN, fontSize: 8.6, cellPadding: { top: 5, bottom: 5, left: 6, right: 6 }, textColor: METIN, valign: 'middle' },
+                    headStyles: { font: FN, fontStyle: 'bold', fillColor: ZEMIN, textColor: LACIVERT },
+                    didDrawCell: function (data) {
+                        const c = data.cell;
+                        const renk = data.section === 'head' ? LACIVERT : CIZGI;
+                        pdf.setDrawColor(renk[0], renk[1], renk[2]);
+                        pdf.setLineWidth((data.section === 'head' ? 0.4 : 0.25) * MM);
+                        pdf.line(c.x, c.y + c.height, c.x + c.width, c.y + c.height);
+                        if (data.section === 'head') pdf.line(c.x, c.y, c.x + c.width, c.y);
+                    }
+                };
 
-                // ── 1) Özet kutuları ──
+                // ── 1. Özet ──
+                bolum('1. Özet');
                 const arizaliSantral = summary.filter(s => s.faulty > 0).length;
                 const bakimdaSantral = summary.filter(s => s.faulty === 0 && s.maint > 0).length;
                 const arizaliBilesen = summary.reduce((t, s) => t + s.faulty, 0);
                 const bakimdaBilesen = summary.reduce((t, s) => t + s.maint, 0);
                 const kutular = [
-                    ['SANTRAL', String(summary.length), NAVY],
-                    ['ARIZALI SANTRAL', String(arizaliSantral), KIRMIZI],
-                    ['BAKIMDAKİ SANTRAL', String(bakimdaSantral), TURUNCU],
-                    ['ARIZALI BİLEŞEN', String(arizaliBilesen), KIRMIZI],
-                    ['BAKIMDAKİ BİLEŞEN', String(bakimdaBilesen), TURUNCU],
+                    ['Santral', summary.length, LACIVERT],
+                    ['Arızalı Santral', arizaliSantral, arizaliSantral ? KIRMIZI : LACIVERT],
+                    ['Bakımdaki Santral', bakimdaSantral, bakimdaSantral ? TURUNCU : LACIVERT],
+                    ['Arızalı Bileşen', arizaliBilesen, arizaliBilesen ? KIRMIZI : LACIVERT],
+                    ['Bakımdaki Bileşen', bakimdaBilesen, bakimdaBilesen ? TURUNCU : LACIVERT],
                 ];
-                const kGen = (pageWidth - 2 * margin - 4 * 10) / 5;
+                const kGen = W / 5, kH = 17 * MM;
+                cizgi(y, CIZGI, 0.25);
                 kutular.forEach(([etiket, deger, renk], i) => {
-                    const x = margin + i * (kGen + 10);
-                    pdf.setFillColor(248, 250, 252);
-                    pdf.setDrawColor(renk[0], renk[1], renk[2]);
-                    pdf.setLineWidth(1);
-                    pdf.roundedRect(x, 88, kGen, 40, 4, 4, 'FD');
-                    pdf.setFillColor(renk[0], renk[1], renk[2]);
-                    pdf.rect(x, 88, 4, 40, 'F');
-                    pdf.setFont(FN, 'bold'); pdf.setFontSize(16);
-                    pdf.setTextColor(renk[0], renk[1], renk[2]);
-                    pdf.text(deger, x + 14, 112);
-                    pdf.setFont(FN, 'normal'); pdf.setFontSize(7.5);
-                    pdf.setTextColor(102, 102, 102);
-                    pdf.text(etiket, x + 14, 123);
+                    const x = margin + i * kGen;
+                    if (i) { pdf.setDrawColor(CIZGI[0], CIZGI[1], CIZGI[2]); pdf.setLineWidth(0.25 * MM); pdf.line(x, y, x, y + kH); }
+                    yazi('bold', 8.3, ETIKET);
+                    pdf.text(etiket, x + 3.5 * MM, y + 6 * MM);
+                    yazi('bold', 13, renk);
+                    pdf.text(String(deger), x + 3.5 * MM, y + 12.5 * MM);
                 });
+                y += kH;
+                cizgi(y, CIZGI, 0.25);
+                y += 3 * MM;
 
-                // ── 2) Santral × bileşen matrisi ──
+                // ── 2. Santral × bileşen matrisi ──
+                bolum('2. Santral × Bileşen Durumu');
                 const HUCRE = {
                     FAULTY:      { yazi: 'ARIZALI', dolgu: KIRMIZI,         renk: [255, 255, 255] },
                     MAINTENANCE: { yazi: 'BAKIMDA', dolgu: TURUNCU,         renk: [255, 255, 255] },
-                    OK:          { yazi: '✓',       dolgu: [232, 245, 233], renk: YESIL },
-                    'N/A':       { yazi: '—',       dolgu: [240, 240, 240], renk: [150, 150, 150] }
+                    OK:          { yazi: '✓',       dolgu: [233, 244, 236], renk: YESIL },
+                    'N/A':       { yazi: '—',       dolgu: [240, 242, 245], renk: GRI }
                 };
                 const matrisGovde = summary.map(s => [
                     s.eqName,
@@ -3858,25 +3885,23 @@
                     s.badgeLabel
                 ]);
                 const sBadge = components.length + 2;     // öncelik sütunu
-                pdf.autoTable({
-                    startY: 140,
+                pdf.autoTable(Object.assign({}, tabloStil, {
+                    startY: y,
                     head: [['Santral', ...components.map(c => compHead[c]), 'Özet', 'Öncelik']],
                     body: matrisGovde,
                     // Satır sayfaya sığmıyorsa bölünmez, tamamı sonraki sayfaya geçer.
                     // Bölünen satırın devam parçası hook'lara row.index = -1 ile
                     // geliyordu → summary[-1] undefined → "reading 'badgeLabel'" hatası.
                     rowPageBreak: 'avoid',
-                    theme: 'grid',
-                    margin: { left: margin, right: margin, bottom: 36 },
-                    styles: { font: FN, fontSize: 8, cellPadding: 5, lineColor: [220, 220, 220], lineWidth: 0.6,
-                              halign: 'center', valign: 'middle', textColor: [51, 51, 51] },
-                    headStyles: { font: FN, fontStyle: 'bold', fillColor: NAVY, textColor: [255, 255, 255], fontSize: 7.5, halign: 'center' },
+                    styles: Object.assign({}, tabloStil.styles, { fontSize: 8, halign: 'center', cellPadding: 4 }),
+                    headStyles: Object.assign({}, tabloStil.headStyles, { fontSize: 7.6, halign: 'center' }),
                     columnStyles: {
-                        0: { halign: 'left', fontStyle: 'bold', cellWidth: 92 },
-                        [components.length + 1]: { cellWidth: 82, fontSize: 7.5 },
-                        [sBadge]: { cellWidth: 92 }
+                        0: { halign: 'left', fontStyle: 'bold', cellWidth: 32 * MM },
+                        [components.length + 1]: { cellWidth: 34 * MM, fontSize: 7.6 },
+                        [sBadge]: { cellWidth: 38 * MM }
                     },
                     didParseCell: function (data) {
+                        if (data.section === 'head' && data.column.index === 0) data.cell.styles.halign = 'left';
                         if (data.section !== 'body') return;
                         const s = summary[data.row.index];
                         if (!s) return;   // bölünmüş satır parçası (index -1) — güvenli geç
@@ -3886,7 +3911,7 @@
                             data.cell.styles.fillColor = h.dolgu;
                             data.cell.styles.textColor = h.renk;
                             data.cell.styles.fontStyle = 'bold';
-                            if (h.yazi !== 'ARIZALI' && h.yazi !== 'BAKIMDA') data.cell.styles.fontSize = 10;
+                            data.cell.styles.fontSize = (h.yazi !== 'ARIZALI' && h.yazi !== 'BAKIMDA') ? 10 : 7.4;
                         } else if (ci === components.length + 1) {
                             data.cell.styles.textColor = s.faulty ? KIRMIZI : s.maint ? TURUNCU : YESIL;
                             data.cell.styles.fontStyle = 'bold';
@@ -3895,48 +3920,66 @@
                         }
                     },
                     didDrawCell: function (data) {
+                        tabloStil.didDrawCell(data);
                         if (data.section === 'body' && data.column.index === sBadge) {
                             const s = summary[data.row.index];
                             if (!s) return;   // bölünmüş satır parçası (index -1) — rozet çizilmez
                             const txt = s.badgeLabel;
-                            pdf.setFont(FN, 'bold');
-                            pdf.setFontSize(7.5);
-                            const tw = pdf.getTextWidth(txt);
-                            const bw = tw + 14, bh = 15;
+                            yazi('bold', 7.2, [255, 255, 255]);
+                            const bw = pdf.getTextWidth(txt) + 6 * MM, bh = 5.2 * MM;
                             const bx = data.cell.x + (data.cell.width - bw) / 2;
                             const by = data.cell.y + (data.cell.height - bh) / 2;
                             pdf.setFillColor(s.badgeColor[0], s.badgeColor[1], s.badgeColor[2]);
-                            pdf.roundedRect(bx, by, bw, bh, 7, 7, 'F');
-                            pdf.setTextColor(255, 255, 255);
+                            pdf.roundedRect(bx, by, bw, bh, 2.4 * MM, 2.4 * MM, 'F');
                             pdf.text(txt, bx + bw / 2, by + bh / 2 + 2.6, { align: 'center' });
                         }
                     }
-                });
+                }));
 
                 // Açıklama (lejant)
-                let y = (pdf.lastAutoTable.finalY || 140) + 14;
+                y = pdf.lastAutoTable.finalY + 4 * MM;
+                if (y + 8 * MM > pageHeight - altBosluk) { pdf.addPage(); y = 15 * MM; }
                 const lejant = [[KIRMIZI, 'ARIZALI — müdahale gerekli'], [TURUNCU, 'BAKIMDA — bakım sürüyor'],
-                                [YESIL, '✓ Sağlam'], [[150, 150, 150], '— Bu santralde yok (N/A)']];
+                                [YESIL, '✓ Sağlam'], [GRI, '— Bu santralde yok (N/A)']];
                 let lx = margin;
-                pdf.setFontSize(7.5);
-                lejant.forEach(([renk, yazi]) => {
+                lejant.forEach(([renk, metin]) => {
                     pdf.setFillColor(renk[0], renk[1], renk[2]);
-                    pdf.rect(lx, y - 6, 8, 8, 'F');
-                    pdf.setFont(FN, 'normal'); pdf.setTextColor(90, 90, 90);
-                    pdf.text(yazi, lx + 12, y + 1);
-                    lx += pdf.getTextWidth(yazi) + 34;
+                    pdf.rect(lx, y + 0.8 * MM, 3 * MM, 3 * MM, 'F');
+                    yazi('normal', 8, METIN);
+                    pdf.text(metin, lx + 4.5 * MM, y + 3.4 * MM);
+                    lx += pdf.getTextWidth(metin) + 12 * MM;
                 });
+                y += 8 * MM;
 
-                // ── 3) Detay: arızalı / bakımdaki bileşenler + not + son güncelleme ──
+                // ── 3. Bileşen bazında dağılım ──
+                bolum('3. Bileşen Bazında Dağılım');
+                const dagilim = components.map(c => {
+                    const say = { FAULTY: 0, MAINTENANCE: 0, OK: 0, 'N/A': 0 };
+                    summary.forEach(s => { const v = s.durumlar[c]; say[v in say ? v : 'OK'] += 1; });
+                    return [compLabels[c], say.FAULTY, say.MAINTENANCE, say.OK, say['N/A']];
+                });
+                pdf.autoTable(Object.assign({}, tabloStil, {
+                    startY: y,
+                    head: [['Bileşen', 'Arızalı', 'Bakımda', 'Sağlam', 'Yok (N/A)']],
+                    body: dagilim.map(r => r.map(String)),
+                    columnStyles: { 0: { fontStyle: 'bold', cellWidth: W * 0.4 }, 1: { halign: 'right' }, 2: { halign: 'right' },
+                                    3: { halign: 'right' }, 4: { halign: 'right' } },
+                    didParseCell: function (data) {
+                        if (data.section === 'head' && data.column.index > 0) data.cell.styles.halign = 'right';
+                        if (data.section !== 'body') return;
+                        const r = dagilim[data.row.index];
+                        if (data.column.index === 1 && r[1]) { data.cell.styles.textColor = KIRMIZI; data.cell.styles.fontStyle = 'bold'; }
+                        if (data.column.index === 2 && r[2]) { data.cell.styles.textColor = TURUNCU; data.cell.styles.fontStyle = 'bold'; }
+                    }
+                }));
+                y = pdf.lastAutoTable.finalY + 3 * MM;
+
+                // ── 4. Arıza ve bakım detayı ──
                 const detay = summary.filter(s => s.faulty || s.maint || s.notes);
                 if (detay.length) {
-                    y += 20;
-                    if (y > pageHeight - 90) { pdf.addPage(); y = 50; }
-                    pdf.setFont(FN, 'bold'); pdf.setFontSize(11);
-                    pdf.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
-                    pdf.text('ARIZA VE BAKIM DETAYI', margin, y);
-                    pdf.autoTable({
-                        startY: y + 8,
+                    bolum('4. Arıza ve Bakım Detayı');
+                    pdf.autoTable(Object.assign({}, tabloStil, {
+                        startY: y,
                         head: [['Santral', 'Arızalı Bileşenler', 'Bakımdaki Bileşenler', 'Not', 'Son Güncelleme']],
                         body: detay.map(d => [
                             d.eqName,
@@ -3947,36 +3990,31 @@
                             tarihTR(d.guncel)
                         ]),
                         rowPageBreak: 'avoid',
-                        theme: 'grid',
-                        margin: { left: margin, right: margin, bottom: 36 },
-                        styles: { font: FN, fontSize: 8, cellPadding: 5, lineColor: [220, 220, 220], lineWidth: 0.6,
-                                  valign: 'top', textColor: [51, 51, 51] },
-                        headStyles: { font: FN, fontStyle: 'bold', fillColor: NAVY, textColor: [255, 255, 255], fontSize: 8 },
-                        alternateRowStyles: { fillColor: [249, 249, 249] },
+                        styles: Object.assign({}, tabloStil.styles, { valign: 'top' }),
                         columnStyles: {
-                            0: { fontStyle: 'bold', cellWidth: 92 },
-                            1: { cellWidth: 170, textColor: KIRMIZI, fontStyle: 'bold' },
-                            2: { cellWidth: 170, textColor: TURUNCU, fontStyle: 'bold' },
-                            4: { cellWidth: 92, halign: 'center' }
+                            0: { fontStyle: 'bold', cellWidth: W * 30 / 250 },
+                            1: { cellWidth: W * 50 / 250, textColor: KIRMIZI, fontStyle: 'bold' },
+                            2: { cellWidth: W * 50 / 250, textColor: TURUNCU, fontStyle: 'bold' },
+                            4: { cellWidth: W * 30 / 250 }
                         },
                         didParseCell: function (data) {
                             // Boş hücre ("—") renkli görünmesin
                             if (data.section === 'body' && (data.cell.raw === '—')) {
-                                data.cell.styles.textColor = [170, 170, 170];
+                                data.cell.styles.textColor = GRI;
                                 data.cell.styles.fontStyle = 'normal';
                             }
                         }
-                    });
+                    }));
                 }
 
-                // ── Sayfa altı: sayfa no + kaynak ──
+                // ── Sayfa altı: kaynak + sayfa no ──
                 const sayfaSayisi = pdf.internal.getNumberOfPages();
                 for (let i = 1; i <= sayfaSayisi; i++) {
                     pdf.setPage(i);
-                    pdf.setFont(FN, 'normal'); pdf.setFontSize(7.5);
-                    pdf.setTextColor(140, 150, 165);
-                    pdf.text('Synergy — Mekanik Zeka · Dijital Bakım Kartları', margin, pageHeight - 16);
-                    pdf.text('Sayfa ' + i + ' / ' + sayfaSayisi, pageWidth - margin, pageHeight - 16, { align: 'right' });
+                    yazi('normal', 8, SOLUK);
+                    pdf.text('Synergy — Mekanik Zeka · Dijital Bakım Kartları · ' + (filterLabels[filter] || filter), margin, pageHeight - 9.5 * MM);
+                    yazi('bold', 8, LACIVERT);
+                    pdf.text('Sayfa ' + i + ' / ' + sayfaSayisi, margin + W, pageHeight - 9.5 * MM, { align: 'right' });
                 }
 
                 pdf.save('bakim_durum_raporu_' + filter.toLowerCase() + '_' + new Date().toISOString().slice(0,10) + '.pdf');

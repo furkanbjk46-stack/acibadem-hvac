@@ -61,10 +61,11 @@ c("tablo başlıkları ekranla aynı", br.BILESEN_BASLIK == _js_sozluk("compHead
   (br.BILESEN_BASLIK, _js_sozluk("compHead")))
 
 # ── 2) Sayfa metinleri iki tarafta AYNI ──────────────────────────────────
-for _metin in ("DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU",
-               "ARIZA VE BAKIM DETAYI",
-               "SANTRAL", "ARIZALI SANTRAL", "BAKIMDAKİ SANTRAL",
-               "ARIZALI BİLEŞEN", "BAKIMDAKİ BİLEŞEN",
+for _metin in ("Dijital Bakım ve Bileşen Durum Raporu",
+               "1. Özet", "2. Santral × Bileşen Durumu", "3. Bileşen Bazında Dağılım",
+               "4. Arıza ve Bakım Detayı",
+               "Arızalı Santral", "Bakımdaki Santral",
+               "Arızalı Bileşen", "Bakımdaki Bileşen", "Yok (N/A)",
                "ARIZALI — müdahale gerekli", "BAKIMDA — bakım sürüyor",
                "✓ Sağlam", "— Bu santralde yok (N/A)",
                "Synergy — Mekanik Zeka · Dijital Bakım Kartları",
@@ -72,6 +73,11 @@ for _metin in ("DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU",
                "KRİTİK / ACİL", "Santral bakımda"):
     c("ortak metin: %s" % _metin, _metin in HTML and _metin in PY)
 
+c("renkler iki tarafta aynı (kurumsal palet)",
+  all(re.search(r"\[\s*%d,\s*%d,\s*%d\s*\]" % r, HTML) for r in (br.LACIVERT, br.KIRMIZI, br.TURUNCU, br.YESIL)),
+  (br.LACIVERT, br.KIRMIZI, br.TURUNCU, br.YESIL))
+c("eski büyük harfli başlık iki tarafta da kalmadı",
+  "DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU" not in HTML and "DİJİTAL BAKIM VE BİLEŞEN DURUM RAPORU" not in PY)
 c("eski kalıp (santral kartları) kaldırıldı",
   "AYLIK BAKIM RAPORU" not in PY and "SORUN KAYDI OLMAYAN" not in PY)
 
