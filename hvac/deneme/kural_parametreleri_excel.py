@@ -6,11 +6,11 @@ import pandas as pd
 OUT = os.path.join(yollar.klasor("static/outputs", os.path.dirname(__file__)), "kural_parametreleri_raporu.xlsx")
 
 df1 = pd.DataFrame([
-    ["AHU SOĞUTMA HEDEFİ", "DİNAMİK: emiş−16.5, 4-8°C bandı", "AHU hava ΔT hedefi artık sabit değil; emişe göre hesaplanır (fallback TARGET_AIR_DT_AHU_COOL=6)", "Inlet/Outlet (coil su giriş-çıkış); yoksa Plant Supply/Return. AHU+soğutma+OAT varsa ±2°C OAT bias eklenir"],
+    ["AHU SOĞUTMA HEDEFİ", "DİNAMİK: emiş−16.5, 4-8°C bandı", "AHU hava ΔT hedefi artık sabit değil; emişe göre hesaplanır (fallback TARGET_AIR_DT_AHU_COOL=5)", "Inlet/Outlet (coil su giriş-çıkış); yoksa Plant Supply/Return. AHU+soğutma+OAT varsa ±2°C OAT bias eklenir"],
     ["TARGET_DT_FCU", "5.0°C", "FCU hedef ΔT (soğutma modu)", "Inlet/Outlet (coil su) -> fallback Plant Supply/Return"],
     ["TARGET_DT_CHILLER", "5.0°C", "Chiller hedef ΔT", "Plant Supply/Return (chillerda Inlet/Outlet genelde yok)"],
     ["TARGET_DT_COLLECTOR", "3.0°C", "Kolektör (ana toplayıcı) hedef ΔT", "Plant Supply (°C) ve Plant Return (°C) - kolektör giriş/çıkış sıcaklıkları. delta_t = |Plant Return - Plant Supply|"],
-    ["TARGET_DT_HEAT_EXCHANGER", "8.0°C", "Kazan hedef ΔT", "Kazan giriş/çıkış su sıcaklıkları (Kazan-1/2/3)"],
+    ["TARGET_DT_HEAT_EXCHANGER", "10.0°C", "Kazan hedef ΔT", "Kazan giriş/çıkış su sıcaklıkları (Kazan-1/2/3)"],
     ["TARGET_DT_HEAT", "15.0°C", "Isıtma devresi (chiller hariç, AHU/FCU dışı tipler) hedef ΔT", "Inlet/Outlet su sıcaklıkları, ısıtma modunda ΔT = Inlet - Outlet"],
     ["(AHU/FCU ısıtma)", "10.0°C", "AHU/FCU coil ısıtma modunda hedef ΔT (özel durum)", "Inlet/Outlet, Mode = Heating"],
     ["TOLERANCE_CRITICAL", "±2.0°C (kodda su an KULLANILMIYOR)", "Parametre analiz fonksiyonlarina tasinir ama hicbir kuralda kullanilmaz; bant kararlari TOLERANCE_NORMAL ile verilir", "Hesaplanan delta_t vs target_delta_t farkı"],
@@ -71,6 +71,10 @@ df7 = pd.DataFrame([
     ["BAND_LOW / BAND_HIGH", "3.0", "WARNING", "Sadece FCU", "ΔT vs target ± 3.0°C bandı"],
     ["IN_BAND / NORMAL", "0.0", "OPTIMAL", "AHU + FCU", "ΔT bant içinde"],
 ], columns=["Kural", "Skor", "Kategori", "Geçerli Ekipman", "Kullandığı Sahalar / Tetikleyici"])
+
+# Sahanın gördüğü Türkçe kural kodları (kural_kodlari.py, 10.12.2026)
+from kural_kodlari import gorunen
+df7["Kural"] = [" / ".join(gorunen(k.strip()) for k in str(v).split("/")) for v in df7["Kural"]]
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with pd.ExcelWriter(OUT, engine="openpyxl") as writer:

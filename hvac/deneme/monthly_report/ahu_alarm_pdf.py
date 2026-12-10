@@ -8,7 +8,8 @@ PDF'e döker (10.12.2026):
   2. Saha Kontrolü Önerilenler    — ay içinde TEKRAR_ESIK gün ve üzeri tekrar eden alarmlar
   3. Kurala Göre Dağılım          — hangi kural kaç santralde, toplam kaç gün
   4. Mahal Bazında Tüm Alarmlar   — her mahal için ayrı tablo
-Kural kodları (ör. FAN_BASMIYOR) Mekanik Zeka talimat rehberindeki adlarıyla yazılır.
+Kural kodları Mekanik Zeka talimat rehberindeki adları ve sahanın gördüğü Türkçe kodla yazılır
+(ör. "Fan Basınç Üretmiyor (Start Açık) (FAN_CALISMIYOR)").
 """
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
 import os
@@ -48,9 +49,11 @@ def kural_adlari() -> dict:
 
 
 def _kural(kod) -> str:
+    """'Başlık (TÜRKÇE_KOD)': sahanın ekranda gördüğü kodla aynı (kural_kodlari.py, 10.12.2026)."""
+    from kural_kodlari import gorunen
     kod = str(kod or "").strip()
     ad = kural_adlari().get(kod)
-    return f"{ad} ({kod})" if ad else (kod or "—")
+    return f"{ad} ({gorunen(kod)})" if ad else (gorunen(kod) or "—")
 
 
 def _tarih(v) -> str:

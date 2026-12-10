@@ -1893,7 +1893,7 @@
                     tr.innerHTML = `
                         <td>${r['Mahal'] || ''}</td>
                         <td><strong>${r['Ekipman'] || ''}</strong></td>
-                        <td>${r['Kural'] || ''}</td>
+                        <td class="kural-kod" data-kod="${r['Kural'] || ''}">${kuralKodu(r['Kural'])}</td>
                         <td>${r['Gun_Sayisi'] || 0}</td>
                         <td>${r['Ilk_Gorulme'] || ''}</td>
                         <td>${r['Son_Gorulme'] || ''}</td>
@@ -2857,17 +2857,17 @@
                     <td>${row['ΔT (°C)'] || ''}</td>
                     <td>${row['Target ΔT (°C)'] || ''}</td>
                     <td>${row['ΔT Dev (°C)'] || ''}</td>
-                    <td>${row['SAT Status'] || ''}</td>
+                    <td class="durum-adi" data-durum="${row['SAT Status'] || ''}">${durumAdi(row['SAT Status'])}</td>
                     <td>${row['Recommended SAT (°C)'] || ''}</td>
                     <td><strong>${row.Score || '0'}</strong></td>
-                    <td><span class="badge ${badgeClass}">${_rozet}</span></td>
+                    <td><span class="badge ${badgeClass}${_rozet === severity ? ' durum-adi' : ''}" data-durum="${_rozet}">${_rozet === severity ? durumAdi(_rozet) : _rozet}</span></td>
 
                     <td>${row['Approach_Supply (°C)'] || ''}</td>
                     <td>${row['Approach_Return (°C)'] || ''}</td>
                     <td><small>${row['DT Source'] || ''}</small></td>
                     <td>${row['Onay'] || ''}</td>
                     <td>${(row['Atlama Nedeni'] && row['Atlama Nedeni'].includes('ESKALASYON')) ? '<span style="color:#d03b3b;font-weight:700;">'+row['Atlama Nedeni']+'</span>' : (row['Atlama Nedeni'] || '')}</td>
-                    <td><small>${row.Rule || ''}</small></td>
+                    <td><small class="kural-kod" data-kod="${row.Rule || ''}">${kuralKodu(row.Rule)}</small></td>
                     <td><button class="instruction-btn" onclick="showInstructions('${row.Rule || ''}')" >ℹ️ Talimat</button></td>
                     <td>${row['Tekrar (Bu Ay)'] || ''}</td>
                 `;
@@ -3156,10 +3156,10 @@
                 'ΔT (°C)':               getVal(row, ['ΔT (°C)']),
                 'Target ΔT (°C)':        getVal(row, ['Target ΔT (°C)']),
                 'ΔT Dev (°C)':           getVal(row, ['ΔT Dev (°C)']),
-                'SAT Status':            getVal(row, ['SAT Status']),
+                'SAT Status':            durumAdi(getVal(row, ['SAT Status'])),
                 'Recommended SAT (°C)': getVal(row, ['Recommended SAT (°C)']),
                 'Score':                 getVal(row, ['Score', 'score']),
-                'Severity':              getVal(row, ['Severity', 'severity']),
+                'Severity':              durumAdi(getVal(row, ['Severity', 'severity'])),
                 'Cool Valve (%)':        getVal(row, ['Cool Valve (%)', 'Cool Checking', 'Cooling Valve']),
                 'Heat Valve (%)':        getVal(row, ['Heat Valve (%)', 'Heat Checking', 'Heating Valve']),
                 'SAT (°C)':              getVal(row, ['SAT (°C)', 'SAT', 'sat']),
@@ -3169,7 +3169,7 @@
                 'ΔT Kaynağı':            getVal(row, ['DT Source']),
                 'Onay':                  getVal(row, ['Onay']),
                 'Atlama Nedeni':         getVal(row, ['Atlama Nedeni']),
-                'Rule':                  getVal(row, ['Rule', 'rule'])
+                'Rule':                  kuralKodu(getVal(row, ['Rule', 'rule']))
             }));
 
             // SheetJS ile XLSX oluştur
@@ -3233,6 +3233,50 @@
         // listenin üzerine yazılır. Gömülü liste 25 kuralda kalmıştı; arka uç 36
         // kural üretiyor → bazı butonlar "talimat bulunamadı" diyordu.
         // İstek başarısız olursa gömülü liste yedek olarak kullanılır.
+        // Sahanın gördüğü Türkçe kural kodları ve ayar adları (10.12.2026, kural_kodlari.py).
+        // Program içindeki kod değişmez: butonlar ve veriler iç kodla çalışır, yalnız
+        // ekrana yazılan metin Türkçe karşılıktır. Yüklenemezse iç kod gösterilir.
+        let GORUNEN_ADLAR = { kurallar: {}, parametreler: {} };
+        let _gorunenYuklemesi = null;
+        function kuralKodu(kod) {
+            const k = String(kod || '').trim();
+            return (GORUNEN_ADLAR.kurallar && GORUNEN_ADLAR.kurallar[k]) || k;
+        }
+        // Önem (CRITICAL/WARNING/OPTIMAL) ve SAT durumu (VALVE LOW, NO DATA...) için Türkçe metin
+        const _DURUM_YEDEK = { CRITICAL: 'KRİTİK', WARNING: 'UYARI', OPTIMAL: 'OPTİMAL' };
+        function durumAdi(deger) {
+            const d = String(deger || '').trim();
+            return (GORUNEN_ADLAR.durumlar && GORUNEN_ADLAR.durumlar[d]) || _DURUM_YEDEK[d] || d;
+        }
+        function _gorunenAdlariUygula() {
+            document.querySelectorAll('.kural-kod[data-kod]').forEach(el => {
+                el.textContent = kuralKodu(el.dataset.kod);
+            });
+            document.querySelectorAll('.durum-adi[data-durum]').forEach(el => {
+                el.textContent = durumAdi(el.dataset.durum);
+            });
+            Object.entries(GORUNEN_ADLAR.parametreler || {}).forEach(([anahtar, ad]) => {
+                const input = document.getElementById('set_' + anahtar);
+                const kutu = input && input.closest('.setting-item');
+                if (!kutu || kutu.querySelector('.parametre-adi')) return;
+                const s = document.createElement('small');
+                s.className = 'parametre-adi';
+                s.style.cssText = 'display:block;color:#7a8597;font-size:10px;margin-top:2px;';
+                s.textContent = ad;
+                kutu.appendChild(s);
+            });
+        }
+        function _gorunenAdlariYukle() {
+            if (!_gorunenYuklemesi) {
+                _gorunenYuklemesi = fetch('/api/gorunen-adlar')
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d && d.kurallar) { GORUNEN_ADLAR = d; _gorunenAdlariUygula(); } })
+                    .catch(() => { _gorunenYuklemesi = null; });
+            }
+            return _gorunenYuklemesi || Promise.resolve();
+        }
+        document.addEventListener('DOMContentLoaded', () => { _gorunenAdlariYukle(); });
+
         let _talimatYuklemesi = null;
         function _talimatlariYukle() {
             if (!_talimatYuklemesi) {
@@ -3255,11 +3299,12 @@
             }
 
             // Set title
-            document.getElementById('instructionTitle').textContent = instruction.title;
+            document.getElementById('instructionTitle').textContent =
+                instruction.title + ' — ' + (instruction.kod || kuralKodu(ruleCode));
 
             // Set severity badge
             const severityBadge = document.getElementById('instructionSeverity');
-            severityBadge.textContent = instruction.severity;
+            severityBadge.textContent = durumAdi(instruction.severity);
             severityBadge.className = 'instruction-severity-badge severity-' + instruction.severity.toLowerCase();
 
             // Set score badge

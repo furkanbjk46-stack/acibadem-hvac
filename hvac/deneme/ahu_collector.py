@@ -492,7 +492,7 @@ def ek_ekipman_satirlari_olustur(outlet: float | None, inlet: float | None,
     AHU dışındaki merkezi ekipmanlar için analiz satırları:
     - Chiller        : soğutma kolektör gidiş/dönüş (TARGET_DT_CHILLER ~5°C)
     - Isıtma Kolektörü: ısıtma kolektör gidiş/dönüş (TARGET_DT_COLLECTOR ~10°C)
-    - Kazan-1/2/3    : kendi INLET/OUTLET noktaları (TARGET_DT_HEAT_EXCHANGER ~8°C)
+    - Kazan-1/2/3    : kendi INLET/OUTLET noktaları (TARGET_DT_HEAT_EXCHANGER ~10°C)
     """
     rows = []
 
@@ -630,7 +630,7 @@ def _kazan_tasarim_dt() -> float:
     """
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-            return float(json.load(f).get("TARGET_DT_HEAT_EXCHANGER", 8.0))
+            return float(json.load(f).get("TARGET_DT_HEAT_EXCHANGER", 10.0))
     except Exception:
         return 8.0
 

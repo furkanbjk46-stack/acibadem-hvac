@@ -36,7 +36,7 @@ DEFAULTS = {
     "TAKILI_OKUMA": 12,              # ~6 saat (30 dk döngü)
     "TAKILI_TOLERANS": 0.05,
     "SICRAMA_ESIK_C": 15.0,
-    "SKIP_ESKALASYON_GUN": 7,
+    "SKIP_ESKALASYON_GUN": 2,   # 10.12.2026: 7→2 (kural listesi)
 }
 
 # ================================================================

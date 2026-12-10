@@ -19,6 +19,7 @@ from enum import Enum
 # Saha tecrübesi kuralları
 from rules.temperature_cascade import check_field_experience_rules
 from rules.location_config import get_location_config
+from kural_kodlari import gorunen as _gorunen_kod, durum_adi as _durum_adi  # sahanın gördüğü Türkçe kural kodu (10.12.2026)
 
 
 # ================ KONFİGÜRASYON ================
@@ -48,13 +49,13 @@ CONFIG = {
     # S7: eski çift anahtar "TARGET_DT_AHU" KALDIRILDI (5/10 karışıklığının köküydü).
     # AHU soğutma hedefi artık DİNAMİK (emiş − 16.5, 4-8 bandı); bu anahtar yalnız
     # emiş verisi yokken fallback'tir ve CONFIG_LIMITS ile 4-8 aralığına zorlanır.
-    "TARGET_AIR_DT_AHU_COOL": 6.0,  # AHU hava ΔT fallback (Return-SAT, soğutma) — dinamik hedef esas
+    "TARGET_AIR_DT_AHU_COOL": 5.0,  # 10.12.2026: 6→5 (kural listesi) — AHU hava ΔT fallback (Return-SAT, soğutma) — dinamik hedef esas
     "TARGET_AIR_DT_AHU_HEAT": 10.0, # AHU hava ΔT hedefi (SAT-Return, ısıtma)
-    "VALVE_THRESHOLD": 40.0,        # AHU vana minimum analiz eşiği (%)
+    "VALVE_THRESHOLD": 30.0,        # AHU vana minimum analiz eşiği (%) — 10.12.2026: 40→30 (kural listesi)
     "TARGET_DT_CHILLER": 5.0,
     "TARGET_DT_FCU": 5.0,
     "TARGET_DT_COLLECTOR": 10.0,
-    "TARGET_DT_HEAT_EXCHANGER": 8.0,
+    "TARGET_DT_HEAT_EXCHANGER": 10.0,  # 10.12.2026: 8→10 (kural listesi)
     "TARGET_DT_DEFAULT": 5.0,
     "TARGET_DT_HEAT": 15.0,  # Gerçekçi ısıtma devresi ΔT eşiği (eski 25.0 LOW_FLOW_DETECTED'i erişilemez yapıyordu)
 
@@ -93,7 +94,7 @@ CONFIG = {
     # Chiller teşhis eşikleri
     "CHILLER_BYPASS_DT": 1.0,
     "CHILLER_LOW_DT_THRESHOLD": 3.0,
-    "SAT_TOLERANS": 1.0,  # SAT min/max eşiklerinde ±1°C tolerans (örn. 15.1°C alarm vermesin)
+    "SAT_TOLERANS": 3.0,  # SAT min/max eşiklerinde ± tolerans — 10.12.2026: 1→3 (kural listesi)
 
     # Isıtma teşhis eşikleri
     "HEAT_SAT_LOW_THRESHOLD": 27.0,
@@ -125,7 +126,7 @@ CONFIG = {
     "DEBOUNCE_OKUMA": 2,              # kapı durumu değişimi için ardışık aynı okuma
     "DUZELME_OKUMA": 3,               # sensör 'düzeldi' için ardışık geçerli okuma
     "TAKILI_OKUMA": 12,               # takılı sensör şüphesi (~6 saat)
-    "SKIP_ESKALASYON_GUN": 7,         # bu kadar gün analiz dışı → rapor üstüne eskalasyon
+    "SKIP_ESKALASYON_GUN": 2,         # 10.12.2026: 7→2 (kural listesi) — bu kadar gün analiz dışı → rapor üstüne eskalasyon
 }
 
 # ═══════════ SAĞLAMLAŞTIRMA F5 — CONFIG GOVERNANCE ═══════════
@@ -161,7 +162,7 @@ def config_dogrula(cfg: dict) -> list:
             hatalar.append(f"{anahtar}: {v} aralık dışı (izin: {alt}-{ust})")
     # Çapraz kontrol: fallback hedef + bias, tipik emişle (24) ulaşılabilir olmalı
     try:
-        if (float(cfg.get("TARGET_AIR_DT_AHU_COOL", 6)) + float(cfg.get("OAT_BIAS_MAX", 2))
+        if (float(cfg.get("TARGET_AIR_DT_AHU_COOL", 5)) + float(cfg.get("OAT_BIAS_MAX", 2))
                 > 24.0 - float(cfg.get("SAT_COOLING_MIN", 15))):
             hatalar.append(
                 "ÇAPRAZ: TARGET_AIR_DT_AHU_COOL + OAT_BIAS_MAX > 24 − SAT_COOLING_MIN "
@@ -701,7 +702,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "Veri Eksik",
-        "description": "ΔT hesaplanamadı. Önem cihazın durumuna göre değişir: cihaz ÇALIŞIYORKEN (start=1, kanal basıncı var veya vana açık) veri gelmemesi KRİTİK'tir (skor 7.5, kör uçuş); cihaz kapalı/boştayken UYARI'dır (skor 5.0) çünkü veri olmaması beklenen durumdur.",
+        "description": "ΔT hesaplanamadı. Önem cihazın durumuna göre değişir: cihaz ÇALIŞIYORKEN (start=1, kanal basıncı var veya vana açık) veri gelmemesi KRİTİK'tir (skor 7.5); cihaz kapalı/boştayken UYARI'dır (skor 5.0) çünkü veri olmaması beklenen durumdur.",
         "steps": [
             "Gidiş ve dönüş sıcaklık sensörlerini kontrol edin",
             "BMS'de sensör bağlantılarını doğrulayın",
@@ -772,7 +773,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "SAT Uyarısı",
-        "description": "Üfleme sıcaklığı ideal aralığın dışında. AHU'da tipik bağlam: vana orta seviyede (%40-69) iken SAT bant dışı — vana artmaya devam ederse kritikleşir (NOT_COOLING/NOT_HEATING öncesi erken uyarı).",
+        "description": "Üfleme sıcaklığı ideal aralığın dışında. AHU'da tipik bağlam: vana orta seviyede (vana analiz eşiği ile %69 arası) iken SAT bant dışı — vana artmaya devam ederse kritikleşir (SOĞUTMUYOR/ISITMIYOR öncesi erken uyarı).",
         "steps": [
             "SAT setpoint'ini kontrol edin",
             "Vana açıklığını kontrol edin",
@@ -806,7 +807,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "SAT Düşük (Donma Riski)",
-        "description": "Üfleme sıcaklığı (SAT) 14°C altına düştü (15°C alt sınır − 1°C tolerans). Aşırı soğutma yapılıyor, coil donma riski var.",
+        "description": "Üfleme sıcaklığı (SAT) soğutma alt sınırının tolerans kadar altına düştü (varsayılan 15°C − 3°C = 12°C; lokasyon ayarına göre değişir). Aşırı soğutma yapılıyor, coil donma riski var.",
         "steps": [
             "⚠️ ACİL: Soğutma vanasını kısın veya kapatın — donma riski",
             "Chiller set sıcaklığını yükseltin (6-7°C altına düşmesin)",
@@ -966,7 +967,7 @@ INSTRUCTION_GUIDE = {
         "steps": [
             "Santralin kapalı olması planlı mı (mahal kullanım dışı, bakım, mevsimsel) doğrulayın",
             "Kapalı olmaması gerekiyorsa BMS'de start komutu ve zaman programını kontrol edin",
-            "Satırdaki gün sayısı uzuyorsa (7+ gün eskalasyon) santral sahibine bilgi verin"
+            "Satırdaki gün sayısı uzuyorsa (eskalasyon süresini aşarsa; Ayarlar → eskalasyon günü) santral sahibine bilgi verin"
         ],
         "causes": [
             "Planlı kapatma / mahal kullanım dışı",
@@ -983,7 +984,7 @@ INSTRUCTION_GUIDE = {
             "BMS/gateway bağlantısını ve ilgili cihazın çevrimiçi olduğunu kontrol edin",
             "Okuma şablonundaki nokta adreslerinin (DNET/MAC/nesne) değişmediğini doğrulayın",
             "Aynı gateway'e bağlı diğer santrallerde de veri yoksa ağ/gateway arızası olabilir",
-            "Gün sayısı uzuyorsa (7+ gün eskalasyon) otomasyon firmasına bildirin"
+            "Gün sayısı uzuyorsa (eskalasyon süresini aşarsa; Ayarlar → eskalasyon günü) otomasyon firmasına bildirin"
         ],
         "causes": [
             "Gateway / BACnet ağı iletişim kesintisi",
@@ -1027,7 +1028,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "Veri Eksik — Teşhis Doğrulanamıyor",
-        "description": "Kritik teşhis için gereken sensör verisi (genellikle emiş sıcaklığı) sistemde yok. Eski sürüm bu durumda yanlış KRİTİK alarm üretiyordu; yeni mantık teşhisi doğrulayamadığı için beklemede. Bu bir arıza teşhisi DEĞİL, veri altyapısı uyarısıdır — nokta tamamlanana kadar bu santralde tam analiz yapılamaz.",
+        "description": "Kritik teşhis için gereken sensör verisi (genellikle emiş sıcaklığı) sistemde yok. Bu bir arıza teşhisi DEĞİL, veri altyapısı uyarısıdır — nokta tamamlanana kadar bu santralde tam analiz yapılamaz.",
         "steps": [
             "Eksik sensörün BMS'de nokta olarak tanımlı olup olmadığını kontrol edin",
             "BMS'de varsa: ahu_nokta_konfig.json'a noktayı ekleyin (gateway/dnet/mac/obj bilgileri ile)",
@@ -1066,10 +1067,10 @@ INSTRUCTION_GUIDE = {
         "severity": "OPTIMAL",
         "score": 0.0,
         "title": "Bekleme Modu",
-        "description": "Ekipman kapalı (OFF) veya AUTO modda talep beklerken vanalar kapalı. Analiz yapılmıyor — bu bir arıza değildir.",
+        "description": "Ekipman AUTO modda talep beklerken vanalar kapalı. Analiz yapılmıyor — bu bir arıza değildir.",
         "steps": [
             "Müdahale gerekmez — ekipman talep gelince otomatik devreye girer",
-            "Uzun süre STANDBY'da kalması beklenmiyorsa BMS'de mod ve program kontrolü yapın",
+            "Uzun süre beklemede kalması beklenmiyorsa BMS'de mod ve program kontrolü yapın",
             "Konfor şikayeti varsa ekipmanın kapalı kalma nedenini araştırın"
         ],
         "causes": []
@@ -1093,7 +1094,7 @@ INSTRUCTION_GUIDE = {
         "steps": [
             "BMS'de ekipmanın mod programını kontrol edin (yaz/kış geçişi)",
             "Vana pozisyonlarını sahada doğrulayın — aktüatör sıkışması olabilir",
-            "Eşzamanlı ısıtma+soğutma sürüyorsa SIMUL_HEAT_COOL talimatını uygulayın"
+            "Eşzamanlı ısıtma+soğutma sürüyorsa ES_ZAMANLI_VANA_ORANI talimatını uygulayın"
         ],
         "causes": [
             "Mod geçiş programı hatası",
@@ -1940,7 +1941,7 @@ class HVACAnalyzer:
                 heat_min = _ahu_sat_limit(profile.location, profile.name, "heating")
                 if heat_min is None:
                     heat_min = self.config.get("SAT_HEATING_MIN", 27.0)
-                heat_alt = heat_min - self.config.get("SAT_TOLERANS", 1.0)
+                heat_alt = heat_min - self.config.get("SAT_TOLERANS", 3.0)
                 if supply_air is not None and supply_air < heat_alt:
                     result.update({
                         "action": "KRİTİK: Isıtma Etkisi Düşük (Üfleme Soğuk)",
@@ -2660,7 +2661,7 @@ class HVACAnalyzer:
                 result.action = "Mod Tespit Edilemedi"
                 result.reason = "Çalışma modu belirlenemedi. Vana ve sıcaklık verisi yetersiz."
 
-        VALVE_THRESHOLD = 40.0
+        VALVE_THRESHOLD = float(self.config.get("VALVE_THRESHOLD", 30.0))  # 10.12.2026: sabit 40 yazılıydı, ayar yok sayılıyordu
         heating_valve = profile.valves.heating if profile.valves.heating is not None else 0
         cooling_valve = profile.valves.cooling if profile.valves.cooling is not None else 0
 
@@ -2671,7 +2672,7 @@ class HVACAnalyzer:
         relevant_valve = 0 if _skip_sat_check else (heating_valve if is_heating else cooling_valve)
 
         # Vana eşikleri AYAR EKRANINDAN gelir (Ayarlar → Vana Eşikleri):
-        #   VALVE_THRESHOLD      "Min Analiz Eşiği"  (40) → SAT kontrolüne giriş kapısı
+        #   VALVE_THRESHOLD      "Min Analiz Eşiği"  (30) → SAT kontrolüne giriş kapısı
         #   HIGH_VALVE_THRESHOLD "Yüksek Vana Eşiği" (90) → KRİTİK tanı için gereken açıklık
         # DÜZELTME: burada 70.0 SABİT yazılıydı; ayar ekranındaki değer (90)
         # yok sayılıyordu. Kullanıcının girdiği eşik artık gerçekten uygulanır.
@@ -2691,7 +2692,7 @@ class HVACAnalyzer:
         _birim_max = _ahu_sat_limit(profile.location, profile.name, "heating")
         if _birim_max is None:
             _birim_max = self.config.get("SAT_HEATING_MIN", 27.0)
-        _birim_tol = self.config.get("SAT_TOLERANS", 1.0)
+        _birim_tol = self.config.get("SAT_TOLERANS", 3.0)
 
         if skip_sat:
             # MZ-9: Üfleme sensörü FAULTY — SAT verisi güvenilmez, SAT tabanlı
@@ -2717,7 +2718,7 @@ class HVACAnalyzer:
                 if ozel_sat_heat is not None:
                     sat_min = ozel_sat_heat
 
-                sat_tol = self.config.get("SAT_TOLERANS", 1.0)
+                sat_tol = self.config.get("SAT_TOLERANS", 3.0)
 
                 if sat < sat_min - sat_tol:
                     # Return şartı: hava gerçekten ısınmıyor mu, yoksa ısıtıyor ama
@@ -2780,7 +2781,7 @@ class HVACAnalyzer:
                 if ozel_sat is not None:
                     sat_max = ozel_sat
 
-                sat_tol = self.config.get("SAT_TOLERANS", 1.0)
+                sat_tol = self.config.get("SAT_TOLERANS", 3.0)
 
                 if sat > sat_max + sat_tol:
                     # Return şartı: hava gerçekten soğumuyor mu, yoksa soğutuyor ama
@@ -3223,8 +3224,16 @@ async def api_instruction_guide():
     geri kalmıştı (25'e karşı 32 kural): TERS_DT, SENSOR_FAULT, VERI_EKSIK,
     FAN_BASMIYOR... butonları "talimat bulunamadı" diyordu. Ön yüz artık
     buradan okur; gömülü liste yalnızca yedek olarak kalır.
+    10.12.2026: her kurala sahanın gördüğü Türkçe kod ("kod") eklenir (kural_kodlari.py).
     """
-    return INSTRUCTION_GUIDE
+    return {k: {**v, "kod": _gorunen_kod(k)} for k, v in INSTRUCTION_GUIDE.items()}
+
+
+@app.get("/api/gorunen-adlar")
+async def api_gorunen_adlar():
+    """Ekranda gösterilecek Türkçe kural kodları ve ayar adları (iç kod/anahtar değişmez)."""
+    from kural_kodlari import GORUNEN_KOD, PARAMETRE_ADI, DURUM_ADI
+    return {"kurallar": GORUNEN_KOD, "parametreler": PARAMETRE_ADI, "durumlar": DURUM_ADI}
 
 
 @app.get("/home", include_in_schema=False)
@@ -3828,7 +3837,7 @@ async def get_ahu_tasarim_kapasiteleri():
         "kazan_adedi": kazan_adedi,
         "kazan_birim_kw": kazan_birim_kw,
         # Kazan tasarım ΔT'si ayrı bir ayar DEĞİL: kural motorunun kendi eşiği
-        "kazan_tasarim_dt": float(CONFIG.get("TARGET_DT_HEAT_EXCHANGER", 8.0)),
+        "kazan_tasarim_dt": float(CONFIG.get("TARGET_DT_HEAT_EXCHANGER", 10.0)),
     }
 
 
@@ -5392,11 +5401,11 @@ async def onay_ver():
                 r.get("ΔT (°C)", r.get("Su ΔT (°C)", "")),
                 r.get("Target ΔT (°C)", ""),
                 r.get("ΔT Dev (°C)", ""),   # S10: Sapma artık dolu (işaretli deviation)
-                r.get("SAT Status", ""),
+                _durum_adi(r.get("SAT Status", "")),
                 r.get("Recommended SAT (°C)", ""),
                 r.get("Score", ""),
-                sev,
-                r.get("Rule", ""),
+                _durum_adi(sev),
+                _gorunen_kod(r.get("Rule", "")),
                 r.get("SAT (°C)", r.get("Supply (°C)", "")),
                 r.get("Return (°C)", ""),
                 r.get("Set (°C)", ""),
@@ -5427,7 +5436,7 @@ async def onay_ver():
                 _esk = "ESKALASYON" in str(r.get("Atlama Nedeni", ""))
                 f2 = PatternFill("solid", fgColor=("FFCCCC" if _esk or str(r.get("Severity")) == "CRITICAL" else "EEEEEE"))
                 for ci, val in enumerate([
-                    r.get("Location", ""), r.get("Name", ""), r.get("Rule", ""),
+                    r.get("Location", ""), r.get("Name", ""), _gorunen_kod(r.get("Rule", "")),
                     r.get("Atlama Nedeni", ""), r.get("Action", ""), r.get("Reason", ""),
                     r.get("Onay", ""),
                 ], 1):

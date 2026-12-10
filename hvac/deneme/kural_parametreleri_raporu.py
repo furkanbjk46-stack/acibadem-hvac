@@ -116,7 +116,7 @@ def build():
          "Plant Supply/Return (chillerda Inlet/Outlet genelde yok)"],
         ["TARGET_DT_COLLECTOR", "3.0°C", "Kollektor (ana toplayici) hedef ΔT",
          "Plant Supply (°C) ve Plant Return (°C) - kollektor giris/cikis sicakliklari. delta_t = |Plant Return - Plant Supply|"],
-        ["TARGET_DT_HEAT_EXCHANGER", "8.0°C", "Kazan hedef ΔT",
+        ["TARGET_DT_HEAT_EXCHANGER", "10.0°C", "Kazan hedef ΔT",
          "Kazan-1/2/3 giris/cikis su sicakliklari"],
         ["TARGET_DT_HEAT", "15.0°C", "Isitma devresi (chiller haric, AHU/FCU disi tipler) hedef ΔT",
          "Inlet/Outlet su sicakliklari, isitma modunda ΔT = Inlet - Outlet"],
@@ -240,6 +240,9 @@ def build():
         ["BAND_LOW / BAND_HIGH", "3.0", "WARNING", "Sadece FCU", "ΔT vs target ± 3.0°C bandi"],
         ["IN_BAND / NORMAL", "0.0", "OPTIMAL", "AHU + FCU", "ΔT bant icinde"],
     ]
+    # Sahanın gördüğü Türkçe kural kodları (kural_kodlari.py, 10.12.2026)
+    from kural_kodlari import gorunen
+    rows7 = [[" / ".join(gorunen(k.strip()) for k in r[0].split("/"))] + r[1:] for r in rows7]
     pdf.table(headers7, rows7, cw7)
 
     pdf.ln(3)

@@ -140,7 +140,14 @@ c("SKIP_VERI_YOK skoru koddaki ile aynı (2.0)", mp.INSTRUCTION_GUIDE["SKIP_VERI
 
 # API ucu
 cevap = asyncio.run(mp.api_instruction_guide())
-c("/api/instruction-guide tüm rehberi döner", cevap is mp.INSTRUCTION_GUIDE or cevap == mp.INSTRUCTION_GUIDE)
+c("/api/instruction-guide tüm rehberi döner (+ sahanın gördüğü Türkçe kod)",
+  set(cevap) == set(mp.INSTRUCTION_GUIDE)
+  and all({k: v for k, v in cevap[r].items() if k != "kod"} == mp.INSTRUCTION_GUIDE[r] for r in cevap)
+  and cevap["NOT_HEATING"]["kod"] == "ISITMIYOR" and cevap["FAN_BASMIYOR"]["kod"] == "FAN_CALISMIYOR")
+from kural_kodlari import GORUNEN_KOD as _GK, gorunen as _gor  # noqa: E402
+c("her kuralın Türkçe kodu var ve kodlar tekil (10.12.2026)",
+  set(mp.INSTRUCTION_GUIDE) <= set(_GK) and len(set(_GK.values())) == len(_GK)
+  and _gor("YOK_BOYLE") == "YOK_BOYLE", set(mp.INSTRUCTION_GUIDE) - set(_GK))
 try:
     json.dumps(cevap, ensure_ascii=False)
     c("rehber JSON'a çevrilebiliyor", True)

@@ -146,7 +146,7 @@ for ad in ("daily_report.py", "monthly_summary_report.py", os.path.join("monthly
 # ── AHU alarm tekrar raporu (10.12.2026) ──
 from monthly_report import ahu_alarm_pdf as AP                     # noqa: E402
 c("kural kodları talimat rehberinden adlandırılır",
-  len(AP.kural_adlari()) > 20 and AP._kural("FAN_BASMIYOR").endswith("(FAN_BASMIYOR)")
+  len(AP.kural_adlari()) > 20 and AP._kural("FAN_BASMIYOR").endswith("(FAN_CALISMIYOR)")
   and AP._kural("YOK_BOYLE") == "YOK_BOYLE", AP._kural("FAN_BASMIYOR"))
 _al = pd.DataFrame([{"Mahal": "MAS-1", "Ekipman": "Ahu-1", "Kural": "FAN_BASMIYOR", "Gun_Sayisi": 9,
                      "Ilk_Gorulme": "2026-11-02", "Son_Gorulme": "2026-11-20", "Durum": AP.ARIZA},

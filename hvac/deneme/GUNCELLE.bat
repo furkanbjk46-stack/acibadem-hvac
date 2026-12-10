@@ -162,7 +162,7 @@ set "HATA=0"
 
 :: Kritik KOD dosyası kontrolü
 echo       ─────── Kod Dosyaları ───────
-for %%F in (portal_watchdog.py main_portal.py app_portal.py cloud_sync.py data_collector.py data_bridge.py ahu_collector.py oto_set.py on_kosul.py canli_guc.py bacnet_writer.py kilit.py lisans.py hava_durumu.py veri_alarm.py saha_teshis.py oz_test.py bakim_dosyasi.py ai_progress.py daily_report.py monthly_summary_report.py location_manager.py) do (
+for %%F in (portal_watchdog.py main_portal.py kural_kodlari.py app_portal.py cloud_sync.py data_collector.py data_bridge.py ahu_collector.py oto_set.py on_kosul.py canli_guc.py bacnet_writer.py kilit.py lisans.py hava_durumu.py veri_alarm.py saha_teshis.py oz_test.py bakim_dosyasi.py ai_progress.py daily_report.py monthly_summary_report.py location_manager.py) do (
     if exist "%%F" (
         echo       ✅ %%F — mevcut
     ) else (
