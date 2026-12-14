@@ -239,6 +239,87 @@ if _sql is not None:
     c("004: tablo, anahtar (yama_id, lokasyon_id) ve 'all' kapatma tetiği var",
       "PRIMARY KEY (yama_id, lokasyon_id)" in _sql and "yama_all_kapat_trg" in _sql and "SECURITY DEFINER" in _sql)
     c("004: saha yalnızca ekler (güncelleme/silme yok)", "REVOKE UPDATE, DELETE, TRUNCATE ON public.yama_uygulamalari" in _sql)
+    _sql13 = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "veritabani", "degisiklikler",
+                               "013_yama_tablosu_yetki.sql"), encoding="utf-8").read()
+    c("013: lokasyon anahtarı yalnız durum sütununu güncelleyebilir",
+      "GRANT UPDATE (durum) ON public.guncellemeler TO anon, authenticated" in _sql13
+      and "REVOKE INSERT, UPDATE, DELETE ON public.guncellemeler FROM anon, authenticated" in _sql13)
+    c("013: yama 'bekliyor'a geri çekilemez (replay)",
+      "NEW.durum = 'bekliyor' AND OLD.durum IS DISTINCT FROM 'bekliyor'" in _sql13)
+
+# 9) Denetim düzeltmeleri (14.12.2026)
+# F-10: yama dosyası atomik yazılır — geçici dosya kalmaz, hata olursa eski içerik korunur
+_d = tempfile.mkdtemp()
+_hedef = os.path.join(_d, "a.py")
+open(_hedef, "w", encoding="utf-8").write("ESKİ")
+cloud_sync._yama_dosya_yaz(_hedef, "YENİ İÇERİK")
+c("F-10: atomik yazma içeriği yazar", open(_hedef, encoding="utf-8").read() == "YENİ İÇERİK")
+c("F-10: geçici dosya kalmaz", not os.path.exists(_hedef + ".yama_tmp"))
+_gercek_replace = os.replace
+os.replace = lambda a, b: (_ for _ in ()).throw(OSError("kesinti"))
+try:
+    cloud_sync._yama_dosya_yaz(_hedef, "YARIM")
+    _hata = False
+except OSError:
+    _hata = True
+finally:
+    os.replace = _gercek_replace
+c("F-10: yerine koyma başarısızsa hata yükselir, eski dosya bozulmaz, geçici silinir",
+  _hata and open(_hedef, encoding="utf-8").read() == "YENİ İÇERİK" and not os.path.exists(_hedef + ".yama_tmp"))
+
+# F-03: lokasyon kimliği yoksa senkronizasyon yapılmaz ("bilinmeyen" gönderilmez)
+_kaynak = open(cloud_sync.__file__, encoding="utf-8").read()
+c("F-03: 'bilinmeyen' kimlikle gönderim yok",
+  'config.get("lokasyon_id")) or "bilinmeyen"' not in _kaynak)
+import location_manager as _lm  # noqa: E402
+_eski = (cloud_sync.load_config, cloud_sync.get_supabase_client, _lm.lokasyon_id)
+cloud_sync.load_config = lambda: {"lokasyon_id": ""}
+cloud_sync.get_supabase_client = lambda cfg: object()
+_lm.lokasyon_id = lambda *a, **k: None
+_gonderildi = []
+_eski_enerji = cloud_sync.sync_energy_data
+cloud_sync.sync_energy_data = lambda *a, **k: _gonderildi.append(a)
+try:
+    _sonuc = cloud_sync.run_sync()
+finally:
+    cloud_sync.load_config, cloud_sync.get_supabase_client, _lm.lokasyon_id = _eski
+    cloud_sync.sync_energy_data = _eski_enerji
+c("F-03: kimlik yoksa run_sync False döner ve veri göndermez", _sonuc is False and not _gonderildi)
+
+# F-04 / F-05: portallar yalnız bu PC'de dinler, Streamlit XSRF/CORS açık
+_burasi = os.path.dirname(os.path.abspath(__file__))
+_wd = open(os.path.join(_burasi, "portal_watchdog.py"), encoding="utf-8").read()
+c("F-04: Enerji portalı 127.0.0.1'de başlar", '"--server.address", "127.0.0.1"' in _wd)
+_toml = open(os.path.join(_burasi, ".streamlit", "config.toml"), encoding="utf-8").read()
+c("F-04: XSRF ve CORS koruması açık",
+  "enableXsrfProtection = true" in _toml and "enableCORS = true" in _toml and "= false" not in _toml)
+_mp = open(os.path.join(_burasi, "main_portal.py"), encoding="utf-8").read()
+c("F-05: Mekanik Zeka doğrudan çalıştırmada da 127.0.0.1", 'host="0.0.0.0"' not in _mp)
+# F-07: rapor indirmede yalnız yalın .pdf adı kabul edilir
+c("F-07: iki indirme ucu adı doğruluyor", _mp.count("_rapor_adi_dogrula(filename)") == 2)
+_ns = {}
+_blok = _mp[_mp.index("def _rapor_adi_dogrula"):_mp.index('@app.get("/api/daily-report/download")')]
+
+
+class _HE(Exception):
+    def __init__(self, status_code=None, detail=None):
+        self.status_code = status_code
+
+
+exec(_blok, {"os": os, "HTTPException": _HE}, _ns)
+
+
+def _red(ad):
+    try:
+        _ns["_rapor_adi_dogrula"](ad)
+        return False
+    except _HE as e:
+        return e.status_code == 400
+
+
+c("F-07: '../' ve klasör içeren adlar reddedilir",
+  all(_red(a) for a in ("../ayar/x.pdf", "..\\x.pdf", "a/b.pdf", "..", "", "rapor.txt", "C:\\x.pdf")))
+c("F-07: yalın rapor adı kabul edilir", not _red("gunluk_rapor_20261214.pdf"))
 
 print("\n%d/%d PASS" % (gecti, gecti + basarisiz))
 sys.exit(1 if basarisiz else 0)

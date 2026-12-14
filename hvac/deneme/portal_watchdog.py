@@ -67,6 +67,9 @@ def start_portals():
     p1 = subprocess.Popen(
         [sys.executable, "-m", "streamlit", "run", "app_portal.py",
          "--server.port", str(port["enerji"]),
+         # Yalnız bu PC (Mekanik Zeka gibi). Denetim F-04, 14.12.2026: adres verilmediği için
+         # Streamlit tüm ağ arabirimlerinde dinliyordu; portal hastane ağından girişsiz açılabiliyordu.
+         "--server.address", "127.0.0.1",
          "--server.headless", "true"],
         cwd=BASE_DIR, env=_COCUK_ENV
     )

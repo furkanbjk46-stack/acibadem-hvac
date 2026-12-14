@@ -359,6 +359,27 @@ def _guvenli_yol(base_dir: str, dosya_yolu: str):
     return tam if tam.startswith(kok + os.sep) else None
 
 
+def _yama_dosya_yaz(tam_yol: str, icerik: str):
+    """Yama dosyasını ATOMİK yazar: önce aynı klasörde geçici dosyaya, sonra os.replace ile yerine.
+    Denetim F-10 (14.12.2026): dosya doğrudan açılıp yazılıyordu; yazma ortasında kesinti
+    (elektrik, disk dolu) dosyayı yarım bırakıp programın açılmamasına yol açabilirdi.
+    Hata olursa eski dosya olduğu gibi kalır, geçici dosya silinir."""
+    gecici = tam_yol + ".yama_tmp"
+    try:
+        with open(gecici, "w", encoding="utf-8") as f:
+            f.write(icerik)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(gecici, tam_yol)
+    except Exception:
+        try:
+            if os.path.exists(gecici):
+                os.remove(gecici)
+        except OSError:
+            pass
+        raise
+
+
 YAMA_YEDEK_SAKLA = 10      # son kaç yamanın yedeği tutulur
 
 
@@ -474,8 +495,7 @@ def check_and_apply_update(client, lokasyon_id: str, base_dir: str = None):
                         tum_dosyalar.add(dosya_yolu)
                         continue
                     os.makedirs(os.path.dirname(tam_yol), exist_ok=True)
-                    with open(tam_yol, "w", encoding="utf-8") as f:
-                        f.write(icerik)
+                    _yama_dosya_yaz(tam_yol, icerik)
                     uygulanan += 1
                     tum_dosyalar.add(dosya_yolu)
                     logger.info(f"  ✅ {dosya_yolu}")
@@ -958,7 +978,11 @@ def run_sync():
         return False
 
     import location_manager as _lm_k   # kimlik: lokasyon profili (Faz 1)
-    lokasyon_id = _lm_k.lokasyon_id(None, config.get("lokasyon_id")) or "bilinmeyen"
+    lokasyon_id = _lm_k.lokasyon_id(None, config.get("lokasyon_id"))
+    if not lokasyon_id:
+        # Denetim F-03 (14.12.2026): kimlik yoksa veri "bilinmeyen" adıyla gönderiliyordu
+        logger.error("Lokasyon kimliği okunamadı (lokasyon profili / supabase_config.json) — senkronizasyon yapılmadı")
+        return False
     logger.info(f"🔄 Senkronizasyon başlıyor: {lokasyon_id}")
 
     # Energy sync devre dışı flag kontrolü
@@ -1023,7 +1047,12 @@ def start_background_sync():
         return
 
     import location_manager as _lm_k   # kimlik: lokasyon profili (Faz 1)
-    lokasyon_id = _lm_k.lokasyon_id(None, config.get("lokasyon_id")) or "bilinmeyen"
+    lokasyon_id = _lm_k.lokasyon_id(None, config.get("lokasyon_id"))
+    if not lokasyon_id:
+        # Denetim F-03 (14.12.2026): kimlik yoksa hiçbir veri, komut ya da yama işlenmez
+        # (önceden "bilinmeyen" adıyla gönderiliyordu). Düzeltme: lokasyon profili / supabase_config.json.
+        logger.error("Lokasyon kimliği okunamadı — arka plan senkronizasyonu BAŞLATILMADI")
+        return
     client = get_supabase_client(config)
 
     # Günlük sync saati: 08:00

@@ -156,7 +156,12 @@ def main():
     print("  3) Sadece maslak")
     secim = input("Seçim (1/2/3): ").strip()
     hedef_map = {"1": "all", "2": "altunizade", "3": "maslak"}
-    hedef = hedef_map.get(secim, "all")
+    hedef = hedef_map.get(secim)
+    if hedef is None:
+        # Denetim F-06 (14.12.2026): geçersiz/boş seçim önceden sessizce "all" oluyordu
+        print(f"Geçersiz seçim: {secim!r} — iptal edildi. (Güncel araç: araclar/yama_yayinla.py --hedef ...)")
+        input("\nDevam etmek için Enter'a basın...")
+        return
 
     base_dir = os.path.dirname(__file__)
 

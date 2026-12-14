@@ -67,6 +67,9 @@ def nokta_araligi(nokta_adi):
 # Bu süreden eski komut uygulanmaz, "suresi_doldu" olarak işaretlenir.
 # 30 dk: lokasyon PC saatinin birkaç dakika kayması komutları boşa düşürmesin.
 KOMUT_OMUR_DK = 30
+# PC saati sunucunun en çok bu kadar gerisinde olabilir. Daha büyük eksi yaş, saatin bozuk
+# olduğunu gösterir: komutun gerçek yaşı bilinemez, uygulanmaz (denetim F-08, 14.12.2026).
+KOMUT_SAAT_FARKI_DK = 10
 
 
 def komut_degeri_gecerli(deger, nokta_adi=None):
@@ -86,11 +89,13 @@ def komut_degeri_gecerli(deger, nokta_adi=None):
 
 
 def komut_suresi_doldu(created_at, simdi=None):
-    """Komut ömrünü aştı mı? (doldu: bool, yas_dk: float|None) döner.
+    """Komut uygulanmamalı mı? (doldu: bool, yas_dk: float|None) döner.
 
-    created_at okunamazsa komut ESKİ SAYILMAZ — yanlışlıkla geçerli bir komutu
-    düşürmek yerine uygulamak tercih edilir (önceki davranış).
-    Lokasyon PC saati Supabase'in gerisindeyse yaş negatif çıkar; o da taze sayılır.
+    * Yaş KOMUT_OMUR_DK'yı aştıysa → doldu.
+    * created_at okunamazsa → doldu (yas None). Tarih veritabanında üretilir; bozuksa
+      komutun ne zaman verildiği bilinemez, sahaya yazılmaz (14.12.2026 öncesi uygulanıyordu).
+    * Lokasyon PC saati sunucunun gerisindeyse yaş eksi çıkar: KOMUT_SAAT_FARKI_DK'ya kadar
+      taze sayılır; daha fazlasında saat bozuk demektir → doldu.
     """
     simdi = simdi or datetime.now(timezone.utc)
     try:
@@ -98,9 +103,19 @@ def komut_suresi_doldu(created_at, simdi=None):
         if z.tzinfo is None:
             z = z.replace(tzinfo=timezone.utc)
     except Exception:
-        return False, None
+        return True, None
     yas = (simdi - z).total_seconds() / 60
-    return yas > KOMUT_OMUR_DK, yas
+    return (yas > KOMUT_OMUR_DK or yas < -KOMUT_SAAT_FARKI_DK), yas
+
+
+def komut_suresi_mesaji(yas):
+    """komut_suresi_doldu True döndüğünde komut kaydına yazılacak açıklama."""
+    if yas is None:
+        return "Uygulanmadı: komut tarihi okunamadı"
+    if yas < 0:
+        return (f"Uygulanmadı: lokasyon saati sunucudan {-yas:.0f} dk geride "
+                f"(izin {KOMUT_SAAT_FARKI_DK} dk) — PC saatini kontrol edin")
+    return f"Uygulanmadı: {yas:.0f} dk bekledi (ömür {KOMUT_OMUR_DK} dk)"
 
 
 # ================================================================
@@ -536,10 +551,9 @@ def komutlari_isle(sb_url: str, sb_key: str, lokasyon_id: str):
 
             doldu, yas = komut_suresi_doldu(komut.get("created_at"))
             if doldu:
-                _komut_guncelle(sb_url, sb_key, kid, "suresi_doldu",
-                                f"Uygulanmadı: {yas:.0f} dk bekledi "
-                                f"(ömür {KOMUT_OMUR_DK} dk)")
-                logger.warning(f"  ⌛ Süresi dolmuş komut atlandı ({nokta_adi}, {yas:.0f} dk)")
+                _mesaj = komut_suresi_mesaji(yas)
+                _komut_guncelle(sb_url, sb_key, kid, "suresi_doldu", _mesaj)
+                logger.warning(f"  ⌛ Komut atlandı ({nokta_adi}): {_mesaj}")
                 continue
 
             # ANLIK SAHA OKUMASI ("OKUMA:<cihaz>") — merkezden istenen tek seferlik

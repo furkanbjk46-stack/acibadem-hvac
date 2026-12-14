@@ -19,5 +19,7 @@ font = "sans serif"
 [server]
 headless = true
 maxUploadSize = 500
-enableXsrfProtection = false
-enableCORS = false
+# Denetim F-04 (14.12.2026): XSRF ve CORS koruması açık (önceden ikisi de kapalıydı).
+# Portal yalnız 127.0.0.1'de dinler (portal_watchdog.py --server.address).
+enableXsrfProtection = true
+enableCORS = true

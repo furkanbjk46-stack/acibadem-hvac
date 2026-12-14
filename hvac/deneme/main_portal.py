@@ -4528,12 +4528,23 @@ async def daily_report_status():
         "size_kb": round(os.path.getsize(filepath) / 1024, 1)
     }
 
+def _rapor_adi_dogrula(filename: str):
+    """İndirilecek rapor adı yalın bir .pdf dosya adı olmalı (klasör / '..' yok).
+    Denetim F-07 (14.12.2026): ad doğrudan klasörle birleştiriliyordu; '../' ile
+    rapor klasörünün dışındaki dosyalar istenebiliyordu."""
+    if (not filename or os.path.basename(filename) != filename or "/" in filename
+            or "\\" in filename or filename in (".", "..")
+            or not filename.lower().endswith(".pdf")):
+        raise HTTPException(status_code=400, detail="Geçersiz rapor adı")
+
+
 @app.get("/api/daily-report/download")
 async def download_daily_report(filename: str = None):
     """Günlük rapor PDF indirme."""
     reports_dir = yollar.yol("daily_reports", os.path.dirname(__file__))
-    
+
     if filename:
+        _rapor_adi_dogrula(filename)
         filepath = os.path.join(reports_dir, filename)
     else:
         # En son raporu indir
@@ -4621,6 +4632,7 @@ async def download_monthly_report(filename: str = None):
     """Aylık rapor PDF indirme."""
     reports_dir = yollar.yol("monthly_reports_summary", os.path.dirname(__file__))
     if filename:
+        _rapor_adi_dogrula(filename)
         filepath = os.path.join(reports_dir, filename)
     else:
         if not os.path.exists(reports_dir):
@@ -5499,7 +5511,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         app,
-        host="0.0.0.0",
+        host="127.0.0.1",   # watchdog ile aynı: yalnız bu PC (denetim F-05, 14.12.2026)
         port=_PORT["mekanik_zeka"],
         log_level="info"
     )
