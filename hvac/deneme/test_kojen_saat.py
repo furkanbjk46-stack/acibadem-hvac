@@ -142,6 +142,27 @@ SQL = open(os.path.join(BURASI, "..", "..", "veritabani", "degisiklikler", "010_
            encoding="utf-8").read()
 c("010 tablosu gönderilen sütunlarla aynı",
   all(k in SQL for k in r1) and "PRIMARY KEY (lokasyon_id, tarih, kojen)" in SQL)
+# Kojen listesi yalnız "uretim" türü (14.12.2026): "kontrol" sayaçları da "uretim": True taşır
+_liste = [{"name": "KOJEN-1", "uretim": True, "tur": "uretim"},
+          {"name": "KOJEN-1 DOGALGAZ", "uretim": True, "tur": "kontrol"},
+          {"name": "STEP-UP-3", "uretim": True, "tur": "kontrol"},
+          {"name": "TRDP-1", "tur": "trafo"},
+          {"name": "ESKI-KOJEN", "uretim": True}]
+c("kojen listesi: kontrol sayaçları (doğalgaz, STEP-UP) kojen sayılmaz",
+  canli_guc.kojen_adlari(_liste) == {"KOJEN-1", "ESKI-KOJEN"}, canli_guc.kojen_adlari(_liste))
+import sayaclar as _SY  # noqa: E402
+_tmp = tempfile.mkdtemp()
+os.makedirs(os.path.join(_tmp, "ayar"))
+with open(os.path.join(_tmp, "ayar", "sayaclar.json"), "w", encoding="utf-8") as f:
+    json.dump({"sayaclar": [
+        {"ad": "KOJEN-1", "ip": "10.0.0.2", "marka": "janitza", "tur": "uretim"},
+        {"ad": "KOJEN-1 DOGALGAZ", "ip": "10.0.0.9", "marka": "siemens", "tur": "kontrol"}]}, f)
+try:
+    _an = _SY.analizorler(_tmp)
+except Exception as e:  # noqa: BLE001
+    _an = [{"hata": str(e)}]
+c("sayaç tanımından gelen liste: yalnız KOJEN-1 kojen",
+  canli_guc.kojen_adlari(_an, _tmp) == {"KOJEN-1"}, _an)
 c("ekrana çıkmaz: Synergy/Synapse kodunda kullanılmıyor",
   "kojen_saat" not in open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read())
 

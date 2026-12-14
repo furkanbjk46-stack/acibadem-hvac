@@ -233,6 +233,23 @@ def cihazlar(ayar: dict = None) -> list:
     return liste
 
 
+def kojen_adlari(liste, base_dir=None) -> set:
+    """Çalışma saati sayılacak kojenler: yalnız "uretim" türündeki sayaçlar.
+
+    "kontrol" türü sayaçlar da yönden bağımsız okunduğu için "uretim": True taşır; kojen
+    değildir (ör. STEP-UP-3, kojen doğalgaz sayaçları — Maslak 11.12.2026'da bu yüzden
+    "KOJEN-x DOGALGAZ" satırları oluştu). Tür, sayaç tanımından (ayar/sayaclar.json) okunur;
+    okunamazsa eski davranış (uretim işaretli hepsi) korunur.
+    """
+    try:
+        import sayaclar
+        turler = {s.get("ad"): s.get("tur") for s in sayaclar.yukle(base_dir)}
+    except Exception:
+        turler = {}
+    return {d.get("name") for d in liste or []
+            if d.get("uretim") and (d.get("tur") or turler.get(d.get("name")) or "uretim") == "uretim"}
+
+
 def _sayac_oku(dev: dict):
     """kWh sayacı — ÜRETİMDEKİ okuyucuyla (tek kaynak; üretim sayacında
     Giren + Verilen toplamı, data_collector.URETIM_ENERJI_REG)."""
@@ -529,7 +546,7 @@ def dongu(kilit_al=None):
             dosyaya_yaz(olcumler)
             if kojen is not None:
                 try:
-                    kojen.isle(olcumler, {d.get("name") for d in cihazlar(ayar) if d.get("uretim")})
+                    kojen.isle(olcumler, kojen_adlari(cihazlar(ayar)))
                 except Exception as e:
                     logger.warning("Kojen çalışma saati işlenemedi: %s", e)
         except Exception as e:
