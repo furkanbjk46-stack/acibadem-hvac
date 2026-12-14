@@ -379,5 +379,12 @@ if "--tam" in sys.argv:
 else:
     print("(tam tur atlandı: --tam)")
 
+# 14.12.2026: Kritik/Uyarı/Optimal filtresi rozet YAZISINA bakıyordu; rozet Türkçe olunca boş kalıyordu
+_fh = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
+_filtre = _fh[_fh.index("function filterResults"):_fh.index("function showTekrarOzet")]
+c("Analiz filtresi satırın önem değerini kullanır (rozet yazısını değil)",
+  "row.dataset.severity" in _filtre and "textContent" not in _filtre
+  and "tr.dataset.severity = String(severity).toLowerCase()" in _fh)
+
 print("\n%d/%d PASS" % (gecti, gecti + kaldi))
 sys.exit(1 if kaldi else 0)

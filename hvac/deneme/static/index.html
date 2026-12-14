@@ -1840,10 +1840,11 @@
 
             const rows = table.querySelectorAll('tbody tr');
             rows.forEach(row => {
-                const severityCell = row.querySelector('.badge');
-                if (!severityCell) return;
+                if (!row.querySelector('.badge')) return;
 
-                const badge = severityCell.textContent.toLowerCase().trim();
+                // 14.12.2026: önceden rozet YAZISI ('critical') karşılaştırılıyordu; rozetler
+                // Türkçe (KRİTİK/UYARI/OPTİMAL) gösterilince Kritik/Uyarı/Optimal filtreleri boş kalıyordu.
+                const badge = row.dataset.severity || '';
                 let show = false;
 
                 if (filter === 'all') {
@@ -2841,6 +2842,8 @@
                     ['ANALIZ_DISI', 'STANDBY', 'MAINTENANCE', 'SENSOR_FAULT'].includes(_status) ||
                     (row['Atlama Nedeni'] || '') !== '';
                 tr.dataset.analizdisi = _analizDisi ? '1' : '0';
+                // Filtre bu değeri kullanır (rozet yazısı Türkçe/özelleştirilebilir olduğu için yazıya bakılmaz)
+                tr.dataset.severity = String(severity).toLowerCase();
                 if (_analizDisi) tr.style.opacity = '0.75';
                 if (severity === 'OPTIMAL' && !_analizDisi) optimal++;
 
