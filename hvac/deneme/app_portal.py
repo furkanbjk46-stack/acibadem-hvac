@@ -3081,6 +3081,16 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
     def _pct(x):
         return f"%{(x / hastane_genel * 100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
 
+    # Hastane Genel Toplam ile trafo toplamı arasındaki fark (15.12.2026). Yalnız şebeke ayrı sayaçtan
+    # geldiği günlerde anlamlı: eski kuralda toplam zaten trafodan hesaplanır.
+    _fark_html = ""
+    if _enerji_hesap.yeni_kural_mi(_sec) and not _sebeke_not:
+        _fark = _ed_yer.trafo_farki(hastane_genel, [_ed_val(row, c) for _, c in topo["genel"] + topo["mekanik"]])
+        if _fark:
+            _fark_html = (
+                f"<div class='tfark' title='Hastane Genel Toplam − trafo toplamı: {_ed_num(_fark[0])} kWh'>"
+                f"<div class='tfl'>Trafo farkı</div><div class='tfv'>{_pct(_fark[0])}</div></div>")
+
     _dis_hava = _ed_val(row, "Dis_Hava_Sicakligi_C")
     _hava_html = (
         f"<span style='background:rgba(250,178,25,0.10);border:1px solid rgba(250,178,25,0.4);"
@@ -3136,6 +3146,16 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         "border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;"
         "transition:transform .2s,box-shadow .2s;}"
         "#ed-root .trdp:hover{transform:translateY(-2px);box-shadow:0 10px 20px -14px rgba(19,50,115,.35);}"
+        # Trafo farkı rozeti: Mekanik Zeka'nın Kritik rengi (index.html --danger), nabız gibi atar
+        "@keyframes edFarkHalka{0%{box-shadow:0 0 0 0 rgba(208,59,59,.45);}70%,100%{box-shadow:0 0 0 11px rgba(208,59,59,0);}}"
+        "@keyframes edFarkNabiz{0%,100%{transform:scale(1);}50%{transform:scale(1.1);}}"
+        "#ed-root .tfark{position:absolute;top:14px;right:14px;min-width:78px;box-sizing:border-box;padding:7px 8px 8px;"
+        "text-align:center;background:rgba(208,59,59,.08);border:1px solid rgba(208,59,59,.45);border-radius:12px;"
+        "animation:edFarkHalka 1.8s ease-out infinite;}"
+        "#ed-root .tfark .tfl{color:#d03b3b!important;font-size:9px;font-weight:700;letter-spacing:.3px;white-space:nowrap;}"
+        "#ed-root .tfark .tfv{color:#d03b3b!important;font-size:20px;font-weight:800;line-height:1.15;margin-top:2px;"
+        "letter-spacing:-0.02em;white-space:nowrap;animation:edFarkNabiz 1.8s ease-in-out infinite;}"
+        "@media (prefers-reduced-motion:reduce){#ed-root .tfark,#ed-root .tfark .tfv{animation:none;}}"
         "</style>"
     )
 
@@ -3208,7 +3228,8 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         "</div>"
         # ── 1. Seviye: Hastane Genel Toplam çekirdeği ──
         "<div style='display:flex;justify-content:center;margin-bottom:22px;'>"
-        "<div class='gcard' style='width:460px;text-align:center;'>"
+        "<div class='gcard' style='width:460px;text-align:center;position:relative;'>"
+        f"{_fark_html}"
         f"<div class='chead'>{_ik('enerji', 18)}Hastane Genel Toplam · Günlük</div>"
         f"<div class='mainv' style='margin:8px 0 14px;'>{_ed_num(hastane_genel)} <span class='u'>kWh</span></div>"
         "<div style='display:flex;justify-content:space-between;border-top:1px solid rgba(24,26,30,0.10);padding-top:16px;'>"
@@ -3244,6 +3265,7 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         # ── Açıklama ──
         "<div class='hsub' style='font-size:9px;margin-top:18px;letter-spacing:0;'>"
         "Mor = Şebeke · Yeşil = Kojen · Sarı = Hastane Genel Toplam'a oran · "
+        "Kırmızı = Hastane Genel Toplam ile trafo toplamı arasındaki fark · "
         "Birim: kWh/gün · Sayaçların yeri Lokasyon Donanımı'ndaki DİYAGRAM / GRUP sütunlarından gelir "
         "(boş = otomatik: trafo → Bina Genel, chiller → Bina Mekanik)."
         "</div>"

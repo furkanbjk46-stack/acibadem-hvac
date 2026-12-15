@@ -161,6 +161,17 @@ def topoloji(sayaclar: list) -> dict:
     return topo
 
 
+def trafo_farki(hastane_genel, trafo_degerleri: list):
+    """Hastane Genel Toplam − trafo toplamı: (kWh, hastane toplamına oranı %) ya da None (15.12.2026).
+
+    Trafolardan biri okunmamışsa fark ölçüm eksikliğinden doğar; yanıltmasın diye None döner.
+    """
+    if not trafo_degerleri or not (hastane_genel or 0) > 0 or not all((v or 0) > 0 for v in trafo_degerleri):
+        return None
+    fark = hastane_genel - sum(trafo_degerleri)
+    return fark, fark / hastane_genel * 100
+
+
 def trafo_notu(adlar: list, degerler: list) -> str:
     """Bina Mekanik başlığındaki kaynak notu: 'ölçülen TRDP-2/4' ya da eksik ölçüm."""
     if not adlar:

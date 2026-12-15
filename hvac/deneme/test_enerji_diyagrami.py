@@ -113,6 +113,19 @@ c("Bina Mekanik notu: ölçülen TRDP-2/4 ya da eksik ölçüm",
   ED.trafo_notu(["TRDP-2", "TRDP-4"], [5, 6]) == "ölçülen TRDP-2/4"
   and ED.trafo_notu(["TRDP-2", "TRDP-4"], [5, None]) == "eksik trafo ölçümü" and ED.trafo_notu([], []) == "")
 
+# ── Trafo farkı rozeti (15.12.2026) ──
+_f = ED.trafo_farki(56311, [19023, 7158, 13022, 11614])          # Maslak 13.12.2026
+c("trafo farkı: 5.494 kWh, %9,8", _f and round(_f[0]) == 5494 and round(_f[1], 1) == 9.8, _f)
+c("bir trafo okunmamışsa fark gösterilmez", ED.trafo_farki(56311, [19023, None, 13022, 11614]) is None
+  and ED.trafo_farki(56311, [19023, 0, 13022, 11614]) is None)
+c("trafo ya da hastane toplamı yoksa fark yok", ED.trafo_farki(56311, []) is None and ED.trafo_farki(0, [5]) is None)
+c("trafo toplamı büyükse fark eksi", ED.trafo_farki(100, [110]) == (-10, -10.0))
+_p = open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read()
+_mz = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
+c("rozet rengi Mekanik Zeka'nın Kritik rengi", "--danger: #d03b3b" in _mz and ".tfark .tfv{color:#d03b3b!important" in _p)
+c("rozet hareketli; hareket azaltma tercihine uyar", "animation:edFarkNabiz" in _p and "animation:edFarkHalka" in _p
+  and "prefers-reduced-motion:reduce){#ed-root .tfark" in _p)
+
 # ── Panel yolu: kaydet → sayaclar.json → mevcut → Excel ──
 d = tempfile.mkdtemp(prefix="diyagram_")
 os.makedirs(os.path.join(d, "ayar"))
