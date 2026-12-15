@@ -809,25 +809,32 @@ st.markdown("""
         color: #133273 !important;
     }
 
-    /* ════════ MULTİSELECT — chip/tag standart stili ════════ */
-    [data-baseweb="tag"] {
-        background: rgba(26, 60, 130, 0.65) !important;
-        border: 1px solid rgba(80, 140, 255, 0.4) !important;
+    /* ════════ MULTİSELECT — chip/tag standart stili ════════
+       Streamlit sürümüne göre etiket [data-baseweb="tag"] (eski) ya da
+       [data-tag] (yeni, React Aria) olur. 15.12.2026: yalnız eskisi yazılıydı;
+       yeni sürümde zemin tema lacivertine düşüyor, koyu yazı okunmuyordu. */
+    [data-baseweb="tag"],
+    [data-testid="stMultiSelect"] [data-tag] {
+        background: #eef2f9 !important;
+        border: 1px solid rgba(42,120,214, 0.35) !important;
         border-radius: 6px !important;
     }
     [data-baseweb="tag"] span,
     [data-baseweb="tag"] [data-testid="stMultiSelectItem"],
-    [data-baseweb="tag"] > span {
+    [data-baseweb="tag"] > span,
+    [data-testid="stMultiSelect"] [data-tag] span {
         color: #24324d !important;
         font-weight: 600 !important;
     }
     /* Chip silme (X) butonu */
     [data-baseweb="tag"] button,
-    [data-baseweb="tag"] [role="button"] {
+    [data-baseweb="tag"] [role="button"],
+    [data-testid="stMultiSelect"] [data-tag] button {
         color: #46536b !important;
         background: transparent !important;
     }
-    [data-baseweb="tag"] button:hover {
+    [data-baseweb="tag"] button:hover,
+    [data-testid="stMultiSelect"] [data-tag] button:hover {
         color: #0f1f3d !important;
         background: rgba(200, 80, 80, 0.3) !important;
     }

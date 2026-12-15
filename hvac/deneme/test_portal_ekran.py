@@ -386,5 +386,10 @@ c("Analiz filtresi satırın önem değerini kullanır (rozet yazısını değil
   "row.dataset.severity" in _filtre and "textContent" not in _filtre
   and "tr.dataset.severity = String(severity).toLowerCase()" in _fh)
 
+# 15.12.2026: yeni Streamlit etiketi [data-tag] ile üretir; stil yoksa lacivert zeminde koyu yazı kalır
+c("çoklu seçim etiketi stili eski ve yeni Streamlit'i kapsar",
+  '[data-baseweb="tag"],\n    [data-testid="stMultiSelect"] [data-tag] {' in _APP
+  and '[data-testid="stMultiSelect"] [data-tag] span {' in _APP)
+
 print("\n%d/%d PASS" % (gecti, gecti + kaldi))
 sys.exit(1 if kaldi else 0)
