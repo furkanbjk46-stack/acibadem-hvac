@@ -57,6 +57,17 @@ _n = A.donustur('body .k{ & [style*="background:#fafaf8; "]{ background:rgba(255
 c("ic ice kural: seci icindeki ; ve renkler bozulmaz",
   '[style*="background:#fafaf8; "]' in _n and "& .s{" in _n, _n)
 
+# ── Durum renkli yazı okunur (15.12.2026, Canlı Uyarılar penceresi) ──
+for _ad, _hx in (("kirmizi", "#ffb8ae"), ("sari", "#ffe3a8"), ("yesil", "#9ff3cd"), ("mavi", "#7cc4ff")):
+    _d = A._bildirim_cevir("color:%s !important" % _hx)
+    _rk = A._coz(_d.split(":")[1].split()[0])[:3]
+    c("soluk %s yazi beyaz zeminde okunur (kontrast >= 5)" % _ad, A._kontrast(_rk, A._ZEMIN) >= 5, _d)
+c("kirmizi kirmizi kalir", (lambda k: k[0] > 2 * k[1])(A._coz(A.renk_cevir("#ffb8ae", "metin"))))
+c("okunakli durum rengi degismez", A.renk_cevir("#8a1d1d", "metin") == "#8a1d1d")
+c("uretilen aydinlik CSS'te soluk yazi kalmadi (kontrast >= 4.5)",
+  not [v for v in re.findall(r"(?<![\w-])(?:color|--c|-webkit-text-fill-color):\s*(#[0-9a-f]{6})", A.hepsi())
+       if A._kontrast(A._coz(v)[:3], A._ZEMIN) < 4.45])
+
 # ── Gerçek CSS ──
 import ana_ekran_cark_demo as C  # noqa: E402
 import detay_tema_demo as T  # noqa: E402

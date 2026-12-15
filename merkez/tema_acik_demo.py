@@ -13,7 +13,8 @@ Renk çevirisi (özellik türüne göre):
   kenar  (border, outline, --ck-cam-kenar*): açık → hafif lacivert
   gölge  (box-shadow, filter): koyu gölgeler hafifler, parlamalar koyu turkuaza döner
   turkuaz vurgu her yerde beyaz zeminde okunan koyu turkuaza çekilir; kırmızı / amber /
-  yeşil gibi durum renkleri korunur (yazıdaysa biraz koyulaşır).
+  yeşil gibi durum renkleri korunur; YAZIDAYSA beyaz zeminde okunana dek koyulaşır
+         (15.12.2026: Canlı Uyarılar penceresinde soluk pembe / sarı yazı okunmuyordu).
 
 Geçiş düğmesi çark ekranının alt orta çubuğundadır; seçim tarayıcıda saklanır
 (localStorage "ck_tema") ve her sayfa açılışında betikle geri yüklenir.
@@ -22,7 +23,7 @@ import colorsys
 import functools
 import re
 
-SURUM = 10  # app_merkez bu sayıyla açık süreçte modülü yeniden yükler
+SURUM = 11  # app_merkez bu sayıyla açık süreçte modülü yeniden yükler
 SINIF = "ck-acik-tema"
 KOK = "html." + SINIF
 # Tema uygulandı işareti (24.11.2026): sayfa ilk açılışta (sert yenileme) eski başlık →
@@ -48,6 +49,7 @@ _GRI_2 = (70, 83, 107)         # ikincil yazı
 _GRI_3 = (123, 135, 150)       # soluk yazı
 _TURKUAZ = (11, 125, 115)      # vurgu (beyaz zeminde okunur)
 _ZEMIN = (238, 243, 246)       # sayfa zemini
+YAZI_KONTRAST = 5.5            # durum renkli yazı / zemin; uyarı kutularının hafif renkli zeminine pay
 
 
 def _coz(s: str):
@@ -74,6 +76,26 @@ def _parlak(r, g, b) -> float:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255
 
 
+def _kontrast(c1, c2) -> float:
+    """WCAG kontrast oranı (1-21); normal boy yazıda en az 4,5 gerekir."""
+    def isik(c):
+        k = [x / 255 for x in c]
+        k = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in k]
+        return 0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2]
+    a, b = sorted((isik(c1), isik(c2)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def _okunur(r, g, b):
+    """Durum renginin tonu korunur, aydınlık zeminde okunana (YAZI_KONTRAST) dek koyulaştırılır."""
+    h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+    c = (r, g, b)
+    while _kontrast(c, _ZEMIN) < YAZI_KONTRAST and l > 0.05:
+        l -= 0.01
+        c = tuple(x * 255 for x in colorsys.hls_to_rgb(h, l, s))
+    return c
+
+
 def _karistir(c1, c2, t):
     return tuple(c1[i] * (1 - t) + c2[i] * t for i in range(3))
 
@@ -93,7 +115,9 @@ def renk_cevir(deger: str, rol: str) -> str:
     r, g, b, a = _coz(deger)
     L = _parlak(r, g, b)
     tur = _tur(r, g, b)
-    if rol == "yazi":
+    if rol == "metin" and tur == "durum":              # gerçek yazı: soluk kalmasın
+        return _yaz(*_okunur(r, g, b), a)
+    if rol in ("yazi", "metin"):
         if tur == "turkuaz":
             return _yaz(*_TURKUAZ, a)
         if tur == "durum":
@@ -141,13 +165,15 @@ def _rol(ozellik: str) -> str:
     o = ozellik.strip().lower()
     if o.startswith("--"):
         if o == "--c" or o.startswith("--ck-metin"):
-            return "yazi"
+            return "metin"
         if o.startswith(("--ck-cam-kenar", "--ck-cizgi")):
             return "kenar"
         if o.startswith(("--ck-vurgu", "--ck-mavi", "--ck-yesil", "--ck-amber", "--ck-kirmizi", "--ck-gri", "--ai-renk")):
             return "yazi"
         return "zemin"
-    if o in ("color", "-webkit-text-fill-color", "caret-color", "fill", "stop-color", "text-decoration-color"):
+    if o in ("color", "-webkit-text-fill-color"):
+        return "metin"
+    if o in ("caret-color", "fill", "stop-color", "text-decoration-color"):
         return "yazi"
     if o.startswith(("border", "outline", "column-rule", "stroke", "scrollbar-color", "accent-color")):
         return "kenar"
