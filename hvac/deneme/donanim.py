@@ -40,7 +40,7 @@ import yollar
 
 BURASI = os.path.dirname(os.path.abspath(__file__))
 
-AN_SUTUN = ["AD", "IP ADRESI", "BİNA", "MARKA", "TÜR", "KRİTİK", "DİYAGRAM", "GRUP", "NOT"]
+AN_SUTUN = ["AD", "IP ADRESI", "BİNA", "MARKA", "TÜR", "BİRİM", "KRİTİK", "DİYAGRAM", "GRUP", "NOT"]
 BMS_ADRES = ["Gateway IP", "Network (DNET)", "MAC (DADR)", "Device Instance ID", "Object Type",
              "Object Instance", "Point Name"]                  # okuma şablonuna yazılan sütunlar
 BMS_SUTUN = BMS_ADRES + ["Durum", "Nokta Türü", "Sayaç Türü", "Çarpan"]
@@ -50,8 +50,9 @@ SUTUNLAR = {"analizorler": AN_SUTUN, "bms": BMS_SUTUN, "ahu": AHU_SUTUN}
 TABLO_ADI = {"analizorler": "Analizörler", "bms": "BMS okuma noktaları", "ahu": "AHU noktaları"}
 
 MARKALAR = ("Siemens", "Janitza")
-TURLER = ("trafo", "sebeke", "uretim", "chiller", "alt_sayac", "kontrol")     # analizör (Modbus, elektrik)
 import sayaclar as _sayaclar  # noqa: E402
+TURLER = _sayaclar.TURLER              # analizör (Modbus): elektrik + su / gaz / ısı (15.12.2026)
+BIRIMLER = _sayaclar.BIRIMLER          # kWh / m³; boş = türün birimi
 import enerji_diyagrami as _ed  # noqa: E402
 # Enerji Diyagramı'ndaki yer (30.11.2026): boş = otomatik (enerji_diyagrami.varsayilan_yer)
 DIYAGRAM_YERLERI = tuple(_ed.TARAF_ETIKET[t] for t in (_ed.GENEL, _ed.MEKANIK, _ed.YOK))
@@ -201,6 +202,16 @@ def _json_oku(yol, varsayilan):
         return varsayilan
 
 
+def _birim(v, tur=None):
+    """Panel / Excel birimi → "kWh" | "m³" (m3, sm³ de okunur). Boşsa türün birimi; tür de yoksa None.
+    Tanınmayan yazım olduğu gibi kalır, doğrulamada yakalanır."""
+    v = _metin(v)
+    if not v:
+        return _sayaclar.BIRIM.get(tur)
+    k = v.lower().replace("³", "3").replace(" ", "")
+    return {"kwh": "kWh", "m3": "m³", "sm3": "m³"}.get(k, v)
+
+
 # ═══════════════════════════ mevcut durum ═══════════════════════════
 def _yollar(base):
     return {"sayac": yollar.yol(SAYAC_DOSYA, base), "sablon": yollar.yol(SABLON_DOSYA, base),
@@ -223,9 +234,10 @@ def mevcut(base: str = None) -> dict:
         veri["analizorler"].append({
             "AD": s.get("ad"), "IP ADRESI": s.get("ip") or None, "BİNA": s.get("bina"),
             "MARKA": _secim(s.get("marka"), MARKALAR), "TÜR": s.get("tur"),
+            "BİRİM": _sayaclar.birim(s),
             "KRİTİK": "Evet" if s.get("kritik") else "Hayır", **_ed.panel_alanlari(s), "NOT": s.get("not")})
     for s in bekleyen.get("analizorler") or []:
-        veri["analizorler"].append({k: s.get(k) for k in AN_SUTUN})
+        veri["analizorler"].append(dict({k: s.get(k) for k in AN_SUTUN}, **{"BİRİM": _birim(s.get("BİRİM"), s.get("TÜR"))}))
 
     if os.path.exists(y["sablon"]):
         import openpyxl
@@ -384,7 +396,7 @@ def sayac_karsiligi(tur, sutun=None) -> str:
 _BASLIK_ESI = {   # katlanmış başlık → standart sütun (kullanıcının ilk Maslak dosyaları da okunur)
     "ad": "AD", "analizorler": "AD", "analizor": "AD", "sayac": "AD", "sayacadi": "AD",
     "ipadresi": "IP ADRESI", "ipadresileri": "IP ADRESI", "ip": "IP ADRESI",
-    "bina": "BİNA", "marka": "MARKA", "tur": "TÜR", "kritik": "KRİTİK", "not": "NOT", "aciklama": "NOT",
+    "bina": "BİNA", "marka": "MARKA", "tur": "TÜR", "birim": "BİRİM", "kritik": "KRİTİK", "not": "NOT", "aciklama": "NOT",
     "diyagram": "DİYAGRAM", "diyagramyeri": "DİYAGRAM", "grup": "GRUP", "diyagramgrubu": "GRUP",
 }
 
@@ -446,6 +458,7 @@ def excel_oku(icerik) -> dict:
                 son_bina = d["BİNA"]
                 d = {"AD": _metin(d["AD"]), "IP ADRESI": _metin(d["IP ADRESI"]), "BİNA": _metin(d["BİNA"]),
                      "MARKA": _secim(d["MARKA"], MARKALAR), "TÜR": _secim(d["TÜR"], TURLER),
+                     "BİRİM": _birim(d["BİRİM"]),
                      "KRİTİK": _evet(d["KRİTİK"]), "DİYAGRAM": _secim(d["DİYAGRAM"], DIYAGRAM_YERLERI),
                      "GRUP": _metin(d["GRUP"]), "NOT": _metin(d["NOT"])}
                 if d["IP ADRESI"] in ("None",):
@@ -498,7 +511,9 @@ def normalize(veri: dict) -> dict:
             if tur == "analizorler":
                 liste.append({"AD": _metin(r.get("AD")), "IP ADRESI": _metin(r.get("IP ADRESI")),
                               "BİNA": _metin(r.get("BİNA")), "MARKA": _secim(r.get("MARKA"), MARKALAR),
-                              "TÜR": _secim(r.get("TÜR"), TURLER), "KRİTİK": _evet(r.get("KRİTİK")),
+                              "TÜR": _secim(r.get("TÜR"), TURLER),
+                              "BİRİM": _birim(r.get("BİRİM"), _secim(r.get("TÜR"), TURLER)),
+                              "KRİTİK": _evet(r.get("KRİTİK")),
                               "DİYAGRAM": _secim(r.get("DİYAGRAM"), DIYAGRAM_YERLERI),
                               "GRUP": _metin(r.get("GRUP")), "NOT": _metin(r.get("NOT"))})
             elif tur == "bms":
@@ -507,6 +522,11 @@ def normalize(veri: dict) -> dict:
                 liste.append(_ahu_satir(r))
         cikti[tur] = liste
     return cikti
+
+
+def diyagrama_yerlestir(yeni: dict, eski: dict) -> list:
+    """GRUP yazılmış ama DİYAGRAM'ı seçilmemiş analizörlere yer verir (enerji_diyagrami.grup_yerlestir)."""
+    return _ed.grup_yerlestir(yeni.get("analizorler"), eski.get("analizorler"))
 
 
 def tamamla(yeni: dict, eski: dict) -> list:
@@ -542,6 +562,8 @@ def tamamla(yeni: dict, eski: dict) -> list:
             if _bos(s.get(a)) and not _bos(e.get(a)):
                 s[a] = e[a]
                 dolan = True
+        if _bos(s.get("BİRİM")) and s.get("TÜR") == e.get("TÜR"):      # eski Excel'de BİRİM sütunu yok
+            s["BİRİM"] = e.get("BİRİM")
         doldurulan += dolan
         if e.get("AD") and s.get("AD") and _katla(e["AD"]) != _katla(s["AD"]):
             ad_degisen.append("%s → %s" % (e["AD"], s["AD"]))
@@ -587,11 +609,19 @@ def dogrula(veri: dict, base: str = None) -> tuple:
                     hatalar.append("%s: MARKA geçersiz: %s" % (yer, s["MARKA"]))
                 if s.get("TÜR") and s["TÜR"] not in TURLER:
                     hatalar.append("%s: TÜR geçersiz: %s" % (yer, s["TÜR"]))
+            if s.get("BİRİM") and s["BİRİM"] not in BIRIMLER:
+                hatalar.append("%s: BİRİM geçersiz: %s (%s)." % (yer, s["BİRİM"], " / ".join(BIRIMLER)))
+            elif s.get("BİRİM") and s.get("TÜR") in TURLER and s["BİRİM"] not in _sayaclar.gecerli_birimler(s["TÜR"]):
+                if s["BİRİM"] == "m³":
+                    hatalar.append("%s: BİRİM m³ iken TÜR '%s' olamaz — elektrik toplamına girer. TÜR'ü su_ana / su_alt / "
+                                   "gaz_kazan / gaz_kojen / gaz_alt ya da kontrol seçin." % (yer, s["TÜR"]))
+                else:
+                    hatalar.append("%s: TÜR '%s' m³ ölçer — BİRİM'i m³ seçin." % (yer, s["TÜR"]))
             if s.get("KRİTİK") and s["KRİTİK"] not in EVET_HAYIR:
                 hatalar.append("%s: KRİTİK Evet ya da Hayır olmalı." % yer)
             if s.get("DİYAGRAM") and s["DİYAGRAM"] not in DIYAGRAM_YERLERI:
                 hatalar.append("%s: DİYAGRAM geçersiz: %s (%s)." % (yer, s["DİYAGRAM"], " / ".join(DIYAGRAM_YERLERI)))
-            elif s.get("DİYAGRAM") and s.get("TÜR") in ("sebeke", "uretim"):
+            elif (s.get("DİYAGRAM") or s.get("GRUP")) and s.get("TÜR") in ("sebeke", "uretim"):
                 uyarilar.append("%s: %s sayacı diyagramın üst kartında gösterilir — DİYAGRAM / GRUP yok sayıldı."
                                 % (yer, s["TÜR"]))
             elif s.get("GRUP") and s.get("TÜR") == "trafo":
@@ -663,7 +693,7 @@ def dogrula(veri: dict, base: str = None) -> tuple:
                 if _katla(s["Point Name"]) in an_adlar:
                     hatalar.append("BMS noktası %d (%s): aynı adda bir analizör var — sayaç adları tekil olmalı."
                                    % (i, s["Point Name"]))
-                if s.get("Sayaç Türü") in TURLER and s.get("Durum") == OKUNAN:
+                if s.get("Sayaç Türü") in _sayaclar.ELEKTRIK_TURLERI and s.get("Durum") == OKUNAN:
                     el_bms.append("%s (%s)" % (s["Point Name"], s["Sayaç Türü"]))
         if el_bms:
             uyarilar.append("BMS'ten okunan elektrik sayacı: %s — aynı cihaz Analizörler listesinde de varsa toplama "
@@ -803,6 +833,12 @@ def tur_uyarilari(eski: dict, yeni: dict) -> list:
     for s in yeni["analizorler"]:
         if s.get("IP ADRESI") and s.get("TÜR") in _TUR_ETKI and once.get(_katla(s.get("AD"))) != s["TÜR"]:
             cikti.append("%s → %s: %s" % (s.get("AD"), s["TÜR"], _TUR_ETKI[s["TÜR"]]))
+    once_b = {_katla(s.get("AD")): s.get("BİRİM") for s in eski.get("analizorler") or [] if s.get("IP ADRESI")}
+    for s in yeni["analizorler"]:
+        if s.get("IP ADRESI") and s.get("BİRİM") == "m³" and once_b.get(_katla(s.get("AD"))) != "m³":
+            cikti.append("%s → m³: günlük değer m³ olarak yeni bir sütuna yazılır, canlı güç (kW) listesinde görünmez. "
+                         "Cihazdan okunan sayı değişmez; ilk okumayı sayacın ekranındaki m³ değeriyle karşılaştırın."
+                         % s.get("AD"))
     sebeke = [s["AD"] for s in yeni["analizorler"] if s.get("IP ADRESI") and s.get("TÜR") == "sebeke"]
     sebeke += [s["Point Name"] for s in bms_sayac_satirlari(yeni["bms"] if "bms" in yeni else eski.get("bms"))
                if s.get("Sayaç Türü") == "sebeke"]
@@ -818,6 +854,8 @@ def kaydet(veri: dict, base: str = None, kullanici: str = "", yeniden_baslat: bo
     Hata varsa ValueError. Dönüş: {"yazilan": [...], "yedek": klasör}."""
     base = base or BURASI
     veri = normalize(veri)
+    if "analizorler" in veri:                      # GRUP yazılan sayacın kartı diyagramda çizilsin
+        diyagrama_yerlestir(veri, mevcut(base))
     hatalar, _ = dogrula(veri, base)
     if hatalar:
         raise ValueError("Doğrulama hatası: " + "; ".join(hatalar[:5]))
@@ -842,21 +880,24 @@ def kaydet(veri: dict, base: str = None, kullanici: str = "", yeniden_baslat: bo
         kullanilan = {s.get("sutun") for s in onceki if s.get("sutun")}
         liste, bms_liste = onceki_modbus, onceki_bms
     if "analizorler" in veri:
-        ad_sutun = {_katla(s.get("ad")): s.get("sutun", "") for s in onceki_modbus}
-        ip_sutun = {s.get("ip"): s.get("sutun", "") for s in onceki_modbus if s.get("ip")}
+        ad_kayit = {_katla(s.get("ad")): s for s in onceki_modbus}
+        ip_kayit = {s.get("ip"): s for s in onceki_modbus if s.get("ip")}
         liste, bek = [], []
         for s in veri["analizorler"]:
             if not s.get("IP ADRESI"):
                 bek.append(dict(s))
                 continue
-            sutun = ad_sutun.get(_katla(s["AD"]))
-            if sutun is None:
-                sutun = ip_sutun.get(s["IP ADRESI"])          # ad değişti, sayaç aynı: geçmiş sütun korunur
+            birim = s["BİRİM"]
+            # ad değiştiyse IP'den bulunur: sayaç aynı, geçmiş sütun korunur
+            e = ad_kayit.get(_katla(s["AD"])) or ip_kayit.get(s["IP ADRESI"]) or {}
+            sutun = e.get("sutun") if _sayaclar.birim(e) == birim else None    # birim değişirse yeni sütun
             if not sutun:
-                sutun = sutun_uret(s["AD"], kullanilan)      # yeni sayaç: günlük değeri bu sütuna yazılır
+                sutun = sutun_uret(s["AD"], kullanilan, birim)   # yeni sayaç: günlük değeri bu sütuna yazılır
                 kullanilan.add(sutun)
             k = {"ad": s["AD"], "ip": s["IP ADRESI"], "marka": s["MARKA"].lower(), "tur": s["TÜR"],
                  "sutun": sutun or "", "kritik": s.get("KRİTİK") == "Evet"}
+            if birim != "kWh":
+                k["birim"] = birim
             if s.get("BİNA"):
                 k["bina"] = s["BİNA"]
             if s.get("NOT"):
@@ -986,7 +1027,7 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     if bos:
-        an = [["TRDP-1", "10.20.30.41", "A-BLOK", "Janitza", "trafo", "Evet", "Bina Genel", None,
+        an = [["TRDP-1", "10.20.30.41", "A-BLOK", "Janitza", "trafo", "kWh", "Evet", "Bina Genel", None,
                "ÖRNEK SATIR — silip kendi satırlarınızı girin"]]
         bms = [["10.20.30.2", 2, "0x011C", 2098211, 0, 33, "DIS HAVA", OKUNAN, OLCUM, None, None, None],
                ["10.20.30.2", 2, "0x011C", 2098211, 0, 120, "SU ANA SAYAC", OKUNAN, SAYAC, "su_ana", 1, None]]
@@ -997,8 +1038,8 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
                                                  or ("oto-set yazar" if s.get("Durum") == YAZILABILIR else None)]
                for s in veri.get("bms") or []]
         ahu = [[s.get(a) for a in AHU_SUTUN] for s in veri.get("ahu") or []]
-    sayfa(wb, "ANALIZORLER", AN_SUTUN, [18, 16, 10, 12, 12, 9, 14, 26, 60], an,
-          [("D", MARKALAR), ("E", TURLER), ("F", EVET_HAYIR), ("G", DIYAGRAM_YERLERI)])
+    sayfa(wb, "ANALIZORLER", AN_SUTUN, [18, 16, 10, 12, 12, 9, 9, 14, 26, 60], an,
+          [("D", MARKALAR), ("E", TURLER), ("F", BIRIMLER), ("G", EVET_HAYIR), ("H", DIYAGRAM_YERLERI)])
     sayfa(wb, "SAHA OKUMA LISTESI", BMS_SUTUN + ["Sistem karşılığı"],
           [15, 12, 12, 16, 11, 12, 34, 18, 12, 13, 9, 40], bms,
           [("H", DURUMLAR), ("I", NOKTA_TURLERI), ("J", SAYAC_TURLERI)])
@@ -1015,10 +1056,13 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
                              "panelinden yükleyin; panel doğrular, önizleme gösterir, onaydan sonra kaydeder."),
         ("ANALIZORLER", "AD tekil ve kalıcı (geçmiş veri bu adla tutulur). IP'si olmayan satır bekleyen "
                         "listede durur, okunmaz. TÜR: trafo · sebeke · uretim (kojen) · chiller · alt_sayac · kontrol "
-                        "(okunur, hiçbir toplama girmez; ör. iki kojenin ortak step-up sayacı). DİYAGRAM: sayacın "
+                        "(okunur, hiçbir toplama girmez; ör. iki kojenin ortak step-up sayacı) · su_ana · su_alt · "
+                        "gaz_kazan · gaz_kojen · gaz_alt · isi. BİRİM: kWh ya da m³; boş = türün birimi (su ve "
+                        "doğalgaz m³, diğerleri kWh). Yalnız kontrol sayacı iki birimde de olabilir. DİYAGRAM: sayacın "
                         "Enerji Diyagramı'ndaki yeri (Bina Genel · Bina Mekanik · Yok); boş = otomatik (trafo → "
                         "Bina Genel, chiller → Bina Mekanik). GRUP: trafo dışındaki sayacın grubu (ör. MCC PANOLARI, "
-                        "SOĞUTMA KULELERİ); aynı grubu yazan sayaçlar diyagramda bir arada görünür."),
+                        "SOĞUTMA KULELERİ); aynı grubu yazan sayaçlar diyagramda bir arada görünür; yeni grubun kartı "
+                        "kendiliğinden çizilir (DİYAGRAM boşsa Bina Mekanik tarafında)."),
         ("SAHA OKUMA LISTESI", "Durum: okunan değer = program okur · yazılabilir değer = oto-set yazar (bu panel "
                                "değiştirmez, yalnız listeler) · okunacak = henüz okunmuyor. Nokta Türü: sayaç · ölçüm · "
                                "durum · set · diğer. SAYAÇ (su, doğalgaz, ısı ya da BMS'ten okunan elektrik sayacı) "

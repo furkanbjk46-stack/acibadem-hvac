@@ -26,6 +26,10 @@ su, doğalgaz, ısı ya da elektrik (ör. chiller kWh'i analizör yerine BMS'ten
     su_ana    → Su_Tuketimi_m3 (birden çoksa toplamı)      su_alt    → yalnız kendi sütunu
     gaz_kazan → Kazan_Dogalgaz_m3                          gaz_kojen → Kojen_Dogalgaz_m3
     gaz_alt   → yalnız kendi sütunu                        isi       → ısı sayacı (kWh), hiçbir toplama girmez
+
+ANALİZÖRDE BİRİM (15.12.2026): su / doğalgaz / ısı türleri Modbus analizörü için de seçilebilir; "kontrol" sayacı
+kWh ya da m³ olabilir ("birim": "m³"). m³ sayacı elektrik toplamlarına girmez, canlı güç (kW) listesinde okunmaz.
+Okunan register ve ölçek değişmez (cihazdaki değer / 1000); cihaz ekranıyla karşılaştırılmalıdır.
 """
 import json
 import logging
@@ -40,6 +44,7 @@ TURLER = ELEKTRIK_TURLERI + DIGER_TURLER
 # Türün birimi (BMS sayacının değeri bu birime çevrilir) ve günlük satırdaki ortak sütunu
 BIRIM = {t: "kWh" for t in ELEKTRIK_TURLERI + ("isi",)}
 BIRIM.update({t: "m³" for t in ("su_ana", "su_alt", "gaz_kazan", "gaz_kojen", "gaz_alt")})
+BIRIMLER = ("kWh", "m³")
 TOPLAM_SUTUN = {"su_ana": "Su_Tuketimi_m3", "gaz_kazan": "Kazan_Dogalgaz_m3", "gaz_kojen": "Kojen_Dogalgaz_m3"}
 logger = logging.getLogger("sayaclar")
 _ONBELLEK = {}
@@ -83,8 +88,19 @@ def birim(s: dict) -> str:
     return s.get("birim") or BIRIM.get(s.get("tur"), "kWh")
 
 
+def gecerli_birimler(tur) -> tuple:
+    """Türde seçilebilen birimler. Yalnız kontrol sayacı iki birimde de olabilir (hiçbir toplama girmez)."""
+    return BIRIMLER if tur == "kontrol" else (BIRIM.get(tur, "kWh"),)
+
+
+def elektrik_mi(s: dict) -> bool:
+    """Elektrik sayacı mı: canlı gücü (kW) ve Hastane Genel Toplam'a oranı anlamlı olan."""
+    return s.get("tur") in ELEKTRIK_TURLERI and birim(s) == "kWh"
+
+
 def analizorler(base_dir: str = None) -> list:
-    """data_collector biçimi (yalnız Modbus): {"ip", "name", "brand"[, "uretim": True][, "sebeke": True]}."""
+    """data_collector biçimi (yalnız Modbus): {"ip", "name", "brand"[, "uretim": True][, "sebeke": True]
+    [, "birim": "m³"][, "guc": False]}. guc False: su / gaz / ısı sayacı, canlı kW okunmaz."""
     cikti = []
     for s in yukle(base_dir):
         if bms_mi(s):
@@ -94,6 +110,10 @@ def analizorler(base_dir: str = None) -> list:
             a["uretim"] = True
         if s["tur"] == "sebeke":
             a["sebeke"] = True
+        if birim(s) != "kWh":
+            a["birim"] = birim(s)
+        if not elektrik_mi(s):
+            a["guc"] = False
         cikti.append(a)
     return cikti
 

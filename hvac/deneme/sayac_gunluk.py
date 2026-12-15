@@ -54,7 +54,7 @@ def satirlar(kayitlar, lokasyon_id, base_dir=None):
         if not t:
             continue
         gunler[t] = [{"lokasyon_id": lokasyon_id, "tarih": t, "sayac": s["ad"], "deger": _sayi(r.get(s["sutun"])),
-                      "birim": s.get("birim") or "kWh", "tur": s["tur"]}
+                      "birim": sayaclar.birim(s), "tur": s["tur"]}
                      for s in liste if s["sutun"] in r]
     return {t: v for t, v in gunler.items() if v}
 

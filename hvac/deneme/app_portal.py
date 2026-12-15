@@ -3015,6 +3015,8 @@ def _ed_val(row, col):
 
 def _enerji_diyagrami_render(df_kaynak, lok_id):
     topo = _ed_yer.topoloji(_SAYAC_LISTESI)
+    # Su / doğalgaz / ısı sütunları: kendi biriminde gösterilir, Hastane Genel Toplam'a oranı yazılmaz
+    _elektriksiz = {s["sutun"]: _sayac_birim(s) for s in _SAYAC_LISTESI if not _sayaclar.elektrik_mi(s)}
     if df_kaynak is None or df_kaynak.empty:
         st.warning("Enerji verisi bulunamadı.")
         return
@@ -3165,6 +3167,9 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         if d is None:
             return (f"<div class='cel cempty'><div class='cid'>{ad}</div>"
                     "<div class='cval'>veri yok</div></div>")
+        if col in _elektriksiz:
+            return (f"<div class='cel'><div class='cid'>{ad}</div>"
+                    f"<div class='cval'>{_ed_num(d)} <span class='u'>{_elektriksiz[col]}</span></div></div>")
         pct_txt = "%0" if d <= 0 else f"%{(d/hastane_genel*100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
         return (f"<div class='cel'><div class='cid'>{ad}</div>"
                 f"<div class='cval'>{_ed_num(d)} <span class='u'>kWh</span></div>"
@@ -3190,11 +3195,14 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         if not kume:
             return ""
         ad, _simge, _taraf, chips = kume
-        grup = sum((_ed_val(row, c) or 0) for _, c in chips)
+        _oz = _ed_yer.grup_ozeti([(_ed_val(row, c), _elektriksiz.get(c, "kWh"), c not in _elektriksiz)
+                                  for _, c in chips])
+        _bas = " · ".join(([_pct(_oz["elektrik"])] if _oz["elektrik"] is not None else [])
+                          + [f"{_ed_num(v)} {b}" for b, v in _oz["diger"]])
         cells = "".join(_cell(_html_kac(a), c) for a, c in chips)
         return ("<div class='gcard' style='margin-top:18px;'>"
                 f"<div class='ptitle'><span class='bar {barcls}'></span>{_ik(_simge, 16)}{_html_kac(ad)} — "
-                f"<span class='cpct'>{_pct(grup)}</span></div>"
+                f"<span class='cpct' style='text-transform:none;'>{_bas}</span></div>"
                 "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));"
                 f"gap:10px;margin-top:14px;'>{cells}</div></div>")
 
@@ -3266,7 +3274,8 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         "<div class='hsub' style='font-size:9px;margin-top:18px;letter-spacing:0;'>"
         "Mor = Şebeke · Yeşil = Kojen · Sarı = Hastane Genel Toplam'a oran · "
         "Kırmızı = Hastane Genel Toplam ile trafo toplamı arasındaki fark · "
-        "Birim: kWh/gün · Sayaçların yeri Lokasyon Donanımı'ndaki DİYAGRAM / GRUP sütunlarından gelir "
+        "Birim: kWh/gün (su ve doğalgaz m³/gün) · Sayaçların yeri Lokasyon Donanımı'ndaki DİYAGRAM / GRUP "
+        "sütunlarından gelir; yeni bir GRUP yazıldığında kartı kendiliğinden çizilir "
         "(boş = otomatik: trafo → Bina Genel, chiller → Bina Mekanik)."
         "</div>"
         "</div></div>"
@@ -3287,7 +3296,7 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         st.markdown(
             "<div style='margin-top:14px;'><div class='bdlbl' style='margin-bottom:6px;'>Diğer sayaçlar "
             "<span class='hsub' style='font-size:10px;letter-spacing:0;'>(diyagramda yeri seçilmemiş — Lokasyon "
-            "Donanımı'nda DİYAGRAM sütunundan yer seçin)</span></div><div style='display:flex;flex-wrap:wrap;gap:10px;'>"
+            "Donanımı'nda GRUP yazın ya da DİYAGRAM sütunundan yer seçin)</span></div><div style='display:flex;flex-wrap:wrap;gap:10px;'>"
             + _cipler + "</div></div>", unsafe_allow_html=True)
 
 

@@ -19,6 +19,9 @@ Alan yoksa yer OTOMATİK belirlenir (varsayilan_yer):
   2. trafo → Bina Genel · chiller → Bina Mekanik / CHILLER
   3. diğerleri → diyagramda yer yok ("Diğer sayaçlar"; panelden yer seçilir)
 Panel yalnız otomatikten FARKLI seçimi dosyaya yazar.
+GRUP yazılan sayaç her zaman bir gruba girer (15.12.2026): DİYAGRAM boşsa / "Yok"sa yer grup_yerlestir ile
+seçilir (aynı grup varsa onun tarafı, yeni grupsa Bina Mekanik) ve diyagram o grubun kartını kendisi çizer.
+Su / doğalgaz / ısı sayaçları da gruba girebilir; elektrik toplamlarına ve yüzdelere katılmaz.
 
 Bu modül yalnız yerleşimi hesaplar (Streamlit yok, test edilebilir). Toplamlar diyagramda bu
 yerleşimden hesaplanır; Şebeke / Hastane toplamı kuralı enerji_hesap.py'dedir ve değişmedi.
@@ -29,9 +32,11 @@ GENEL, MEKANIK, YOK = "genel", "mekanik", "yok"
 TARAF_ETIKET = {GENEL: "Bina Genel", MEKANIK: "Bina Mekanik", YOK: "Yok"}
 ETIKET_TARAF = {v: k for k, v in TARAF_ETIKET.items()}
 # Trafo dışındaki türün grubu seçilmemişse
-VARSAYILAN_GRUP = {"chiller": "CHILLER", "alt_sayac": "ALT SAYAÇLAR", "kontrol": "KONTROL SAYAÇLARI"}
-# Diyagramda yer alabilecek türler (elektrik). Şebeke ve üretim üst kartta gösterilir.
-YERLESEBILIR = ("trafo", "chiller", "alt_sayac", "kontrol")
+VARSAYILAN_GRUP = {"chiller": "CHILLER", "alt_sayac": "ALT SAYAÇLAR", "kontrol": "KONTROL SAYAÇLARI",
+                   "su_ana": "SU SAYAÇLARI", "su_alt": "SU SAYAÇLARI", "gaz_kazan": "DOĞALGAZ SAYAÇLARI",
+                   "gaz_kojen": "DOĞALGAZ SAYAÇLARI", "gaz_alt": "DOĞALGAZ SAYAÇLARI", "isi": "ISI SAYAÇLARI"}
+# Diyagramda yer alabilecek türler. Şebeke ve üretim üst kartta gösterilir.
+YERLESEBILIR = ("trafo",) + tuple(VARSAYILAN_GRUP)
 
 # Maslak'ın 30.11.2026'ya kadarki elle yazılı yerleşimi: sütun → (taraf, grup, kısa etiket).
 # Grup sırası = bu listedeki ilk görünüş (sol: Siemens MCC, kuleler · sağ: Janitza MCC, chiller).
@@ -108,6 +113,33 @@ def kayit_alanlari(s: dict, taraf_etiketi, grup) -> dict:
     return alan
 
 
+def grup_yerlestir(satirlar: list, eski: list = None) -> list:
+    """GRUP yazılmış ama yeri seçilmemiş panel satırlarına DİYAGRAM verir (satırlar yerinde değişir).
+
+    DİYAGRAM "Yok" iken de yeni yazılan grup geçerlidir: yeri olmayan sayaç panelde "Yok" görünür, personel
+    yalnız GRUP'u yazar. Grubu zaten kayıtlı satırda "Yok" seçildiyse sayaç diyagramdan çıkarılmak isteniyordur.
+    Dönüş: [(sayaç adı, grup, DİYAGRAM etiketi)]."""
+    yerli = {}
+    for r in list(satirlar or []) + list(eski or []):
+        if r.get("GRUP") and ETIKET_TARAF.get(r.get("DİYAGRAM")) in (GENEL, MEKANIK):
+            yerli.setdefault(_katla(r["GRUP"]), r["DİYAGRAM"])
+    eski_ad = {_katla(r.get("AD")): r for r in eski or [] if r.get("AD")}
+    eski_ip = {r["IP ADRESI"]: r for r in eski or [] if r.get("IP ADRESI")}
+    cikti = []
+    for r in satirlar or []:
+        if not r.get("GRUP") or r.get("TÜR") not in VARSAYILAN_GRUP:
+            continue
+        if r.get("DİYAGRAM") not in (None, "", TARAF_ETIKET[YOK]):
+            continue
+        e = eski_ad.get(_katla(r.get("AD"))) or eski_ip.get(r.get("IP ADRESI")) or {}
+        if r.get("DİYAGRAM") and _katla(e.get("GRUP")) == _katla(r["GRUP"]):
+            r["GRUP"] = None
+            continue
+        r["DİYAGRAM"] = yerli.setdefault(_katla(r["GRUP"]), TARAF_ETIKET[MEKANIK])
+        cikti.append((r.get("AD"), _grup_adi(r["GRUP"]), r["DİYAGRAM"]))
+    return cikti
+
+
 def panel_alanlari(s: dict) -> dict:
     """sayaclar.json satırı → panel tablosundaki DİYAGRAM / GRUP (otomatik yer de görünür)."""
     if s.get("tur") not in YERLESEBILIR:
@@ -120,6 +152,13 @@ def _simge(grup, uyeler) -> str:
     if grup in _ESKI_GRUP_SIMGE:
         return _ESKI_GRUP_SIMGE[grup]
     k = _katla(grup)
+    turler = [str(u.get("tur") or "") for u in uyeler]
+    if turler and all(t.startswith("gaz_") for t in turler) or "dogalgaz" in k:
+        return "dogalgaz"
+    if turler and all(t.startswith("su_") for t in turler):
+        return "su"
+    if turler and all(t == "isi" for t in turler):
+        return "kazan"
     if any(u.get("tur") == "chiller" for u in uyeler) or any(x in k for x in ("chiller", "kule", "sogutma")):
         return "sogutma"
     return "mcc"
@@ -159,6 +198,20 @@ def topoloji(sayaclar: list) -> dict:
     for grup, taraf, uyeler in gruplar.values():
         topo["kumeler"].append((grup, _simge(grup, uyeler), taraf, [(etiket(u), u["sutun"]) for u in uyeler]))
     return topo
+
+
+def grup_ozeti(uyeler: list) -> dict:
+    """Grup kartının başlığı. uyeler: [(değer | None, birim, elektrik mi)].
+
+    {"elektrik": kWh toplamı | None, "diger": [(birim, toplam)]} — elektrik toplamı yüzde olarak, su / gaz / ısı
+    kendi biriminde yazılır; farklı birimler toplanmaz."""
+    elektrik, diger = None, {}
+    for deger, birim, elk in uyeler:
+        if elk:
+            elektrik = (elektrik or 0) + (deger or 0)
+        else:
+            diger[birim] = diger.get(birim, 0) + (deger or 0)
+    return {"elektrik": elektrik, "diger": list(diger.items())}
 
 
 def trafo_farki(hastane_genel, trafo_degerleri: list):

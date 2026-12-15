@@ -272,7 +272,7 @@ def modbus_thread():
                     val = modbus_get_kwh(dev)
                 if val is not None:
                     ok_count += 1
-                    status = f"{val} kWh"
+                    status = f"{val} {dev.get('birim', 'kWh')}"
                 else:
                     status = "[Baglanti Hatasi]"
                 current_data.append([ts, dev['name'], dev['ip'],

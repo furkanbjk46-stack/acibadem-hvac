@@ -223,7 +223,8 @@ def cihazlar(ayar: dict = None) -> list:
     onekler = (ayar or {}).get("cihaz_onekleri", CIHAZ_ONEKLERI) or []
     try:
         import data_collector as dc
-        liste = list(dc.ANALYZERS)
+        # Su / gaz / ısı sayacının elektrik gücü yoktur (sayaclar.analizorler "guc": False)
+        liste = [d for d in dc.ANALYZERS if d.get("guc", True)]
     except Exception as e:
         logger.warning("Analizör listesi okunamadı: %s", e)
         return []

@@ -159,6 +159,86 @@ c("Excel gidiş-dönüşünde DİYAGRAM / GRUP korunur", not D.fark_var(D.fark(m
   D.fark(m2, {"analizorler": x["analizorler"]}))
 c("geçersiz DİYAGRAM yakalanır", D.dogrula(D.normalize({"analizorler": [
     {"AD": "X", "IP ADRESI": "10.0.0.1", "MARKA": "Siemens", "TÜR": "trafo", "DİYAGRAM": "çatı"}]}))[0])
+# ── Analizörde birim (kWh / m³) ve yeni grubun kartı (15.12.2026) ──
+import sayac_gunluk  # noqa: E402
+import sayaclar  # noqa: E402
+
+
+def an_ekle(*satirlar, **kw):
+    """Kayıtlı listeye satır ekleyip (ya da kw['degistir'] ile değiştirip) panel yolundan geçirir."""
+    simdi = D.mevcut(d)
+    degistir = kw.get("degistir") or {}
+    liste = [dict(s, **degistir.get(s["AD"], {})) for s in simdi["analizorler"]] + [dict(s) for s in satirlar]
+    v = D.normalize({"analizorler": liste})
+    yer = D.diyagrama_yerlestir(v, simdi)
+    return v, yer, D.dogrula(v, d)[0], simdi
+
+
+def gaz(ad, son, **ek):
+    return dict({"AD": ad, "IP ADRESI": "172.70.132.%d" % son, "MARKA": "Siemens", "TÜR": "kontrol",
+                 "KRİTİK": "Hayır"}, **ek)
+
+
+def sayac(ad):
+    return next((s for s in sayaclar.yukle(d) if s["ad"] == ad), {})
+
+
+v, yer, h, simdi = an_ekle(
+    gaz("KOJEN-1 DOGALGAZ", 1, **{"BİRİM": "m³", "GRUP": "Kojen doğalgaz"}),
+    gaz("KOJEN-2 DOGALGAZ", 2, **{"BİRİM": "m3", "GRUP": "KOJEN DOĞALGAZ", "DİYAGRAM": "Yok"}),
+    gaz("SU ANA", 3, **{"TÜR": "su_ana", "GRUP": "Su"}),
+    gaz("POMPA-2", 4, **{"TÜR": "alt_sayac", "GRUP": "pompa panoları"}))
+c("birim + yeni grup: doğrulama hatasız", not h, h)
+c("yeni grup Bina Mekanik'e, var olan grup kendi tarafına yerleşir (DİYAGRAM boş ya da Yok iken)",
+  yer == [("KOJEN-1 DOGALGAZ", "KOJEN DOĞALGAZ", "Bina Mekanik"), ("KOJEN-2 DOGALGAZ", "KOJEN DOĞALGAZ", "Bina Mekanik"),
+          ("SU ANA", "SU", "Bina Mekanik"), ("POMPA-2", "POMPA PANOLARI", "Bina Genel")], yer)
+c("m³ için önizleme uyarısı (ilk okumayı karşılaştırın)",
+  any("KOJEN-1 DOGALGAZ → m³" in x for x in D.tur_uyarilari(simdi, v)), D.tur_uyarilari(simdi, v))
+D.kaydet(v, d, yeniden_baslat=False)
+k1 = sayac("KOJEN-1 DOGALGAZ")
+c("m³ sayacı: birim ve sütun m³", k1.get("birim") == "m³" and k1.get("sutun") == "S_KOJEN_1_DOGALGAZ_m3", k1)
+c("su türü: birim boşken de m³", sayac("SU ANA").get("birim") == "m³" and sayac("SU ANA").get("sutun") == "S_SU_ANA_m3")
+c("kWh sayaçlarına birim alanı yazılmaz", all("birim" not in s for s in sayaclar.yukle(d)
+                                             if s["ad"] not in ("KOJEN-1 DOGALGAZ", "KOJEN-2 DOGALGAZ", "SU ANA")))
+c("m³ sayacı merkeze m³ olarak gider", [x["birim"] for x in sayac_gunluk.satirlar(
+    [{"Tarih": "2026-12-15", "S_KOJEN_1_DOGALGAZ_m3": 5.0}], "maslak", d)["2026-12-15"]] == ["m³"])
+an_l = {a["name"]: a for a in sayaclar.analizorler(d)}
+c("m³ sayacı canlı kW listesinde okunmaz, elektrik sayacı okunur",
+  an_l["KOJEN-1 DOGALGAZ"].get("guc") is False and an_l["SU ANA"].get("guc") is False
+  and "guc" not in an_l["TRDP-1"] and "birim" not in an_l["TRDP-1"])
+c("su sayacı Su Tüketimi'ne girer, elektrik toplamlarına girmez", sayaclar.adlar("su_ana", d) == ["SU ANA"]
+  and not {"SU ANA", "KOJEN-1 DOGALGAZ"} & set(sayaclar.adlar(("trafo", "uretim", "chiller", "alt_sayac"), d)))
+kart = {k[0]: k for k in ED.topoloji(sayaclar.yukle(d))["kumeler"]}
+c("yeni grupların kartı çizilir (doğalgaz ve su simgesi, iki sayaç bir kartta)",
+  kart["KOJEN DOĞALGAZ"][1:3] == ("dogalgaz", ED.MEKANIK) and len(kart["KOJEN DOĞALGAZ"][3]) == 2
+  and kart["SU"][1] == "su" and len(kart["POMPA PANOLARI"][3]) == 2, kart)
+c("kayıttan sonra panelde kaydedilmemiş değişiklik görünmez",
+  not D.fark_var(D.fark(D.mevcut(d), D.normalize({"analizorler": D.mevcut(d)["analizorler"]}))))
+x = D.excel_oku(D.excel_yaz(D.mevcut(d), "Maslak", d))
+c("Excel gidiş-dönüşünde BİRİM korunur", not D.fark_var(D.fark(D.mevcut(d), {"analizorler": x["analizorler"]})))
+eski_xl = {"analizorler": [dict(s, **{"BİRİM": None}) for s in x["analizorler"]]}
+D.tamamla(eski_xl, D.mevcut(d))
+c("BİRİM sütunu olmayan eski Excel m³'ü kWh'e çevirmez",
+  not D.fark_var(D.fark(D.mevcut(d), D.normalize(eski_xl))))
+
+v, yer, h, _ = an_ekle(degistir={"KOJEN-2 DOGALGAZ": {"DİYAGRAM": "Yok"}, "POMPA-1": {"TÜR": "kontrol", "BİRİM": "m³"}})
+c("kartı olan sayaçta 'Yok' seçilirse karttan çıkar", not h and yer == [] and
+  next(s for s in v["analizorler"] if s["AD"] == "KOJEN-2 DOGALGAZ")["GRUP"] is None, (h, yer))
+D.kaydet(v, d, yeniden_baslat=False)
+kart = {k[0]: k for k in ED.topoloji(sayaclar.yukle(d))["kumeler"]}
+c("… diyagramda tek sayaç kalır", [a for a, _ in kart["KOJEN DOĞALGAZ"][3]] == ["KOJEN-1 DOGALGAZ"], kart["KOJEN DOĞALGAZ"])
+c("birimi değişen sayaç yeni sütuna geçer (kWh geçmişi m³ ile karışmaz)",
+  sayac("POMPA-1").get("sutun") == "S_POMPA_1_m3" and sayac("TRDP-1").get("sutun") == "TRDP1_kWh", sayac("POMPA-1"))
+
+for ad, tur, birim, aranan in (("m³ + alt_sayac", "alt_sayac", "m³", "elektrik toplamına girer"),
+                               ("su_ana + kWh", "su_ana", "kWh", "BİRİM'i m³ seçin"),
+                               ("tanınmayan birim", "kontrol", "litre", "BİRİM geçersiz")):
+    hh = D.dogrula(D.normalize({"analizorler": [gaz("X", 9, **{"TÜR": tur, "BİRİM": birim})]}))[0]
+    c("%s kaydedilmez" % ad, len(hh) == 1 and aranan in hh[0], hh)
+c("grup başlığı: farklı birimler toplanmaz",
+  ED.grup_ozeti([(10, "kWh", True), (None, "kWh", True), (5, "m³", False), (7, "m³", False)])
+  == {"elektrik": 10, "diger": [("m³", 12)]}
+  and ED.grup_ozeti([(5, "m³", False)]) == {"elektrik": None, "diger": [("m³", 5)]})
 shutil.rmtree(d, ignore_errors=True)
 
 print("\n%d/%d PASS" % (gecti, gecti + basarisiz))

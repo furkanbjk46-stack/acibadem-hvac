@@ -63,15 +63,22 @@ def _sutun_ayari_tur(tur):
             "MARKA": cc.SelectboxColumn("MARKA", options=list(D.MARKALAR)),
             "TÜR": cc.SelectboxColumn("TÜR", options=list(D.TURLER),
                                       help="trafo · sebeke · uretim (kojen) · chiller · alt_sayac (MCC, kule…) · "
-                                           "kontrol (okunur, hiçbir toplama girmez)"),
+                                           "kontrol (okunur, hiçbir toplama girmez) · su_ana → Su Tüketimi · "
+                                           "gaz_kazan → Kazan Doğalgaz · gaz_kojen → Kojen Doğalgaz · su_alt / "
+                                           "gaz_alt / isi yalnız kendi sütunu"),
+            "BİRİM": cc.SelectboxColumn("BİRİM", options=list(D.BIRIMLER), width="small",
+                                        help="kWh = enerji · m³ = su / doğalgaz. Boş = türün birimi. m³ sayacı "
+                                             "elektrik toplamlarına girmez; TÜR su / gaz türü ya da kontrol olmalı"),
             "KRİTİK": cc.SelectboxColumn("KRİTİK", options=list(D.EVET_HAYIR),
                                          help="Evet: okunamazsa agent kritik sorun sayar"),
             "DİYAGRAM": cc.SelectboxColumn("DİYAGRAM", options=list(D.DIYAGRAM_YERLERI),
                                            help="Enerji Diyagramı'ndaki yeri. Boş = otomatik: trafo → Bina Genel, "
-                                                "chiller → Bina Mekanik; diğerleri 'Diğer sayaçlar'da kalır"),
+                                                "chiller → Bina Mekanik; GRUP yazılmışsa o grubun tarafı (yeni grup → "
+                                                "Bina Mekanik); diğerleri 'Diğer sayaçlar'da kalır"),
             "GRUP": cc.TextColumn("GRUP", width="medium",
                                   help="Trafo dışındaki sayacın diyagramdaki grubu (ör. MCC PANOLARI, SOĞUTMA "
-                                       "KULELERİ). Aynı grubu yazan sayaçlar bir arada görünür; boş = türün grubu"),
+                                       "KULELERİ). Yeni bir ad yazınca kartı kendiliğinden çizilir; aynı grubu "
+                                       "yazan sayaçlar bir arada görünür; boş = türün grubu"),
             "NOT": cc.TextColumn("NOT", width="large"),
         }
     tam = {a: cc.NumberColumn(a, step=1, format="%d", min_value=0) for a in D.TAMSAYI}
@@ -333,6 +340,7 @@ def ciz(base: str = None):
                                                                         for s in okunan})))
 
     yeni = D.normalize(duzen)
+    yerlesen = D.diyagrama_yerlestir(yeni, mevcut)
     f = D.fark(mevcut, yeni)
     st.markdown("---")
     if not D.fark_var(f):
@@ -342,6 +350,9 @@ def ciz(base: str = None):
         hatalar, uyarilar = D.dogrula(yeni, base)
         st.markdown("#### Önizleme")
         _onizleme(f)
+        for ad, grup, taraf in yerlesen:
+            st.info("Diyagram — %s: '%s' kartında, %s tarafında görünecek. Yerini değiştirmek için DİYAGRAM "
+                    "sütununu seçin." % (ad, grup, taraf))
         for u in D.tur_uyarilari(mevcut, yeni):
             st.warning("Tür etkisi — " + u)
         for u in uyarilar:
