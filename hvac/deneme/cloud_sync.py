@@ -1202,6 +1202,12 @@ def start_background_sync():
                             kojen_saat.gonder(client, lokasyon_id)
                         except Exception as _kse:
                             logger.warning(f"Kojen çalışma saati gönderilemedi: {_kse}")
+                        # Trafo / kojen / şebeke saat başı endeksi (sayac_endeks, 15.12.2026)
+                        try:
+                            import sayac_endeks
+                            sayac_endeks.gonder(client, lokasyon_id)
+                        except Exception as _see:
+                            logger.warning(f"Sayaç endeksi gönderilemedi: {_see}")
                     # AHU geçmişi: 90 günden eskiler günlük özete, ham dosyalar silinir
                     # (yol haritası N3; günde bir kez, kendi işaretiyle).
                     if _tick % 30 == 0:

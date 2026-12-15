@@ -84,6 +84,8 @@ KAYIT = [
     ("durum/sayac_gunluk_ozet.json", []),
     ("durum/kojen_calisma_ozet.json", []),
     ("veri/kojen_calisma.json", []),
+    ("durum/sayac_endeks_ozet.json", []),
+    ("veri/sayac_endeks.json", []),
     ("veri/ahu_okuma_gunluk.csv", []),
     ("veri/ahu_analiz_gunluk.csv", []),
     ("durum/ayar_gonderilmeyen.json", []),

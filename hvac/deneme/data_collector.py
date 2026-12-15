@@ -612,6 +612,13 @@ def start():
     except Exception as e:
         logger.warning("Canli guc okumasi baslatilamadi: %s", e)
 
+    # Trafo / kojen / şebeke endeksi her saat başı (sayac_endeks.py, 15.12.2026); günlük okumayı etkilemez
+    try:
+        import sayac_endeks
+        sayac_endeks.baslat(kilit_al=cihaz_kilidi)
+    except Exception as e:
+        logger.warning("Saatlik endeks kaydi baslatilamadi: %s", e)
+
     return t1, t2
 
 if __name__ == "__main__":
