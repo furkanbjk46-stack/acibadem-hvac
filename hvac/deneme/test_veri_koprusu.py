@@ -177,6 +177,25 @@ _os = db.build_daily_row("2026-11-02", {}, {"KOJEN-3": 11000.0, "KOJEN-4": 10500
 c("şebeke sayacı okunamadıysa boş kalır (elle girilebilir), toplam yalnız kojen",
   _os["Sebeke_Tuketim_kWh"] == "" and _os["Toplam_Hastane_Tuketim_kWh"] == 21500.0)
 
+# ── 3e) 15.12.2026: Diğer yük köprüde de hastane toplamından hesaplanır (her gece 0 yazılıyordu) ──
+# Maslak 14.12.2026 gerçek değerleri; 4BK-MCC-F01 o gece okunamadı
+_dy_gun = {"MCC-1": 9853.0, "CHILLER-1": 3002.0, "KOJEN-1": 46597.0, "SEBEKE": 18401.0}
+_dy = db.build_daily_row("2026-12-14", {}, _dy_gun)
+c("diğer yük = hastane toplamı − MCC − soğutma (0 değil)", _dy["Diger_Yuk_kWh"] == 52143.0, _dy["Diger_Yuk_kWh"])
+
+
+def _dy_ayni(satir):
+    """Köprünün yazdığı diğer yük, portal/eşitleme kuralının sonucuyla aynı mı?"""
+    y = _ehs.yeniden_hesapla(_pds.DataFrame([dict(satir)])).iloc[0]["Diger_Yuk_kWh"]
+    return abs(float(satir["Diger_Yuk_kWh"] or 0) - float(y)) < 0.11
+
+
+c("diğer yük köprü ile enerji_hesap'ta AYNI (yeni kural, eski kural, eksi şebeke, eksik sayaç)",
+  all(_dy_ayni(s) for s in (_dy, _sk, _kj, _ex, _os, r, _yok)),
+  [s["Diger_Yuk_kWh"] for s in (_dy, _sk, _kj, _ex, _os, r, _yok)])
+c("diğer yük eksiye düşmez (toplam alt sayaçlardan küçükse 0)",
+  db.build_daily_row("2026-12-14", {}, {"MCC-1": 9000.0, "SEBEKE": 1000.0})["Diger_Yuk_kWh"] == 0)
+c("sayaç verisi yoksa diğer yük BOŞ kalır", db.build_daily_row("2026-12-14", {}, None)["Diger_Yuk_kWh"] == "")
 # ── 4) İlk gün: referansta TRDP-4 yok → boş kalır, çökmez ──────────────
 _dun = (date.today() - timedelta(days=1)).isoformat()
 _ref_eski = {"date": _dun, "readings": {"TRDP-1": 1000, "TRDP-3": 2000}}   # TRDP-4 yok

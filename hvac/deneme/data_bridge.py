@@ -437,12 +437,6 @@ def build_daily_row(today_str, bacnet, daily_kwh):
     mcc_kwh     = safe_sum(daily_kwh, MCC_ONLY_ANALYZERS)   if daily_kwh else ""  # MCC (Chiller hariç)
     total_kwh   = safe_sum(daily_kwh, ALL_ANALYZERS)         if daily_kwh else ""  # Toplam
 
-    diger_kwh = ""
-    if (isinstance(total_kwh, (int, float))
-            and isinstance(mcc_kwh, (int, float))
-            and isinstance(chiller_kwh, (int, float))):
-        diger_kwh = round(total_kwh - mcc_kwh - chiller_kwh, 1)
-
     # --- Trafo sayaçları (ayar/sayaclar.json tur=trafo; Maslak: TRDP-1..4) ---
     # Saha notları: TRDP-4 Siemens PAC4200, 21.09.2026'dan otomatik (ilk gün referans yok, boş);
     # TRDP-2 Janitza, 29.09.2026'da bağlandı — dört trafo da otomatik okunuyor.
@@ -503,6 +497,13 @@ def build_daily_row(today_str, bacnet, daily_kwh):
     except Exception as e:
         logger.warning("Yeni sebeke kurali uygulanamadi: %s", e)
 
+    # --- Diger yuk = hastane toplami - MCC - sogutma (enerji_hesap.yeniden_hesapla ile ayni) ---
+    # 15.12.2026: eskiden MCC + Chiller toplamindan cikariliyordu, sonuc her gece 0 yaziliyordu.
+    # Toplam yukarida kesinlestikten SONRA hesaplanir; toplam bilinmiyorsa bos kalir.
+    diger_kwh = ""
+    if isinstance(toplam_hastane_kwh, (int, float)):
+        diger_kwh = round(max(0.0, toplam_hastane_kwh - _to_num(mcc_kwh) - _to_num(chiller_kwh)), 1)
+
     # --- Son satir (sadece ENERGY_SCHEMA sutunlari) ---
     row = {
         "Tarih":                      today_str,
@@ -526,7 +527,7 @@ def build_daily_row(today_str, bacnet, daily_kwh):
         "Chiller_Load_Percent":       ch_load,
         "Toplam_Hastane_Tuketim_kWh": toplam_hastane_kwh,  # Dort trafo: trafo toplami (enerji_hesap)
         "Toplam_Sogutma_Tuketim_kWh": chiller_kwh,  # CH analizörleri = soğutma
-        "Diger_Yuk_kWh":              diger_kwh,    # Toplam - MCC - Soğutma
+        "Diger_Yuk_kWh":              diger_kwh,    # Hastane toplamı - MCC - Soğutma
     }
     # Isıtma hatlarının sıcaklıkları (ayar/bacnet_esleme.json)
     for _c in _bacnet_esleme.hat_sutunlari(BASE_DIR):
