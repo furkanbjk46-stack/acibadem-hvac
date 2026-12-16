@@ -143,6 +143,58 @@ s = analiz(satir("J1", 14.9, 22.8, 22.0, 100, 0),
 c("FCU satırı sonuca girmez", [x["Name"] for x in s] == ["J1"], [x["Name"] for x in s])
 c("hiçbir santralin FCU kuralı yok", not {"BAND_LOW", "BAND_HIGH", "IN_BAND"} & {x["Rule"] for x in s})
 
+# 11) Saha uyarıları kutusu motorla aynı üfleme aralığını kullanır (ayar: soğutma 13–18, ısıtma 28–31, ±3)
+def ufleme_uyarisi(r):
+    return [x for x in r["Field Experience Issues"] if "Üfleme" in x["issue"]]
+
+
+r = tek("K1", 13.9, 19.8, 22.0, 100, 0)
+c("13,9 °C üfleme ayar aralığında → saha uyarısı yok", not ufleme_uyarisi(r), ufleme_uyarisi(r))
+r = tek("K2", 29.0, 22.0, 23.0, 0, 95)
+c("ısıtan santral 29 °C üflüyor → soğutma değeriyle karşılaştırılmaz", not ufleme_uyarisi(r), ufleme_uyarisi(r))
+r = tek("K3", 24.3, 25.0, 24.0, 100, 0)
+c("soğutmada 24,3 °C → uyarı var, önerisi karttaki öneriyle aynı",
+  len(ufleme_uyarisi(r)) == 1 and ufleme_uyarisi(r)[0]["recommended"] == oneri(r), (ufleme_uyarisi(r), oneri(r)))
+r = tek("K4", 22.4, 23.1, 23.0, 0, 0)
+c("vanalar kapalı → saha uyarısı yok", r["Field Experience Issues"] == [], r["Field Experience Issues"])
+
+# 12) Maslak 18:51 analizi (14.40): kısık vanada da söylenir, kapalı vana "talep yok" sayılmaz
+r = tek("L1", 15.3, 23.91, 25.0, 0, 34.07)
+c("ısıtma isterken 15 °C üfleniyor, vana %34 → söylenir", "Soğuk" in r["Action"], (r["Rule"], r["Action"]))
+r = tek("L2", 16.95, 20.97, 21.0, 0, 7.68)
+c("mahal sette, vana %8 → taze hava ılıtma, normal", r["Rule"] == "NORMAL", (r["Rule"], r["Action"]))
+r = tek("L3", 26.16, 20.48, 25.0, 0, 0.2)
+c("mahal setin 4,5 altında, vanalar kapalı → 'talep yok' denmez, kaçak ihtimali yazar",
+  r["Action"] == "UYARI: Isıtma Gerekiyor Ama Vana Kapalı" and "kaçır" in r["Reason"], (r["Action"], r["Reason"]))
+r = tek("L4", 15.81, 23.55, 20.0, 0.26, 0)
+c("mahal sıcak ama taze hava soğutuyor, vana kapalı → beklemede", r["Rule"] == "STANDBY", (r["Rule"], r["Action"]))
+r = tek("L5", 24.0, 24.5, 20.0, 0, 0)
+c("mahal sıcak, üfleme de sıcak, soğutma vanası kapalı → uyarı",
+  r["Action"] == "UYARI: Soğutma Gerekiyor Ama Vana Kapalı", (r["Rule"], r["Action"]))
+r = tek("L6", 18.85, None, 18.0, 0, 100)
+c("ΔT yoksa sapma da yok", r["ΔT Dev (°C)"] == "", r["ΔT Dev (°C)"])
+
+# 13) Cevabı kaçan BACnet noktası tur sonunda bir kez daha okunur
+_nok = [{"ahu_adi": "M1", "lokasyon": "T", "nokta_tipi": t, "gateway_ip": "x", "dnet": 1, "mac_hex": "1",
+         "obj_type": 0, "obj_inst": i} for i, t in enumerate(("SAT (°C)", "Return (°C)", "Cool Valve (%)"))]
+_cagri = []
+
+
+def _sahte(ip, dnet, mac, tip, inst):
+    _cagri.append(inst)
+    return None if inst == 2 or (inst == 0 and _cagri.count(0) == 1) else 20.0 + inst
+
+
+ac._bacnet_oku = _sahte
+v = ac.ahu_verileri_oku(_nok)[("M1", "T")]
+c("kaçan üfleme ikinci denemede okundu", v["SAT (°C)"] == 20.0 and v["Return (°C)"] == 21.0, v)
+c("iki denemede de cevapsız nokta boş kalır", v["Cool Valve (%)"] is None, v)
+for _ in range(4):
+    ac.ahu_verileri_oku(_nok)
+_cagri.clear()
+ac.ahu_verileri_oku(_nok)
+c("sürekli cevapsız nokta turu uzatmaz (tekrar denenmez)", _cagri.count(2) == 1, _cagri)
+
 gecen = sum(1 for _, k, _ in T if k)
 for ad, k, d in T:
     print(("PASS " if k else "FAIL ") + ad + ("" if k else "   [%s]" % (d,)))

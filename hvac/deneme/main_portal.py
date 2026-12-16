@@ -254,6 +254,23 @@ def _ahu_sat_limit(location: str, name: str, tip: str):
     except Exception:
         return None
 
+def _ahu_ufleme_araligi(location: str, name: str, mode: str):
+    """Santralin o moddaki üfleme aralığı: (alt, üst, tolerans). Ayarlar ekranı + santrale özel
+    limit (soğutmada üst sınırın, ısıtmada alt sınırın yerine geçer) — motordaki SAT kontrolüyle aynı."""
+    if "HEAT" in (mode or "").upper():
+        alt, ust = CONFIG["SAT_HEATING_MIN"], CONFIG["SAT_HEATING_MAX"]
+        ozel = _ahu_sat_limit(location, name, "heating")
+        if ozel is not None:
+            alt = ozel
+            ust = max(ust, alt)
+    else:
+        alt, ust = CONFIG["SAT_COOLING_MIN"], CONFIG["SAT_COOLING_MAX"]
+        ozel = _ahu_sat_limit(location, name, "cooling")
+        if ozel is not None:
+            ust = ozel
+            alt = min(alt, ust)
+    return alt, ust, CONFIG["SAT_TOLERANS"]
+
 def _get_settings_file(location_id: str = None) -> str:
     """Ayar dosyası yolunu döndür."""
     return yollar.yol("configs/hvac_settings.json", os.path.dirname(__file__))
@@ -1650,6 +1667,8 @@ class HVACAnalyzer:
         supply_air = t.supply if t.supply is not None else t.sat
         return_air = t.return_ if t.return_ is not None else t.room
         heat_v, cool_v = profile.valves.heating or 0, profile.valves.cooling or 0
+        if self.classify_equipment_type(profile.type) == EquipmentType.AHU and max(heat_v, cool_v) < 0.5:
+            return None, None               # vanalar kapalı / okunamıyor: serpantinden su geçtiği bilinmiyor
         if heat_v != cool_v:
             isitma = heat_v > cool_v
         else:
@@ -2496,12 +2515,10 @@ class HVACAnalyzer:
         delta_t = result.delta_t
         target_dt = result.target_delta_t
 
-        # P2 Fix: AHU departure — delta_t yoksa SAT vs setpoint mutlak farkını kullan
-        # (MZ-9: SAT/Return sensörü arızalıysa departure güvenilmez — skoru şişirmesin)
+        # MZ-9: SAT/Return sensörü arızalıysa sapma güvenilmez — skoru şişirmesin. ΔT yoksa sapma
+        # da yoktur (eskiden üfleme−set farkı yazılıyordu: "ΔT boş, sapma +0,85").
         if skip_sat or skip_return:
             result.departure = None
-        elif result.departure is None and sat is not None and set_temp is not None:
-            result.departure = abs(sat - set_temp)
 
         # Calculate approach
         app_sup, app_ret = self.calculate_approach(profile, plant_supply, plant_return, effective_mode)
@@ -2576,6 +2593,29 @@ class HVACAnalyzer:
                 result.score = _ig_ve.get("score", 5.0)
                 result.sat_status = "NO DATA"
                 return self.tutarlilik_kontrol(result, profile, effective_mode)
+            # İki vana kapalı olması talep olmadığı anlamına gelmez: mahal setten belirgin uzaksa ve
+            # taze hava da bunu karşılamıyorsa vana kumandası çalışmıyordur (16.12.2026, MAS-2 Ahu-10).
+            _fark = (ret - set_temp) if ret is not None and set_temp is not None and not skip_return else 0.0
+            _pay = float(self.config["TOLERANCE_CRITICAL"])
+            _kapali = (("Isıtma", profile.valves.heating) if _fark <= -_pay
+                       else ("Soğutma", profile.valves.cooling) if _fark >= _pay and sat > ret - 2.0 else None)
+            if (_c_valve < 0.5 and _h_valve < 0.5 and _kapali and _kapali[1] is not None
+                    and self._cihaz_calisiyor(profile)):
+                result.status = "LOW"
+                result.band = "N/A"
+                result.rule = "SAT_WARNING"
+                result.sat_status = "WARNING"
+                result.severity = "WARNING"
+                result.score = 5.0
+                result.action = f"UYARI: {_kapali[0]} Gerekiyor Ama Vana Kapalı"
+                result.reason = (f"Mahal {ret:.1f}°C, set {set_temp:.1f}°C ama {'ısıtma' if _fark < 0 else 'soğutma'} vanası "
+                                 f"%{_kapali[1]:.0f}; üfleme {sat:.1f}°C. ")
+                if _fark < 0 and sat >= ret + 3.0:
+                    result.reason += ("Üfleme buna rağmen emişten sıcak: vana konum bilgisi yanlış olabilir "
+                                      "ya da vana kapalıyken sıcak su kaçırıyor.")
+                else:
+                    result.reason += "Vana kumandası ve set değeri kontrol edilmeli."
+                return self.tutarlilik_kontrol(result, profile, effective_mode)
             if _c_valve < 0.5 and _h_valve < 0.5:
                 result.status = "STANDBY"
                 result.action = "Bekleme (fan açık, talep yok)"
@@ -2600,8 +2640,8 @@ class HVACAnalyzer:
                 result.severity = _ig_ters.get("severity", "CRITICAL")
                 result.score = _ig_ters.get("score", 8.5)
             elif (is_heating and delta_t < -1.0 and ret is not None and set_temp is not None
-                  and self.config["VALVE_THRESHOLD"] <= _h_valve < self.config["HIGH_VALVE_THRESHOLD"]):
-                # Isıtma vanası kısmen açık ama üfleme mahalden SOĞUK. Mahal üşüyorsa sorundur;
+                  and 0.5 <= _h_valve < self.config["HIGH_VALVE_THRESHOLD"]):
+                # Isıtma vanası kısmen açık (kısıksa daha da önemli) ama üfleme mahalden SOĞUK. Mahal üşüyorsa sorundur;
                 # mahal setteyse vana yalnız taze havayı ılıtıyordur ve bu normaldir.
                 if ret <= set_temp - 0.5:
                     _soguk_ufleme = True
@@ -2840,7 +2880,7 @@ class HVACAnalyzer:
                 else:
                     result.sat_status = "OPTIMAL"
 
-        if _soguk_ufleme and result.sat_status in ("KISMI_YUK", "OPTIMAL"):
+        if _soguk_ufleme and result.sat_status in ("KISMI_YUK", "VALVE_LOW", "OPTIMAL"):
             result.sat_status = "WARNING"
 
         # TERS_DT (KRİTİK) daha hafif bir SAT kuralıyla (SAT_WARNING vb.) ezilmesin
@@ -4979,7 +5019,8 @@ async def analyze_data(rows: List[Dict[str, Any]],
                     break
             
             # Saha tecrübesi kural kontrolü (yalnız AHU)
-            result_row["Field Experience Issues"] = check_field_experience_rules(result_row) or []
+            result_row["Field Experience Issues"] = check_field_experience_rules(
+                result_row, eff_mode_for_ref, *_ahu_ufleme_araligi(profile.location, profile.name, eff_mode_for_ref))
             result_row["Field Experience Count"] = len(result_row["Field Experience Issues"])
 
             results.append(result_row)

@@ -16,31 +16,22 @@ class TemperatureCascadeRules:
     def __init__(self):
         self.config = get_location_config()
     
-    def validate_ahu_sat(self, sat: Optional[float], mode: str) -> Dict[str, Any]:
-        """Santral üfleme sıcaklığı kontrolü"""
-        if sat is None:
+    def validate_ahu_sat(self, sat: Optional[float], is_heating: bool, sat_min: float, sat_max: float,
+                         tolerance: float, oneri: Optional[float] = None) -> Dict[str, Any]:
+        """Santral üflemesi, Ayarlar ekranındaki üfleme aralığında mı? (sınırları main_portal verir)
+
+        16.12.2026'ya kadar sabit 18 / 28 °C ± 2 ile karşılaştırılıyordu: ayarı 13–18 °C olan
+        lokasyonda 13,9 °C üfleyen santrale de "optimal değil" deniyordu."""
+        if sat is None or sat_min - tolerance <= sat <= sat_max + tolerance:
             return {"valid": True}
-        
-        is_heating = "HEAT" in mode.upper() if mode else False
-        
-        if is_heating:
-            target = self.config.get("rules.ahu.sat_heating", 28.0)
-        else:
-            target = self.config.get("rules.ahu.sat_cooling", 18.0)
-        
-        tolerance = self.config.get("tolerances.temperature", 2.0)
-        
-        if abs(sat - target) > tolerance:
-            return {
-                "valid": False,
-                "issue": f"Santral Üfleme {'Isıtma' if is_heating else 'Soğutma'} İçin Optimal Değil",
-                "current": sat,
-                "recommended": target,
-                "reason": "Üfleme sıcaklığı saha hedefinden uzak",
-                "saving_potential": "Orta"
-            }
-        
-        return {"valid": True}
+        return {
+            "valid": False,
+            "issue": f"Santral Üfleme {'Isıtma' if is_heating else 'Soğutma'} İçin Optimal Değil",
+            "current": sat,
+            "recommended": oneri if oneri is not None else (sat_min if sat < sat_min else sat_max),
+            "reason": "Üfleme sıcaklığı Ayarlar'daki aralığın dışında",
+            "saving_potential": "Orta"
+        }
     
     def validate_transfer_temp(self, transfer_temp: Optional[float], 
                                equipment_type: str, 
@@ -70,46 +61,41 @@ class TemperatureCascadeRules:
         return {"valid": True}
 
 
-def check_field_experience_rules(equipment_data: Dict[str, Any]) -> list:
-    """
-    Basit kural kontrolü - main_portal.py'den çağrılacak
-    """
-    rules = TemperatureCascadeRules()
-    issues = []
+# Motorun üflemeyi değerlendirmediği durumlar: vana kısık, kısmi yük, veri / sensör yok, santral duruyor
+_UFLEME_DEGERLENMEZ = ("VALVE_LOW", "VALVE LOW", "KISMI_YUK", "NO DATA", "SENSOR_FAULT", "STANDBY", "N/A", "")
 
-    eq_type = equipment_data.get("Type", "")
-    # P1-3: Effective_Mode varsa onu kullan (AUTO modda gerçek yönü bilir)
-    mode = equipment_data.get("Effective_Mode") or equipment_data.get("Mode", "COOLING")
 
-    # AMBIGUOUS veya UNKNOWN modda saha kuralları çalıştırılmaz — mod belirsiz,
-    # yanlış ısıtma/soğutma kararı verilebilir.
-    if mode and mode.strip().upper() in ("AMBIGUOUS", "UNKNOWN"):
+def check_field_experience_rules(equipment_data: Dict[str, Any], mode: str, sat_min: float, sat_max: float,
+                                 sat_tolerans: float) -> list:
+    """Santral satırının saha uyarıları (yalnız AHU) — main_portal.py'den çağrılır.
+
+    mode: motorun çözdüğü çalışma modu; sat_min / sat_max / sat_tolerans: o modda motorun
+    kullandığı üfleme sınırları (Ayarlar ekranı + santrale özel limit)."""
+    if "AHU" not in str(equipment_data.get("Type", "")).upper():
         return []
+    mod = (mode or "").upper()
+    if not ("HEAT" in mod or "COOL" in mod):        # mod belirsiz: yanlış yön kararı verilebilir
+        return []
+    if equipment_data.get("Status") in ("ANALIZ_DISI", "MAINTENANCE", "STANDBY"):
+        return []
+    rules = TemperatureCascadeRules()
+    sonuclar = []
 
-    # AUTO kaldıysa (Effective_Mode resolve edemediyse) vana/OAT'a bak
-    if mode and mode.strip().upper() == "AUTO":
-        heat_v = equipment_data.get("Heat Valve (%)", 0) or 0
-        cool_v = equipment_data.get("Cool Valve (%)", 0) or 0
-        oat = equipment_data.get("OAT (°C)")
-        if heat_v > cool_v and heat_v >= 15:
-            mode = "HEATING"
-        elif oat is not None and oat < 10.0:
-            mode = "HEATING"
-        else:
-            mode = "COOLING"
-    
-    # AHU SAT kontrolü
-    if "AHU" in eq_type.upper():
-        sat = equipment_data.get("SAT (°C)") or equipment_data.get("Supply (°C)")
-        result = rules.validate_ahu_sat(sat, mode)
-        if not result["valid"]:
-            issues.append(result)
-    
-    # Transfer kontrolü
-    if "AHU" in eq_type.upper():
-        transfer = equipment_data.get("Inlet (°C)")
-        result = rules.validate_transfer_temp(transfer, eq_type, mode)
-        if not result["valid"]:
-            issues.append(result)
-    
-    return issues
+    if str(equipment_data.get("SAT Status") or "") not in _UFLEME_DEGERLENMEZ:
+        sat = equipment_data.get("SAT (°C)")
+        if sat is None:
+            sat = equipment_data.get("Supply (°C)")
+        try:
+            oneri = float(equipment_data.get("Recommended SAT (°C)"))
+        except (TypeError, ValueError):
+            oneri = None
+        sonuclar.append(rules.validate_ahu_sat(sat, "HEAT" in mod, sat_min, sat_max, sat_tolerans, oneri))
+
+    # Su, açık olan vananın suyudur (kışın soğutma talebinde de ısıtma vanası çalışabilir)
+    heat_v = equipment_data.get("Heat Valve (%)") or 0
+    cool_v = equipment_data.get("Cool Valve (%)") or 0
+    if heat_v != cool_v and max(heat_v, cool_v) >= 0.5:
+        sonuclar.append(rules.validate_transfer_temp(
+            equipment_data.get("Inlet (°C)"), equipment_data["Type"], "HEATING" if heat_v > cool_v else "COOLING"))
+
+    return [s for s in sonuclar if not s["valid"]]

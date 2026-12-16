@@ -8,6 +8,7 @@ import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
 import socket
 import struct
 import random
+import time
 import logging
 import os
 import json
@@ -311,6 +312,39 @@ def _bacnet_oku(gateway_ip: str, dnet: int, mac_hex: str,
 # VERİ OKUMA & FORMATLAMA
 # ================================================================
 
+# Nokta → art arda kaç turdur cevap vermiyor (süreç ömrü boyunca)
+_BOS_TUR: dict = {}
+TEKRAR_OKUMA_SURE = 120.0      # tekrar denemelerin toplam süre sınırı (sn)
+TEKRAR_OKUMA_BOS_TUR = 3       # bu kadar turdur hiç okunamayan nokta tekrar denenmez (ölü nokta)
+
+
+def _nokta_kimlik(nokta: dict) -> tuple:
+    return (nokta["gateway_ip"], nokta["dnet"], nokta["mac_hex"], nokta["obj_type"], nokta["obj_inst"])
+
+
+def _kacanlari_tekrar_oku(noktalar: list, sonuc_yaz) -> int:
+    """Cevabı kaçan noktaları tur sonunda bir kez daha okur; kurtarılan sayısını döndürür.
+
+    Sahada her turda başka birkaç nokta cevapsız kalıyordu (16.12.2026): santral o tur
+    "okunamadı" görünüyor, bir sonrakinde düzeliyordu. Sürekli cevapsız nokta turu
+    uzatmasın diye art arda TEKRAR_OKUMA_BOS_TUR turdan sonra tekrar denenmez."""
+    kurtarilan, bitis = 0, time.monotonic() + TEKRAR_OKUMA_SURE
+    for nokta in noktalar:
+        kimlik = _nokta_kimlik(nokta)
+        deger = None
+        if _BOS_TUR.get(kimlik, 0) < TEKRAR_OKUMA_BOS_TUR and time.monotonic() < bitis:
+            deger = _bacnet_oku(*kimlik)
+        if deger is None:
+            _BOS_TUR[kimlik] = _BOS_TUR.get(kimlik, 0) + 1
+        else:
+            _BOS_TUR.pop(kimlik, None)
+            sonuc_yaz(nokta, deger)
+            kurtarilan += 1
+    if noktalar:
+        logger.info("Cevapsız kalan %d noktadan %d tanesi tekrar okumada alındı", len(noktalar), kurtarilan)
+    return kurtarilan
+
+
 def ahu_verileri_oku(config: list) -> dict:
     """
     Tüm AHU noktalarını BACnet ile oku.
@@ -319,6 +353,15 @@ def ahu_verileri_oku(config: list) -> dict:
     sonuclar: dict = {}
     toplam = len(config)
     ok = 0
+    kacan = []
+
+    def _yaz(nokta, deger):
+        # Sıcaklık noktalarında BACnet'ten 0.0 gelmesi sensör arızasına işaret eder
+        # (0°C oda/üfleme sıcaklığı fiziksel olarak imkânsız). Vana değerleri için 0.0 geçerlidir.
+        if deger == 0.0 and nokta["nokta_tipi"].endswith("°C)"):
+            deger = None
+        sonuclar[(nokta["ahu_adi"], nokta["lokasyon"])][nokta["nokta_tipi"]] = deger
+
     for i, nokta in enumerate(config):
         key = (nokta["ahu_adi"], nokta["lokasyon"])
         if key not in sonuclar:
@@ -327,16 +370,16 @@ def ahu_verileri_oku(config: list) -> dict:
             nokta["gateway_ip"], nokta["dnet"], nokta["mac_hex"],
             nokta["obj_type"], nokta["obj_inst"]
         )
-        # Sıcaklık noktalarında BACnet'ten 0.0 gelmesi sensör arızasına işaret eder
-        # (0°C oda/üfleme sıcaklığı fiziksel olarak imkânsız). Vana değerleri için 0.0 geçerlidir.
-        if deger == 0.0 and nokta["nokta_tipi"].endswith("°C)"):
-            deger = None
-        sonuclar[key][nokta["nokta_tipi"]] = deger
-        if deger is not None:
+        _yaz(nokta, deger)
+        if deger is None:
+            kacan.append(nokta)
+        else:
+            _BOS_TUR.pop(_nokta_kimlik(nokta), None)
             ok += 1
         if (i + 1) % 50 == 0:
             logger.info("  BACnet ilerleme: %d/%d (başarılı: %d)", i+1, toplam, ok)
 
+    ok += _kacanlari_tekrar_oku(kacan, _yaz)
     logger.info("BACnet okuma tamamlandı: %d/%d başarılı", ok, toplam)
     return sonuclar
 
@@ -349,14 +392,19 @@ def energy_verileri_oku(config: list) -> dict:
     sonuclar: dict = {}
     toplam = len(config)
     ok = 0
+    kacan = []
     for nokta in config:
         deger = _bacnet_oku(
             nokta["gateway_ip"], nokta["dnet"], nokta["mac_hex"],
             nokta["obj_type"], nokta["obj_inst"]
         )
         sonuclar[nokta["point_name"]] = deger
-        if deger is not None:
+        if deger is None:
+            kacan.append(nokta)
+        else:
+            _BOS_TUR.pop(_nokta_kimlik(nokta), None)
             ok += 1
+    ok += _kacanlari_tekrar_oku(kacan, lambda n, d: sonuclar.__setitem__(n["point_name"], d))
 
     logger.info("Enerji noktaları BACnet okuma tamamlandı: %d/%d başarılı", ok, toplam)
     return sonuclar
