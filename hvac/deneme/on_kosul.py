@@ -5,7 +5,8 @@
 # Karar tablosu SAGLAMLASTIRMA_NOTU Bölüm 3.1'in birebir kod karşılığıdır.
 #
 # Ek sorumluluklar:
-#   - Debounce: kapı durumu ancak 2 ardışık okuma aynı sonucu verirse değişir (3.2)
+#   - Debounce: kapı durumu ancak 2 ardışık okuma aynı sonucu verirse değişir (3.2);
+#     basınçla doğrulanan çalışma / durma beklemeden geçer
 #   - Takılı değer + sıçrama karantinası (3.3)
 #   - Dijital bakım kartına OTOMATİK işaret + 24s susturma + audit log (FAZ 3 / 4.x)
 #
@@ -297,6 +298,7 @@ def _ham_karar(start, basinc, basinc_nokta_var, ufleme_ok, donus_ok, cfg) -> dic
             # analize devam (santral fiilen çalışıyor)
         else:
             r["karar"] = "SKIP_STOP"
+            r["kesin"] = basinc is not None   # komut KAPALI + basınç yok: iki ölçüm aynı şeyi söylüyor
             return r
 
     # ── BASINÇ kapısı (START veya lokal-çalışan) ──
@@ -378,6 +380,13 @@ def kapi_degerlendir(lokasyon: str, ahu_adi: str,
     onceki = kayit.get("kapi_karari")
     if onceki is None:
         kayit["kapi_karari"] = ham["karar"]          # ilk okuma: ham karar geçerli
+    elif ham["karar"] != onceki and (
+            ham.get("kesin") or (ham["karar"] == "ANALIZ" and ham.get("basinc_dogrulandi")
+                                 and onceki in ("SKIP_FAN", "SKIP_STOP", "SKIP_VERI_YOK"))):
+        # 16.12.2026 (saha: basınç 115 Pa iken "fan çalışmıyor", çalışırken "STOP" yazıyordu):
+        # basınç çalıştığını / durduğunu ölçüyorsa eski etiket bir okuma daha taşınmaz.
+        # Fan ve sensör ARIZASI etiketi yine ancak 2 ardışık okumayla konur.
+        kayit["kapi_karari"] = ham["karar"]
     elif ham["karar"] != onceki:
         son = kayit["ham_kararlar"][-cfg["DEBOUNCE_OKUMA"]:]
         if len(son) >= cfg["DEBOUNCE_OKUMA"] and len(set(son)) == 1:

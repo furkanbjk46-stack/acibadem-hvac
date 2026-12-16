@@ -164,6 +164,12 @@ _b = [x for x in _sik(5, analiz_dk=50, grafik_dk=50) if x["kontrol"] in ("otomat
 c("5 dk sıklıkta 50 dk gecikme uyarı, metinde sıklık yazar", len(_b) == 2 and all(x["onem"] == "uyari" for x in _b)
   and "5 dakikada bir" in _b[0]["beklenen"], _b)
 c("5 dk sıklıkta 30 dk olağan", not [x for x in _sik(5, analiz_dk=30, grafik_dk=30) if x["kontrol"] in ("otomatik_analiz", "talep_uretim")])
+_k = Kur(analiz_dk=63, grafik_dk=63)
+_k.json(os.path.join("configs", "hvac_settings.json"), {"ANALIZ_PERIYOT_DK": 10})
+_t = (SIMDI - timedelta(minutes=2)).timestamp()
+os.utime(os.path.join(_k.d, "configs", "hvac_settings.json"), (_t, _t))
+c("sıklık 2 dk önce düşürüldüyse sahte gecikme uyarısı yok",
+  not [x for x in _k.tur()["bulgular"] if x["kontrol"] in ("otomatik_analiz", "talep_uretim")])
 c("240 dk sıklıkta 5 saat olağan", not [x for x in _sik(240, analiz_dk=300) if x["kontrol"] == "otomatik_analiz"])
 c("santralsiz analiz → kritik", any(x["anahtar"] == "otomatik_analiz:bos" for x in Kur(satirlar=[]).tur()["bulgular"]))
 

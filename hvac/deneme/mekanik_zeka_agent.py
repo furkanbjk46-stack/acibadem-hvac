@@ -93,6 +93,15 @@ def _dikkat_dk(o):
     return 2 * _periyot_dk(o) + ANALIZ_PAY_DK
 
 
+def _gecikme_dk(o, dk):
+    """Sıklık yeni düşürüldüyse süre ayarın kaydedildiği andan sayılır (kaydeder kaydetmez sahte uyarı çıkmasın)."""
+    try:
+        ayar = (o.simdi() - datetime.fromtimestamp(os.path.getmtime(o.yol("configs", "hvac_settings.json")))).total_seconds() / 60
+        return min(dk, ayar) if ayar >= 0 else dk
+    except OSError:
+        return dk
+
+
 def _zaman(m):
     try:
         z = datetime.fromisoformat(str(m).replace("Z", "+00:00"))
@@ -142,9 +151,9 @@ def k_otomatik_analiz(o):
         raise Atla("analiz zamanı okunamadı")
     dk = (o.simdi() - z).total_seconds() / 60
     cikti = []
-    if dk > _dikkat_dk(o):
+    if _gecikme_dk(o, dk) > _dikkat_dk(o):
         cikti.append(bulgu(
-            "otomatik_analiz", "gecikti", "kritik" if dk > 2 * _dikkat_dk(o) else "uyari", "Otomatik analiz",
+            "otomatik_analiz", "gecikti", "kritik" if _gecikme_dk(o, dk) > 2 * _dikkat_dk(o) else "uyari", "Otomatik analiz",
             "Otomatik AHU analizi %d dakikadır çalışmadı" % dk,
             "%d dakikada bir analiz (Ayarlar)" % _periyot_dk(o), "son analiz: %s" % z.strftime("%d.%m.%Y %H:%M"),
             tekrar_adimi="Mekanik Zeka → 'Son Otomatik Analizi Göster'; cloud_sync.log içinde 'HVAC AHU analizi'",
@@ -251,7 +260,7 @@ def k_talep_uretim(o):
     if z is None:
         raise Atla("grafik zamanı okunamadı")
     dk = (o.simdi() - z).total_seconds() / 60
-    if dk <= _dikkat_dk(o):
+    if _gecikme_dk(o, dk) <= _dikkat_dk(o):
         return []
     return [bulgu(
         "talep_uretim", "bayat", "uyari", "Talep / üretim grafiği",

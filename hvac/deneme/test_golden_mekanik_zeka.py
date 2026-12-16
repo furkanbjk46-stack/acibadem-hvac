@@ -188,6 +188,25 @@ def test_G14_takili_sensor():
     assert "TAKILI" in (kart.get("supply_sensor_meta") or {}).get("auto_reason", ""), "G14: neden TAKILI değil"
 
 
+def test_G15_calisma_basincla_dogrulaninca_eski_etiket_kalmaz():
+    """G15 (saha 16.12.2026): fan etiketi / STOP sonrası ilk sağlam basınçta analiz yapılır; duruş da beklemez.
+    Tek bozuk okuma yine etiket değiştirmez."""
+    iyi = dict(sat=17.82, ret=26.05, setp=24.0, cv=0, hv=8.43)
+    for _ in range(2):
+        r = _analiz(_prof(name="G15A", start=1.0, pa=5.0, **iyi))
+    assert r.rule == "FAN_BASMIYOR", f"G15: FAN_BASMIYOR bekleniyordu ({r.rule})"
+    r = _analiz(_prof(name="G15A", start=1.0, pa=114.6, **iyi))
+    assert r.status != "ANALIZ_DISI" and r.onay == "3/3", f"G15: 114,6 Pa ile analiz yapılmalı ({r.rule})"
+    r = _analiz(_prof(name="G15A", start=1.0, pa=5.0, **iyi))
+    assert r.rule != "FAN_BASMIYOR", "G15: tek düşük okuma fan arızası üretmemeli"
+    r = _analiz(_prof(name="G15B", start=0.0, pa=0.0, **iyi))
+    assert r.rule == "SKIP_STOP", f"G15: STOP bekleniyordu ({r.rule})"
+    r = _analiz(_prof(name="G15B", start=1.0, pa=79.35, **iyi))
+    assert r.status != "ANALIZ_DISI", f"G15: çalışan santral STOP görünmemeli ({r.rule})"
+    r = _analiz(_prof(name="G15B", start=0.0, pa=0.0, **iyi))
+    assert r.rule == "SKIP_STOP", f"G15: duran santral analiz edilmemeli ({r.rule})"
+
+
 # ═══════════════ ÇALIŞTIRICI (pytest'siz) ═══════════════
 if __name__ == "__main__":
     vakalar = [v for ad, v in sorted(globals().items()) if ad.startswith("test_G")]
