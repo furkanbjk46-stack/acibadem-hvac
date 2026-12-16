@@ -188,6 +188,7 @@ TEMA = """
     background:var(--y-ic) !important; border:1px solid var(--y-cizgi) !important; box-shadow:none !important; color:var(--y-ikinci) !important; width:auto !important; }
 .st-key-ust_baslik .stButton > button:hover, .st-key-ust_baslik [data-testid="stPopover"] button:hover { border-color:#0d9488 !important; color:var(--y-yesil-koyu) !important; }
 .st-key-ust_baslik button p { font-size:12px !important; font-weight:500 !important; white-space:nowrap; color:inherit !important; }
+.st-key-bildirim_acil [data-testid="stPopover"] button { background:rgba(208,59,59,.1) !important; border-color:rgba(208,59,59,.5) !important; color:#b42525 !important; }
 .st-key-bildirim_uyari [data-testid="stPopover"] button { background:rgba(250,178,25,.14) !important; border-color:rgba(217,119,6,.5) !important; color:#8a5a00 !important; }
 .st-key-bildirim_bilgi [data-testid="stPopover"] button, .st-key-bildirim_rapor [data-testid="stPopover"] button { background:rgba(16,185,129,.1) !important; border-color:rgba(5,150,105,.35) !important; color:var(--y-yesil-koyu) !important; }
 [data-testid="stPopoverBody"]:has(.syn-bildirim) { width:min(680px, 92vw) !important; max-width:92vw !important; max-height:70vh; overflow-y:auto; border-radius:18px !important; }
@@ -201,8 +202,6 @@ TEMA = """
 @media (max-width:1100px) { .stApp:has(.st-key-enerji_sekmeler > div [role="tab"]:nth-child(1):not(:is([role="tabpanel"], [data-testid="stTabPanel"]) *)[aria-selected="false"]) .st-key-ust_baslik [data-testid="stColumn"]:nth-child(n+5) { position:absolute; } }
 @media (max-width:640px) { .syn-baslik .syn-sag { width:100%; flex-direction:row-reverse; align-items:center; justify-content:space-between; gap:8px; }
     .syn-baslik a.syn-dugme { white-space:nowrap; } }
-.syn-serit { display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:rgba(255,255,255,.88); border:1px solid var(--y-cizgi);
-    border-radius:16px; padding:7px 14px; box-shadow:0 2px 8px -2px rgba(15,23,42,.05); }
 
 /* ── SEKMELER: başlığın ortasında, açık gri çubuk içinde (panel içindeki alt sekmeler hariç) ── */
 .st-key-enerji_sekmeler > div > .stTabs > div:has(> [role="tablist"]), .st-key-enerji_sekmeler .stTabs { transform:none !important; }

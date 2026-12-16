@@ -2665,7 +2665,6 @@ _monthly_auto_ready = _monthly_notif.get("filepath") and os.path.exists(_monthly
 _dr_col1, _dr_col2, _dr_col3, _bildirim_yer, _ed_arac_yer, _ed_gun_yer = _ust_baslik.columns([2, 3, 3, 2, 5, 2])
 if _pt is not None:
     _dr_col1.markdown(_pt.durum_html("Sistem Hazır"), unsafe_allow_html=True)
-_bildirim_serit = st.container(key="bildirim_serit")   # kritik / uyarı özeti (_bildirim_panel)
 with _dr_col2:
     if st.button("📄 Günlük Rapor Oluştur", key="daily_report_btn", use_container_width=True):
         try:
@@ -2746,7 +2745,7 @@ def _rapor_okundu_isaretle(notif_anahtar):
 
 
 # ─── BİLDİRİM ÇUBUĞU ──────────────────────────────────────────────────────
-# Tek şerit, üç kaynak:
+# Başlıktaki Bildirimler düğmesi, üç kaynak:
 #   1) Supabase `bildirimler` — GM merkezden gelen mesajlar, HVAC analiz özeti
 #   2) veri_alarm.py          — analizör bağlantı hatası / boş günlük veri
 #   3) Hazır PDF raporları    — günlük/aylık, otomatik veya elle üretilmiş
@@ -2762,7 +2761,6 @@ def _bildirim_panel():
              "uyari": ("#8a5a00", "rgba(250,178,25,.10)", "rgba(250,178,25,.50)", "⚠️", "UYARI"),
              "bilgi": ("#133273", "rgba(19,50,115,.06)", "rgba(24,26,30,.12)", "ℹ️", "BİLGİ"),
              "rapor": ("#1b7a3e", "rgba(27,122,62,.08)", "rgba(27,122,62,.35)", "📄", "RAPOR")}
-    _SINIFLAR = ("acil", "uyari", "bilgi", "rapor")
 
     def _sinif(onem):
         o = (onem or "bilgi").lower()
@@ -2849,26 +2847,14 @@ def _bildirim_panel():
     # ── 3) Hazır raporlar (indirme bildirim çubuğunda) ──
     _kayitlar.extend(_rapor_kayitlari())
 
+    # Düğme her zaman başlıkta durur; bildirimler yalnız onun içinde, hepsi tek listede (kullanıcı, 16.12.2026)
     if not _kayitlar:
+        with _bildirim_yer.container(key="bildirim_yok").popover("🔔 Bildirimler (0)"):
+            st.caption("Yeni bildirim yok.")
         return
 
     _kayitlar.sort(key=lambda k: _ONEM_SIRA.get(k["sinif"], 3))
-    _say = {s: sum(1 for k in _kayitlar if k["sinif"] == s) for s in _SINIFLAR}
     _en_agir = _kayitlar[0]["sinif"]
-    _yazi, _zemin, _kenar, _ikon, _etiket = _RENK[_en_agir]
-
-    # ── Şerit: tek satır özet (rozet + en önemli mesajın ilk satırı) ──
-    _rozet = " ".join(
-        f"<span style='background:{_RENK[s][1]};border:1px solid {_RENK[s][2]};color:{_RENK[s][0]};"
-        f"border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;margin-right:6px;'>"
-        f"{_RENK[s][3]} {_say[s]} {_RENK[s][4]}</span>"
-        for s in _SINIFLAR if _say[s])
-    _ilk = _kayitlar[0]["mesaj"].splitlines()[0] if _kayitlar[0]["mesaj"] else ""
-    if _en_agir in ("acil", "uyari"):      # rapor / bilgi yalnız başlıktaki Bildirimler düğmesinde
-        _bildirim_serit.markdown(
-            f"<div class='syn-serit'>{_rozet}"
-            f"<span style='color:{_yazi};font-size:12.5px;font-weight:600;'>{_ilk}</span></div>",
-            unsafe_allow_html=True)
 
     def _okundu_yap(kayit_id=None):
         """Tek bildirimi ya da (kayit_id yoksa) bu lokasyonun okunmamış
@@ -2892,12 +2878,8 @@ def _bildirim_panel():
         st.session_state.pop("_bildirimler_cache", None)
 
     # ── Ayrıntı: tek tek kayıtlar, mesajlar için "okundu" ──
-    # Kritik bildirim sayfada açık durur; diğerleri başlıktaki düğmeye basınca açılır.
-    if _en_agir == "acil":
-        _bildirim_kap = st.expander(f"Bildirimler ({len(_kayitlar)})", expanded=True)
-    else:
-        _bildirim_kap = _bildirim_yer.container(key=f"bildirim_{_en_agir}").popover(f"🔔 Bildirimler ({len(_kayitlar)})")
-    with _bildirim_kap:
+    # Düğmenin rengi en ağır bildirimi gösterir (kritik kırmızı, uyarı turuncu, bilgi / rapor yeşil).
+    with _bildirim_yer.container(key=f"bildirim_{_en_agir}").popover(f"🔔 Bildirimler ({len(_kayitlar)})"):
         # Toplu kapatma — çok sayıda mesaj birikince tek tek kapatmak zorunda
         # kalınmasın. Veri alarmları ve raporlar bu düğmeden etkilenmez:
         # alarm sayaç okunmaya başlayınca kendi düşer, rapor indirilince kapanır.

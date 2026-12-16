@@ -82,7 +82,6 @@ c("diyagram Synapse simgeleri", _ED._ESKI_GRUP_SIMGE.get("CHILLER") == "sogutma"
 # ── 16.12.2026 tasarımı: sabit başlık, kart başlıkları, dar ekran ──
 c("durum, rapor düğmeleri ve bildirimler başlık kartında", '_ust_baslik = st.container(key="ust_baslik")' in PORTAL
   and "_ust_baslik.columns(" in PORTAL and "Sistem Hazır" in PT.durum_html("Sistem Hazır"))
-c("kritik bildirim sayfada açık kalır", 'if _en_agir == "acil":' in PORTAL and "expanded=True" in PORTAL)
 c("geniş ekranda sabit, dar ekranda akışta", PT.TEMA.index(".st-key-ust_baslik { position:fixed")
   < PT.TEMA.index(".st-key-ust_baslik { position:relative"))
 c("yeni kart metinleri kaçışlı", all("<b>" not in x for x in (
@@ -92,6 +91,10 @@ c("küçük kart değeri olduğu gibi", ">18.401<" in PT.mini_kart("sebeke", "Ş
 c("beş sütunlu ızgara", "syn-izgara syn-bes" in PT.izgara([k], sinif="syn-bes"))
 
 c("Veri Girişi'nde chiller set önerisi yok (16.12.2026)", "Chiller Set Önerisi" not in PORTAL)
+
+c("bildirimler yalnız başlıktaki düğmede: hep durur, sayfada şerit / açık kutu yok (16.12.2026)",
+  'st.expander(f"Bildirimler' not in PORTAL and "syn-serit" not in PORTAL
+  and 'container(key="bildirim_yok").popover(' in PORTAL and 'container(key=f"bildirim_{_en_agir}").popover(' in PORTAL)
 
 # ── Simge modülü: Synapse'tekinin AYNISI (ayrışmasın) ──
 _merkez = os.path.join(BURASI, "..", "..", "merkez", "ikonlar.py")
