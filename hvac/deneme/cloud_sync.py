@@ -1110,7 +1110,7 @@ def start_background_sync():
 
     # HVAC AHU analiz modülünü import et (yoksa sessizce atla)
     try:
-        from ahu_collector import hvac_analiz_calistir as _hvac_analiz
+        from ahu_collector import hvac_analiz_calistir as _hvac_analiz, analiz_periyot_dk as _analiz_periyot_dk
         _ahu_ok = True
     except Exception:
         _ahu_ok = False
@@ -1118,10 +1118,9 @@ def start_background_sync():
     _sb_url = config.get("supabase_url", "")
     _sb_key = config.get("supabase_key", "")
 
-    # HVAC analiz periyodu (dakika). 24.11.2026: 10 → 120 (kullanıcı kararı). BACnet
+    # HVAC analiz periyodu Ayarlar'dan gelir (ANALIZ_PERIYOT_DK; varsayılan 120). BACnet
     # cevap bekleme 30 sn'ye çıktığı için analiz uzun sürebilir; ayrı iş parçacığında
     # koşar, kalp atışı / oto-set / komut döngüsünü bekletmez (aynı anda tek analiz).
-    _HVAC_PERIYOT_DK = 120
     _hvac_kilit = threading.Lock()
 
     def _hvac_arka_plan():
@@ -1216,14 +1215,15 @@ def start_background_sync():
                             gecmis_bakim.gunluk_calistir()
                         except Exception as _gbe:
                             logger.warning(f"AHU geçmiş bakımı yapılamadı: {_gbe}")
-                    # HVAC analizi: her _HVAC_PERIYOT_DK dakikada bir
+                    # HVAC analizi: Ayarlar'daki sıklıkta (ANALIZ_PERIYOT_DK)
                     # son çalışma zamanı DOSYAYA yazılır — program restart'ta tekrar tetiklenmez
                     if _ahu_ok:
                         _now = datetime.now()
                         _son_calisma = _hvac_son_calisma_oku()
                         _periyot_gecti = (
                             _son_calisma is None or
-                            (_now - _son_calisma).total_seconds() >= _HVAC_PERIYOT_DK * 60
+                            # 30 sn pay: döngü 60 sn'den biraz uzun sürer, 5 dk 6 dk'ya kaymasın
+                            (_now - _son_calisma).total_seconds() >= _analiz_periyot_dk() * 60 - 30
                         )
                         # Önceki analiz hâlâ sürüyorsa yenisi başlamaz (kilit alınamaz)
                         if _periyot_gecti and _hvac_kilit.acquire(blocking=False):

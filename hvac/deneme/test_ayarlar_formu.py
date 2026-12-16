@@ -157,6 +157,12 @@ for _k in ("PRESSURE_RUN_MIN_PA", "PRESSURE_FAULT_MAX_PA",
 c("ön koşul kapısına CONFIG aktarılıyor", "cfg=self.config" in PY)
 c("elle susturmaya CONFIG aktarılıyor", "elle_ok_suppress(_eq, _comp, kim=" in PY and "cfg=CONFIG" in PY)
 
+# Otomatik analiz sıklığı (16.12.2026): ekranda, 5'in katı, döngü ayardan okuyor
+SYNC = open(os.path.join(BURASI, "cloud_sync.py"), encoding="utf-8").read()
+c("analiz sıklığı ekranda ve sınırlı", "ANALIZ_PERIYOT_DK" in FORM and LIMITLER.get("ANALIZ_PERIYOT_DK") == (5.0, 240.0))
+c("analiz döngüsü sıklığı ayardan okur", "_analiz_periyot_dk() * 60" in SYNC and "_HVAC_PERIYOT_DK" not in SYNC)
+c("5'in katı olmayan sıklık sunucuda reddedilir", "% 5" in PY and "5 dakika ve katları" in PY)
+
 for ad, ok, detay in T:
     print(("PASS " if ok else "FAIL ") + ad + ("" if ok else "   " + str(detay)))
 _g = sum(1 for _, ok, _ in T if ok)

@@ -43,7 +43,19 @@ AHU_TASARIM_KAPASITE_FILE = yollar.yol("configs/ahu_tasarim_kapasiteleri.json", 
 AHU_TASARIM_ISITMA_KAPASITE_FILE = yollar.yol("configs/ahu_tasarim_isitma_kapasiteleri.json", BASE_DIR)
 SETTINGS_FILE     = yollar.yol("configs/hvac_settings.json", BASE_DIR)
 URETIM_TUKETIM_GECMIS_FILE = yollar.yol("configs/uretim_tuketim_gecmis.json", BASE_DIR)
-GECMIS_MAKS_KAYIT = 1008  # 10 dk aralıkla ~1 hafta; 2 sa aralıkla (24.11.2026'dan beri) ~12 hafta
+GECMIS_MAKS_KAYIT = 1008  # 5 dk aralıkla ~3,5 gün; 2 sa aralıkla ~12 hafta
+ANALIZ_PERIYOT_VARSAYILAN = 120
+
+
+def analiz_periyot_dk(dosya: str = None) -> int:
+    """Otomatik analiz sıklığı (dakika): Mekanik Zeka → Ayarlar, ANALIZ_PERIYOT_DK (5 ve katları).
+    Ayar yoksa ya da bozuksa 120. cloud_sync ve mekanik_zeka_agent her turda buradan okur."""
+    try:
+        with open(dosya or SETTINGS_FILE, encoding="utf-8") as f:
+            dk = float(json.load(f).get("ANALIZ_PERIYOT_DK", ANALIZ_PERIYOT_VARSAYILAN))
+        return int(dk) if 5 <= dk <= 240 else ANALIZ_PERIYOT_VARSAYILAN
+    except Exception:
+        return ANALIZ_PERIYOT_VARSAYILAN
 ENERGY_CSV_TAZELIK_ESIK_SAAT = 3  # bu süreden eski hedefli_enerji_verileri.csv için uyarı
 
 # data_collector.py ile aynı Excel kaynağı — enerji/kolektör/chiller/kazan noktaları
@@ -60,7 +72,7 @@ BACNET_PORT       = 47808
 # Nokta başına cevap bekleme (sn). 24.11.2026: 4 → 30 — bazı noktaların cevabı geç
 # geliyor, 4 sn'de None sayılıp analiz hataya düşüyordu. Okuma sıralı: cevap vermeyen
 # her nokta turu 30 sn uzatır; analiz bu yüzden kalp atışı döngüsünü bekletmeyen ayrı
-# iş parçacığında ve 2 saatte bir çalışır (cloud_sync._HVAC_PERIYOT_DK).
+# iş parçacığında, Ayarlar'daki sıklıkla çalışır (analiz_periyot_dk).
 BACNET_TIMEOUT    = 30.0
 PROP_PRESENT_VAL  = 85
 

@@ -155,6 +155,16 @@ c("analiz 5 saat gecikti → uyarı", any(x["anahtar"] == "otomatik_analiz:gecik
                                       for x in Kur(analiz_dk=300).tur()["bulgular"]))
 c("analiz 10 saat gecikti → kritik", any(x["anahtar"] == "otomatik_analiz:gecikti" and x["onem"] == "kritik"
                                         for x in Kur(analiz_dk=600).tur()["bulgular"]))
+# Analiz sıklığı Ayarlar'dan (ANALIZ_PERIYOT_DK): gecikme sınırı sıklığa uyar
+def _sik(dk, **kw):
+    k = Kur(**kw)
+    k.json(os.path.join("configs", "hvac_settings.json"), {"ANALIZ_PERIYOT_DK": dk})
+    return k.tur()["bulgular"]
+_b = [x for x in _sik(5, analiz_dk=50, grafik_dk=50) if x["kontrol"] in ("otomatik_analiz", "talep_uretim")]
+c("5 dk sıklıkta 50 dk gecikme uyarı, metinde sıklık yazar", len(_b) == 2 and all(x["onem"] == "uyari" for x in _b)
+  and "5 dakikada bir" in _b[0]["beklenen"], _b)
+c("5 dk sıklıkta 30 dk olağan", not [x for x in _sik(5, analiz_dk=30, grafik_dk=30) if x["kontrol"] in ("otomatik_analiz", "talep_uretim")])
+c("240 dk sıklıkta 5 saat olağan", not [x for x in _sik(240, analiz_dk=300) if x["kontrol"] == "otomatik_analiz"])
 c("santralsiz analiz → kritik", any(x["anahtar"] == "otomatik_analiz:bos" for x in Kur(satirlar=[]).tur()["bulgular"]))
 
 # 4) Dış hava

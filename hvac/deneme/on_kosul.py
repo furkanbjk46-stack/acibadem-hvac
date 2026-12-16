@@ -14,6 +14,7 @@
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
 import os
 import json
+import math
 import logging
 import datetime
 
@@ -34,6 +35,8 @@ DEFAULTS = {
     "DEBOUNCE_OKUMA": 2,             # durum değişimi için ardışık aynı sonuç
     "DUZELME_OKUMA": 3,              # sensör 'düzeldi' için ardışık geçerli okuma
     "TAKILI_OKUMA": 12,              # ~6 saat (30 dk döngü)
+    "TAKILI_EN_AZ_DK": 360,          # sık analizde (ör. 5 dk) 12 okuma 1 saat eder: en az bu süre sabit kalmalı
+    "ANALIZ_PERIYOT_DK": 120,
     "TAKILI_TOLERANS": 0.05,
     "SICRAMA_ESIK_C": 15.0,
     "SKIP_ESKALASYON_GUN": 2,   # 10.12.2026: 7→2 (kural listesi)
@@ -220,8 +223,10 @@ def _sensor_gecerli(deger, cfg) -> bool:
 def _sensor_izle(kayit: dict, sensor_adi: str, deger, cfg) -> dict:
     """Sensör geçmişini günceller; döner: {gecerli, karantina, takili, duzeldi}.
     - Sıçrama: önceki geçerli okumaya göre >15°C fark → bu okuma karantina
-    - Takılı: son 12 okuma ±0.05 bandında sabit
+    - Takılı: son 12 okuma ±0.05 bandında sabit (analiz 30 dk'dan sıksa 6 saati dolduracak kadar okuma)
     - Düzeldi: son 3 okuma geçerli aralıkta"""
+    takili_n = max(int(cfg["TAKILI_OKUMA"]),
+                   math.ceil(cfg["TAKILI_EN_AZ_DK"] / max(float(cfg["ANALIZ_PERIYOT_DK"]), 5)))
     s = kayit.setdefault("sensorler", {}).setdefault(sensor_adi, {"degerler": [], "gecerli_sayac": 0})
     sonuc = {"gecerli": _sensor_gecerli(deger, cfg), "karantina": False,
              "takili": False, "duzeldi": False}
@@ -238,15 +243,18 @@ def _sensor_izle(kayit: dict, sensor_adi: str, deger, cfg) -> dict:
                     and abs(v - onceki) > cfg["SICRAMA_ESIK_C"]):
                 sonuc["karantina"] = True  # tek okuma karantina; kayda yine ekleriz (2. okuma kıyası için)
             s["degerler"].append(round(v, 2))
-            s["degerler"] = s["degerler"][-max(cfg["TAKILI_OKUMA"], 12):]
+            s["degerler"] = s["degerler"][-max(takili_n, 12):]
         except (TypeError, ValueError):
             pass
 
     # Takılı kontrol (yalnız geçerli değerlerde anlamlı)
     d = s["degerler"]
+    supheli = False                      # 12 okuma sabit ama 6 saat dolmadı: ne 'takılı' ne 'düzeldi'
     if len(d) >= cfg["TAKILI_OKUMA"]:
         son = d[-cfg["TAKILI_OKUMA"]:]
-        if max(son) - min(son) <= 2 * cfg["TAKILI_TOLERANS"]:
+        supheli = max(son) - min(son) <= 2 * cfg["TAKILI_TOLERANS"]
+        son = d[-takili_n:]
+        if len(d) >= takili_n and max(son) - min(son) <= 2 * cfg["TAKILI_TOLERANS"]:
             sonuc["takili"] = True
 
     # Düzelme sayacı — TAKILI şüphesi sürerken 'düzeldi' üretilmez
@@ -259,7 +267,7 @@ def _sensor_izle(kayit: dict, sensor_adi: str, deger, cfg) -> dict:
         # Geçersiz sayacı: okuma VAR ama aralık dışı (None = okuma yok, sayılmaz)
         if deger is not None and not sonuc["gecerli"]:
             s["gecersiz_sayac"] = s.get("gecersiz_sayac", 0) + 1
-    if s["gecerli_sayac"] >= cfg["DUZELME_OKUMA"] and not sonuc["takili"]:
+    if s["gecerli_sayac"] >= cfg["DUZELME_OKUMA"] and not sonuc["takili"] and not supheli:
         sonuc["duzeldi"] = True
     # 2 ardışık aralık-dışı okuma → kalıcı arıza şüphesi (kapı kararından bağımsız;
     # örn. STOP'taki santralde üfleme 0.04 okunuyorsa sensör yine arızalıdır — G13)

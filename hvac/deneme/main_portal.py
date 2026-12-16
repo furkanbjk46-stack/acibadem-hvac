@@ -111,6 +111,10 @@ CONFIG = {
     # Birim fiyat / TL maliyet KALDIRILDI (28.10.2026): portal ve raporlar
     # yalnız kWh / m³ üzerinden çalışır, hiçbir yerde TL gösterilmez.
 
+    # Otomatik AHU analizinin sıklığı (dakika, 5 ve katları). cloud_sync her dakika okur:
+    # yeniden başlatma gerekmez (16.12.2026'ya kadar kodda sabit 120 idi).
+    "ANALIZ_PERIYOT_DK": 120,
+
     # Rapor zamanlayıcı ayarları
     "DAILY_REPORT_HOUR": 17,      # Günlük rapor saati (0-23)
     "DAILY_REPORT_MINUTE": 0,     # Günlük rapor dakikası (0-59)
@@ -134,6 +138,7 @@ CONFIG = {
 # sınıfı sessiz bozulmalar bir daha yaşanmasın. Aynı doğrulama ayar kaydetme
 # yolunda da çalışır (UI'dan geçersiz değer anında reddedilir).
 CONFIG_LIMITS = {
+    "ANALIZ_PERIYOT_DK": (5, 240),
     "TARGET_AIR_DT_AHU_COOL": (4.0, 8.0),
     "TARGET_DT_CHILLER": (2.0, 7.0),
     "SAT_COOLING_MIN": (12.0, 17.0), "SAT_COOLING_MAX": (16.0, 20.0),
@@ -160,6 +165,11 @@ def config_dogrula(cfg: dict) -> list:
             continue
         if not (alt <= v <= ust):
             hatalar.append(f"{anahtar}: {v} aralık dışı (izin: {alt}-{ust})")
+    try:
+        if float(cfg.get("ANALIZ_PERIYOT_DK", 120)) % 5:
+            hatalar.append("ANALIZ_PERIYOT_DK: 5 dakika ve katları olmalı (ör. 5, 10, 15, 30, 60, 120)")
+    except (TypeError, ValueError):
+        pass                                  # sayısal değil: yukarıda bildirildi
     # Çapraz kontrol: fallback hedef + bias, tipik emişle (24) ulaşılabilir olmalı
     try:
         if (float(cfg.get("TARGET_AIR_DT_AHU_COOL", 5)) + float(cfg.get("OAT_BIAS_MAX", 2))
@@ -5308,9 +5318,9 @@ async def analyze_data(rows: List[Dict[str, Any]],
 AUTO_RESULT_FILE = yollar.yol("hvac_ahu_analiz_sonuclari.json", os.path.dirname(__file__))
 
 @app.get("/api/last_auto_analysis")
-async def last_auto_analysis():
+async def last_auto_analysis(ozet: int = 0):
     """
-    Son otomatik AHU analiz sonucunu döndür.
+    Son otomatik AHU analiz sonucunu döndür. ozet=1: yalnız zamanı (açık ekranın "yeni analiz var mı" sorusu).
     Frontend: 'Son Otomatik Analizi Göster' butonu çağırır.
     """
     if not os.path.exists(AUTO_RESULT_FILE):
@@ -5318,6 +5328,8 @@ async def last_auto_analysis():
     try:
         with open(AUTO_RESULT_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
+        if ozet:
+            return JSONResponse({"success": True, "auto_timestamp": data.get("timestamp", "")})
         sonuc = data.get("sonuc", {})
         # recs_table içindeki rows listesine 'Location' bazlı erişim
         return JSONResponse({

@@ -1709,6 +1709,21 @@
                     </div>
                 </div>
 
+                <!-- Otomatik analiz sıklığı (16.12.2026) -->
+                <div class="instruction-section">
+                    <h3><i class="fas fa-sync-alt"></i> Otomatik Analiz</h3>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+                        <div class="setting-item">
+                            <label>Analiz Sıklığı (dakika, 5 ve katları)</label>
+                            <input type="number" id="set_ANALIZ_PERIYOT_DK" step="5" min="5" max="240">
+                        </div>
+                    </div>
+                    <div style="margin-top: 6px;">
+                        <label style="font-size: 10px; color: #46536b;">Kaydedince en geç bir dakika içinde geçerli
+                            olur, yeniden başlatma gerekmez. Önceki analiz bitmeden yenisi başlamaz.</label>
+                    </div>
+                </div>
+
                 <!-- Rapor Zamanlayıcı -->
                 <div class="instruction-section">
                     <h3><i class="fas fa-clock"></i> Rapor Zamanlayıcı</h3>
@@ -2687,17 +2702,23 @@
 
         // ── Otomatik analiz: sayfa açılınca kontrol et ──
         let isAutoAnalysis = false;
+        let gosterilenAnaliz = '';   // ekrandaki otomatik analizin zamanı
+
+        // 16.12.2026: açık kalan ekran yeni analizi almıyor, "Kontrol Edildi" ise diskteki son analizi indiriyordu
+        // (ekranda eski, Excel'de yeni sonuç). Artık dakikada bir zamana bakılır, değiştiyse sonuçlar yenilenir.
+        async function sunucudakiAnaliz() {
+            const resp = await fetch('/api/last_auto_analysis?ozet=1', { cache: 'no-store' });
+            return resp.ok ? ((await resp.json()).auto_timestamp || '') : '';
+        }
 
         async function checkAutoAnalysis() {
             try {
-                const resp = await fetch('/api/last_auto_analysis');
-                if (!resp.ok) return;
-                const data = await resp.json();
-                if (!data.success) return;
-                document.getElementById('autoAnalysisInfo').textContent =
-                    `Son analiz: ${mzZaman(data.auto_timestamp)} · ${(data.kpi || {}).total || 0} ekipman`;
-                document.getElementById('autoAnalysisBanner').style.display = 'block';
-                if (!currentResults.length) await loadAutoAnalysis(true);
+                if (currentResults.length && !isAutoAnalysis) return;   // elle yüklenen dosyanın sonucu ezilmez
+                const z = await sunucudakiAnaliz();
+                if (!z || z === gosterilenAnaliz) return;
+                const yenileme = !!gosterilenAnaliz;
+                await loadAutoAnalysis(true);
+                if (yenileme && gosterilenAnaliz === z) showAlert(`Yeni analiz geldi, ekran yenilendi: ${mzZaman(z)}`, 'success');
             } catch(e) {}
         }
 
@@ -2706,10 +2727,9 @@
         // sessiz: sayfa açılışındaki yükleme (başarı bildirimi göstermez)
         async function loadAutoAnalysis(sessiz) {
             showLoading(true);
-            isAutoAnalysis = false;
-            document.getElementById('onayBtn').style.display = 'none';
+            const dugme = document.getElementById('onayBtn');
             try {
-                const resp = await fetch('/api/last_auto_analysis');
+                const resp = await fetch('/api/last_auto_analysis', { cache: 'no-store' });
                 if (!resp.ok) {
                     const err = await resp.json();
                     showAlert('Otomatik analiz bulunamadı: ' + (err.detail || resp.statusText), 'warning');
@@ -2722,7 +2742,15 @@
                     _isitmaUretimYontem = data.isitma_uretim_yontem || null;
                     displayResults(data.recs_table);
                     isAutoAnalysis = true;
-                    document.getElementById('onayBtn').style.display = 'inline-flex';
+                    if (data.auto_timestamp !== gosterilenAnaliz) {   // yeni analiz yeniden onaylanabilir
+                        dugme.disabled = false;
+                        dugme.innerHTML = ONAY_YAZI;
+                    }
+                    gosterilenAnaliz = data.auto_timestamp || '';
+                    document.getElementById('autoAnalysisInfo').textContent =
+                        `Son analiz: ${mzZaman(data.auto_timestamp)} · ${(data.kpi || {}).total || 0} ekipman`;
+                    document.getElementById('autoAnalysisBanner').style.display = 'block';
+                    dugme.style.display = 'inline-flex';
                     if (!sessiz) showAlert(`Otomatik analiz yüklendi: ${mzZaman(data.auto_timestamp)}`, 'success');
                 } else {
                     showAlert('Analiz verisi boş.', 'warning');
@@ -2734,12 +2762,31 @@
             }
         }
 
+        // Elle yüklenen dosyanın sonucu: onay düğmesi otomatik analizi onayladığı için gizlenir
+        function elleSonuc(tablo) {
+            isAutoAnalysis = false;
+            document.getElementById('onayBtn').style.display = 'none';
+            document.getElementById('autoAnalysisBanner').style.display = 'none';
+            displayResults(tablo);
+        }
+
+        const ONAY_YAZI = '<i class="fas fa-check-double"></i> Kontrol Edildi &amp; Excel İndir';
+
         async function onayVer() {
             if (!isAutoAnalysis) {
                 showAlert('Önce "Son Otomatik Analizi Göster" butonuna basın.', 'warning');
                 return;
             }
             const btn = document.getElementById('onayBtn');
+            // Görülmeyen sonuç onaylanmaz: bu arada yeni analiz geldiyse önce ekrana getirilir
+            try {
+                const z = await sunucudakiAnaliz();
+                if (z && z !== gosterilenAnaliz) {
+                    await loadAutoAnalysis(true);
+                    showAlert(`Yeni analiz geldi (${mzZaman(z)}). Sonuçları kontrol edip düğmeye yeniden basın.`, 'warning');
+                    return;
+                }
+            } catch(e) {}
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> İşleniyor...';
             try {
@@ -2764,12 +2811,13 @@
             } catch(e) {
                 showAlert('Onay hatası: ' + e.message, 'danger');
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-check-double"></i> ✅ Kontrol Edildi & Excel İndir';
+                btn.innerHTML = ONAY_YAZI;
             }
         }
 
         // Sayfa yüklenince otomatik kontrol et
-        window.addEventListener('load', () => { checkAutoAnalysis(); });
+        window.addEventListener('load', () => { checkAutoAnalysis(); setInterval(checkAutoAnalysis, 60000); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAutoAnalysis(); });
 
         // Upload CSV
         async function uploadCSV() {
@@ -2803,7 +2851,7 @@
                     _uretilenOverrideKw = null;
                     _isitmaUretilenOverrideKw = null;
                     _isitmaUretimYontem = null;
-                    displayResults(result.recs_table);
+                    elleSonuc(result.recs_table);
                     mzPencereKapat('mzVeri');
                     showAlert('Analiz başarıyla tamamlandı!', 'success');
                 } else {
@@ -2835,7 +2883,7 @@
                     _uretilenOverrideKw = null;
                     _isitmaUretilenOverrideKw = null;
                     _isitmaUretimYontem = null;
-                    displayResults(result.recs_table);
+                    elleSonuc(result.recs_table);
                     mzPencereKapat('mzVeri');
                     showAlert('Analiz başarıyla tamamlandı!', 'success');
                 } else {
@@ -2850,7 +2898,11 @@
 
         // Display results
         function displayResults(tableData) {
+            const onceki = currentResults[MZ.sira];
             currentResults = tableData.rows || [];
+            // Yenilenince seçili ekipman seçili kalır (satır sırası skora göre değişir)
+            const yeniSira = onceki ? currentResults.findIndex(r => r.Asset === onceki.Asset && r.Location === onceki.Location) : -1;
+            MZ.sira = yeniSira < 0 ? null : yeniSira;
             const tbody = document.getElementById('resultsBody');
             tbody.innerHTML = '';
 
@@ -2933,7 +2985,7 @@
 
             document.getElementById('analizDisiAdet').textContent = currentResults.filter(mzAnalizDisi).length;
             document.getElementById('tutarsizAdet').textContent = currentResults.filter(r => r['Denetim']).length;
-            MZ.sira = null; MZ.grup = null;          // yeni analiz: en yüksek skorlu ekipmandan başla
+            if (MZ.sira === null) MZ.grup = null;    // ilk analiz: en yüksek skorlu ekipmandan başla
             filterResults(currentFilter);
         }
 
@@ -3729,7 +3781,10 @@
                 const lim = settingsLimits[key];
                 if (!lim) return;
                 const v = settings[key];
-                if (v < lim[0] || v > lim[1]) {
+                if (key === 'ANALIZ_PERIYOT_DK' && v % 5) {
+                    hatalar.push('Analiz sıklığı 5 dakika ve katları olmalı (ör. 5, 10, 15, 30, 60, 120)');
+                    keys.push(key);
+                } else if (v < lim[0] || v > lim[1]) {
                     hatalar.push(key + ': ' + v + ' aralık dışı (izin: ' + lim[0] + '–' + lim[1] + ')');
                     keys.push(key);
                 }

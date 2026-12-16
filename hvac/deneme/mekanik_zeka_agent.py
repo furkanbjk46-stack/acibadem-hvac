@@ -18,7 +18,7 @@ KONTROLLER
   watchdog          agent'ı başlatan watchdog hâlâ çalışıyor mu
   bakim_karti       bakım kartları yükleniyor mu, durumları geçerli mi, tek kart açılıyor mu
   ayarlar           ayarlar okunuyor mu, her ayar izin verilen aralıkta mı, Chiller/FCU ayarları
-  otomatik_analiz   2 saatlik AHU analizi zamanında mı; analiz edilen santral sayısı
+  otomatik_analiz   AHU analizi Ayarlar'daki sıklıkta mı; analiz edilen santral sayısı
   dis_hava          analiz gerçek dış havayla mı yapıldı (20 °C varsayılan değil)
   ahu_veri          santrallerden veri geliyor mu ("Veri Alınamadı" oranı)
   sensor_mantigi    sensör arızalı satır OPTİMAL sayılıyor mu (kural motoru hatası)
@@ -59,10 +59,9 @@ try:                           # Mekanik Zeka portu: ayar/portlar.json (yoksa 80
 except Exception:
     PORTAL = "http://127.0.0.1:8005"
 
-# 24.11.2026: analiz 2 saatte bir (cloud_sync._HVAC_PERIYOT_DK=120) ve 30 sn BACnet
-# beklemesiyle uzun sürebilir → bir tur + analiz süresi payı aşılırsa uyarı
-ANALIZ_DIKKAT_DK = 270
-ANALIZ_KRITIK_DK = 540
+# Gecikme sınırı Ayarlar'daki analiz sıklığından bulunur (ANALIZ_PERIYOT_DK): 30 sn BACnet
+# beklemesiyle analiz uzun sürebilir → iki tur + 30 dk pay aşılırsa uyarı, iki katı kritik
+ANALIZ_PAY_DK = 30
 VERI_YOK_ORAN = 0.20           # "Veri Alınamadı" santral oranı
 VERI_YOK_EN_AZ = 3
 DONMA_DOSYA = 4                # son kaç ham okuma karşılaştırılır
@@ -80,6 +79,18 @@ def _json_oku(o, *yol):
         raise Atla("%s yok" % "/".join(yol))
     with open(p, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _periyot_dk(o):
+    try:
+        import ahu_collector
+        return ahu_collector.analiz_periyot_dk(o.yol("configs", "hvac_settings.json"))
+    except Exception:
+        return 120
+
+
+def _dikkat_dk(o):
+    return 2 * _periyot_dk(o) + ANALIZ_PAY_DK
 
 
 def _zaman(m):
@@ -131,11 +142,11 @@ def k_otomatik_analiz(o):
         raise Atla("analiz zamanı okunamadı")
     dk = (o.simdi() - z).total_seconds() / 60
     cikti = []
-    if dk > ANALIZ_DIKKAT_DK:
+    if dk > _dikkat_dk(o):
         cikti.append(bulgu(
-            "otomatik_analiz", "gecikti", "kritik" if dk > ANALIZ_KRITIK_DK else "uyari", "Otomatik analiz",
+            "otomatik_analiz", "gecikti", "kritik" if dk > 2 * _dikkat_dk(o) else "uyari", "Otomatik analiz",
             "Otomatik AHU analizi %d dakikadır çalışmadı" % dk,
-            "2 saatte bir analiz", "son analiz: %s" % z.strftime("%d.%m.%Y %H:%M"),
+            "%d dakikada bir analiz (Ayarlar)" % _periyot_dk(o), "son analiz: %s" % z.strftime("%d.%m.%Y %H:%M"),
             tekrar_adimi="Mekanik Zeka → 'Son Otomatik Analizi Göster'; cloud_sync.log içinde 'HVAC AHU analizi'",
             olasi_yer="cloud_sync.py _heartbeat_loop (hvac_son_calisma.txt), ahu_collector.hvac_analiz_calistir"))
     if not d.get("ahu_sayisi") or not satirlar:
@@ -205,7 +216,10 @@ def k_donmus_ahu(o):
     klasor = o.yol("ahu_okuma_gecmis")
     if not os.path.isdir(klasor):
         raise Atla("ahu_okuma_gecmis yok")
-    dosyalar = sorted(f for f in os.listdir(klasor) if f.startswith("ahu_bacnet_") and f.endswith(".csv"))[-DONMA_DOSYA:]
+    dosyalar = sorted(f for f in os.listdir(klasor) if f.startswith("ahu_bacnet_") and f.endswith(".csv"))
+    # 5 dk'lık analizde ardışık okumalar birbirine çok yakın: en az 10 dk arayla seçilir
+    adim = max(1, -(-10 // _periyot_dk(o)))
+    dosyalar = dosyalar[::-1][::adim][:DONMA_DOSYA][::-1]
     if len(dosyalar) < DONMA_DOSYA:
         raise Atla("karşılaştırılacak %d okuma yok" % DONMA_DOSYA)
     okumalar = []
@@ -237,12 +251,12 @@ def k_talep_uretim(o):
     if z is None:
         raise Atla("grafik zamanı okunamadı")
     dk = (o.simdi() - z).total_seconds() / 60
-    if dk <= ANALIZ_DIKKAT_DK:
+    if dk <= _dikkat_dk(o):
         return []
     return [bulgu(
         "talep_uretim", "bayat", "uyari", "Talep / üretim grafiği",
         "Canlı talep/üretim grafiği %d dakikadır güncellenmiyor" % dk,
-        "her analizde (2 sa) yeni nokta", "son nokta: %s" % z.strftime("%d.%m.%Y %H:%M"),
+        "her analizde (%d dk) yeni nokta" % _periyot_dk(o), "son nokta: %s" % z.strftime("%d.%m.%Y %H:%M"),
         tekrar_adimi="Mekanik Zeka → Üretilen / Talep Edilen Soğutma grafiği",
         olasi_yer="ahu_collector.gecmis_kaydet (analiz çalışmıyor olabilir)")]
 
