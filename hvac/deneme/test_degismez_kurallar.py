@@ -49,7 +49,7 @@ def _uret(rnd):
                            round(rnd.uniform(0, 100), 1)])
 
     return {
-        "tip": rnd.choice(["AHU", "AHU", "AHU", "FCU", "Collector", "Chiller"]),
+        "tip": rnd.choice(["AHU", "AHU", "AHU", "Collector", "Chiller"]),
         "mod": rnd.choice(["AUTO", "AUTO", "", "COOLING", "HEATING", "Sogutma", "Isitma"]),
         "sat": t(8, 45), "supply": t(8, 45), "ret": t(12, 32), "room": t(12, 38),
         "setp": t(18, 26, 0.05), "inlet": t(4, 75), "outlet": t(4, 75),

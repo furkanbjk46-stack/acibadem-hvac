@@ -1321,15 +1321,14 @@ def hvac_analiz_calistir() -> dict | None:
     except Exception as _e:
         logger.warning("Ham BACnet debug Excel yazılamadı: %s", _e)
 
-    # Satırları oluştur (SAT yoksa AHU analiz edilemez)
-    rows = []
-    eksik = 0
+    # Satırları oluştur. Üflemesi okunamayan santral teşhis edilemez ama GİZLENMEZ: analiz
+    # dışı listesinde "üfleme okunamadı" diye görünür (16.12.2026). Talep hesabına girmez.
+    rows, uflemesiz = [], []
     for (ahu_adi, lokasyon), nokta_verileri in veriler.items():
-        if nokta_verileri.get("SAT (°C)") is None:
-            eksik += 1
-            continue
-        rows.append(_ahu_row_olustur(ahu_adi, lokasyon, nokta_verileri, outlet=outlet, inlet=inlet,
+        hedef = uflemesiz if nokta_verileri.get("SAT (°C)") is None else rows
+        hedef.append(_ahu_row_olustur(ahu_adi, lokasyon, nokta_verileri, outlet=outlet, inlet=inlet,
                                       outlet_heat=outlet_heat, inlet_heat=inlet_heat))
+    eksik = len(uflemesiz)
 
     # Merkezi ekipmanlar: Chiller, Isıtma Kolektörü, Kazan-1/2/3
     rows.extend(ek_ekipman_satirlari_olustur(outlet, inlet, outlet_heat, inlet_heat,
@@ -1360,7 +1359,7 @@ def hvac_analiz_calistir() -> dict | None:
     )
 
     # API'ye gönder
-    sonuc = analiz_gonder(rows, oat=oat, chiller_load_percent=uretim["ortalama_yuzde"])
+    sonuc = analiz_gonder(rows + uflemesiz, oat=oat, chiller_load_percent=uretim["ortalama_yuzde"])
     if sonuc:
         talep_kw = talep_hesapla(rows)
         isitma_talep_kw = talep_isitma_hesapla(rows)

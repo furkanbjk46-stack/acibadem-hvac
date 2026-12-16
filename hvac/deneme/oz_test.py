@@ -37,6 +37,7 @@ SONUC_DOSYASI = yollar.yol("configs/oz_test_sonuc.json", BURASI)
 TESTLER = [
     ("test_golden_mekanik_zeka.py", []),
     ("test_kural_katalogu.py", []),
+    ("test_saha_vakalari.py", []),
     ("test_kural_tutarliligi.py", []),
     ("test_mod_cozumu.py", []),
     ("test_kural_onceligi.py", ["400"]),

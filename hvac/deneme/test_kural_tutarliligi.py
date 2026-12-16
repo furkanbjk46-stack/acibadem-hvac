@@ -108,10 +108,10 @@ r = _analiz(_prof(mode="COOLING", sat=26.0, ret=23.0, setp=23.0, cv=60))
 c("soğutmada üfleme emişten sıcak → ΔT −3 (yön korunur)",
   r.delta_t is not None and abs(r.delta_t + 3.0) < 0.01, r.delta_t)
 
-# Su tarafı ΔT (FCU coil) de aynı mod kaynağını kullanır
-p = _prof(tip="FCU", sat=35.0, ret=22.0, inlet=60.0, outlet=50.0, hv=90, cv=0)
+# Su tarafı ΔT (kollektör) de aynı mod kaynağını kullanır
+p = _prof(tip="Collector", sat=35.0, ret=22.0, inlet=60.0, outlet=50.0, hv=90, cv=0)
 dt, _ = az.calculate_delta_t(p, az.determine_effective_mode(p))
-c("FCU AUTO ısıtma su ΔT = giriş − çıkış (+10)", dt is not None and abs(dt - 10.0) < 0.01, dt)
+c("kollektör AUTO ısıtma su ΔT = giriş − çıkış (+10)", dt is not None and abs(dt - 10.0) < 0.01, dt)
 dt_eski, _ = az.calculate_delta_t(p)            # mod verilmezse ESKİ davranış (geri uyum)
 c("mod verilmezse eski davranış korunur (geri uyum)", dt_eski is not None and abs(dt_eski + 10.0) < 0.01,
   dt_eski)
@@ -233,11 +233,9 @@ r = _analiz(_prof(mode="HEATING", room=32.7, setp=18.5, cv=0, hv=0))
 c("kapalı cihazda konfor sapması kritik üretmez",
   r.rule not in ("COMFORT_CONTROL_FAULT", "COMFORT_CAPACITY_FAULT"), r.rule)
 
-# Vana kapalıyken su durgundur: büyük su ΔT'si debi arızası değildir
-r = _analiz(_prof(tip="FCU", mode="HEATING", sat=24.8, inlet=64.5, outlet=10.4, cv=0, hv=0))
-c("ısıtma vanası kapalıyken LOW_FLOW_DETECTED üretilmez", r.rule != "LOW_FLOW_DETECTED", r.rule)
-r = _analiz(_prof(tip="FCU", mode="HEATING", sat=24.8, inlet=64.5, outlet=10.4, cv=0, hv=80))
-c("ısıtma vanası açıkken LOW_FLOW_DETECTED korunur", r.rule == "LOW_FLOW_DETECTED", r.rule)
+# FCU analizi kaldırıldı (16.12.2026): kuralları ne rehberde ne motorda kalmalı
+c("FCU kuralları rehberden çıktı",
+  not {"LOW_FLOW_DETECTED", "INSUFFICIENT_CAPACITY"} & set(mp.INSTRUCTION_GUIDE) and "TARGET_DT_FCU" not in mp.CONFIG)
 
 # ── 6) Çıkış denetimi: sonuç ekrana basılmadan önce denetlenir ──────────
 import kural_denetim

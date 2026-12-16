@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 GECERLI_ONEM = {"OPTIMAL", "INFO", "WARNING", "CRITICAL"}
 SESSIZ_KURALLAR = {"NORMAL", "IN_BAND", "STANDBY"}
 SOGUTMA_KURALLARI = {"NOT_COOLING", "COOL_EFF_LOW", "AIR_DT_LOW_COOL", "CHILLER_LOW_DT"}
+MERKEZI_KURALLAR = {"BAND_LOW", "BAND_HIGH", "IN_BAND", "CHILLER_BYPASS", "CHILLER_LOW_DT"}
 ISITMA_KURALLARI = {"NOT_HEATING", "HEAT_EFF_LOW"}
 KRITIK_SKOR = 7.0
 UYARI_SKOR = 6.0
@@ -75,7 +76,7 @@ def K06(r, p, az, rehber):
 
 def K07(r, p, az, rehber, effective_mode=None):
     """mod ile kural çelişmez (ısıtmada soğutma alarmı yok)"""
-    if getattr(p, "type", "") not in ("AHU", "FCU"):
+    if getattr(p, "type", "") != "AHU":
         return
     em = (effective_mode or "").upper()
     if not em:
@@ -88,7 +89,7 @@ def K07(r, p, az, rehber, effective_mode=None):
 
 def K08(r, p, az, rehber):
     """çalışmayan cihazda kritik alarm üretilmez"""
-    if getattr(p, "type", "") not in ("AHU", "FCU") or _calisiyor(p, az):
+    if getattr(p, "type", "") != "AHU" or _calisiyor(p, az):
         return
     if _vana(p, "cooling") < 0.5 and _vana(p, "heating") < 0.5 and r.severity == "CRITICAL":
         return f"cihaz çalışmıyor ama KRİTİK: {r.rule}"
@@ -143,7 +144,23 @@ def K16(r, p, az, rehber):
         return f"skor {r.score} ama önem {r.severity} ({r.rule})"
 
 
-KURALLAR = [K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11, K12, K14, K15, K16]
+def K17(r, p, az, rehber, effective_mode=None):
+    """ısıtmada (mahal setin altındayken) önerilen üfleme mahalden soğuk olamaz"""
+    em = (effective_mode or "").upper()
+    ret = p.temperatures.return_ if p.temperatures.return_ is not None else p.temperatures.room
+    st = p.temperatures.setpoint
+    if "HEAT" in em and r.recommended_sat is not None and None not in (ret, st) and ret < st and r.recommended_sat <= ret:
+        return f"ısıtmada öneri {r.recommended_sat} ≤ emiş {ret}"
+
+
+def K18(r, p, az, rehber):
+    """santral yalnız santral kurallarıyla, merkezi ekipman yalnız kendi kurallarıyla değerlendirilir"""
+    tip = getattr(p, "type", "")
+    if tip == "AHU" and r.rule in MERKEZI_KURALLAR:
+        return f"santrale merkezi ekipman kuralı uygulandı: {r.rule}"
+
+
+KURALLAR = [K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11, K12, K14, K15, K16, K17, K18]
 ACIKLAMA = {f.__name__: (f.__doc__ or "").strip() for f in KURALLAR}
 
 
@@ -158,7 +175,7 @@ def denetle(result, profile, analyzer=None, rehber=None,
     ihlaller = []
     for fn in KURALLAR:
         try:
-            if fn in (K07, K12):
+            if fn in (K07, K12, K17):
                 mesaj = fn(result, profile, analyzer, rehber, effective_mode=effective_mode)
             else:
                 mesaj = fn(result, profile, analyzer, rehber)

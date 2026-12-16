@@ -110,21 +110,17 @@ def build():
     rows = [
         ["TARGET_DT_AHU", "5.0°C", "AHU hedef ΔT (sogutma modu)",
          "Inlet/Outlet (coil su giris-cikis); yoksa Plant Supply/Return. AHU+sogutma+OAT varsa ±2°C OAT bias eklenir"],
-        ["TARGET_DT_FCU", "5.0°C", "FCU hedef ΔT (sogutma modu)",
-         "Inlet/Outlet (coil su) -> fallback Plant Supply/Return"],
         ["TARGET_DT_CHILLER", "5.0°C", "Chiller hedef ΔT",
          "Plant Supply/Return (chillerda Inlet/Outlet genelde yok)"],
         ["TARGET_DT_COLLECTOR", "3.0°C", "Kollektor (ana toplayici) hedef ΔT",
          "Plant Supply (°C) ve Plant Return (°C) - kollektor giris/cikis sicakliklari. delta_t = |Plant Return - Plant Supply|"],
         ["TARGET_DT_HEAT_EXCHANGER", "10.0°C", "Kazan hedef ΔT",
          "Kazan-1/2/3 giris/cikis su sicakliklari"],
-        ["TARGET_DT_HEAT", "15.0°C", "Isitma devresi (chiller haric, AHU/FCU disi tipler) hedef ΔT",
+        ["TARGET_DT_HEAT", "15.0°C", "Isitma devresi (chiller haric, AHU disi tipler) hedef ΔT",
          "Inlet/Outlet su sicakliklari, isitma modunda ΔT = Inlet - Outlet"],
-        ["(AHU/FCU isitma)", "10.0°C", "AHU/FCU coil isitma modunda hedef ΔT (ozel durum)",
-         "Inlet/Outlet, Mode = Heating"],
-        ["TOLERANCE_CRITICAL", "±2.0°C (kodda su an KULLANILMIYOR)", "ΔT, hedeften bu kadar saparsa kritik tolerans disi sayilir",
+        ["TOLERANCE_CRITICAL", "2.0°C", "Vana tam acikken ΔT hedefin bu kadar altina inerse DUSUK_ΔT_SORUNU",
          "Hesaplanan delta_t vs target_delta_t farki"],
-        ["TOLERANCE_NORMAL", "±3.0°C", "Normal tolerans bandi (BAND_LOW/BAND_HIGH/IN_BAND esigi - FCU)",
+        ["TOLERANCE_NORMAL", "±3.0°C", "Normal tolerans bandi (BAND_LOW/BAND_HIGH/IN_BAND esigi)",
          "Hesaplanan delta_t vs target_delta_t farki"],
     ]
     pdf.table(headers, rows, cw)
@@ -145,10 +141,6 @@ def build():
         ["SAT_COOLING_MIN / MAX", "15.0°C / 18.0°C",
          "SAT (°C) sahasi (ufleme sicakligi); sogutma modunda bu bandin disina cikarsa SAT_LOW/SAT_HIGH"],
         ["SAT_HEATING_MIN / MAX", "28.0°C / 31.0°C", "SAT (°C), isitma modunda"],
-        ["SAT_COOLING/HEATING_THRESHOLD", "±1.0°C", "SAT (°C) vs Set (°C) karsilastirmasi (set'ten sapma toleransi)"],
-        ["HEAT_SAT_LOW_THRESHOLD", "28.0°C",
-         "SAT (°C) - LOW_FLOW_DETECTED tetikleyicisi: ΔT (Inlet/Outlet, su) hedefi karsiliyor AMA SAT bu degerin altindaysa "
-         "-> su isiniyor ama havaya aktarilamiyor (debi/pompa supheli)"],
     ]
     pdf.table(headers2, rows2, cw2)
 
@@ -218,27 +210,25 @@ def build():
          "Start=KAPALI + basinc >20 Pa -> BMS disi lokal calistirma"],
         ["VERI_EKSIK", "5.0", "WARNING", "AHU",
          "SAT hedef disi + EMIS verisi yok -> teshis dogrulanamaz"],
-        ["SIMUL_HEAT_COOL", "10.0", "CRITICAL", "AHU + FCU", "Heat Valve (%) ve Cool Valve (%) >= %5"],
+        ["SIMUL_HEAT_COOL", "10.0", "CRITICAL", "Sadece AHU", "Heat Valve (%) ve Cool Valve (%) >= %5"],
         ["CHILLER_BYPASS", "9.0", "CRITICAL", "Sadece CHILLER", "Plant/Inlet-Outlet ΔT < 1.0°C"],
-        ["NOT_COOLING", "9.0", "CRITICAL", "AHU + FCU", "SAT (°C), Mode=Cooling, SAT > Set+tol, vana >=%70"],
-        ["NOT_HEATING", "9.0", "CRITICAL", "AHU + FCU", "SAT (°C), Mode=Heating, SAT < Set-tol, vana >=%70"],
-        ["LOW_FLOW_DETECTED", "8.0", "CRITICAL", "AHU + FCU (Chiller haric)",
-         "Inlet/Outlet ΔT >= 15°C VE SAT < 28°C (isitma modu; AHU haric)"],
-        ["INSUFFICIENT_CAPACITY", "6.0", "WARNING", "Sadece FCU",
-         "Room (°C) vs Set (°C) sapmasi + ilgili Valve (%) (>2°C sapma, vana >%80)"],
+        ["NOT_COOLING", "9.0", "CRITICAL", "Sadece AHU", "SAT (°C), Mode=Cooling, SAT > Set+tol, vana >=%70"],
+        ["NOT_HEATING", "9.0", "CRITICAL", "Sadece AHU", "SAT (°C), Mode=Heating, SAT < Set-tol, vana >=%70"],
         ["HEAT_EFF_LOW", "7.0", "CRITICAL", "Sadece AHU",
          "Heat Valve >=%90 + ufleme (SAT) < santral isitma siniri (yoksa SAT_HEATING_MIN) - SAT_TOLERANS"],
         ["COOL_EFF_LOW", "7.0", "CRITICAL", "Sadece AHU",
          "Cool Valve >=%90 + Approach (Supply-Inlet) > APPROACH_MAX (10°C)"],
         ["CHILLER_LOW_DT", "6.0", "WARNING", "Sadece CHILLER", "Plant/Inlet-Outlet ΔT < 3.0°C"],
         ["AIR_DT_LOW_COOL", "5.0", "WARNING", "Sadece AHU", "Cool Valve >=%90 ama hava ΔT < 3.0°C"],
-        ["LOW_DT_SYNDROME", "5.0", "WARNING", "AHU + FCU", "Ilgili Valve >=%90 ama ΔT <= 3.0°C"],
-        ["SAT_WARNING / HIGH / LOW", "5.0", "WARNING", "AHU + FCU (farkli esikler)", "SAT (°C) vs SAT_MIN/MAX bandi"],
+        ["LOW_DT_SYNDROME", "5.0", "WARNING", "Sadece AHU", "Ilgili Valve >=%90, ΔT <= DUSUK_DT_ESIGI VE ΔT < hedef - HEDEF_DT_KRITIK_TOLERANSI (ΔT hedefteyse verilmez)"],
+        ["SAT_WARNING / HIGH / LOW", "5.0", "WARNING", "Sadece AHU", "SAT (°C) vs SAT_MIN/MAX bandi"],
+        ["TALEP_DISI", "5.0", "WARNING", "Sadece AHU", "Soğutma vanası >= VANA_ESIĞI ama mahal setin >=0,5°C altında (ya da ısıtma vanası açık, mahal setin üstünde): gereksiz soğutma/ısıtma"],
+        ["SENSOR_FAULT", "3.0 / 5.0", "WARNING", "Sadece AHU", "Bakım kartında arızalı sensör ya da emiş sıcaklığı EMIS_MAKUL_MIN/MAX_C (10–35°C) dışında ve setten KONFOR_KRITIK_SAPMA kadar uzak"],
         ["HIGH_DT", "5.0", "WARNING", "Sadece AHU", "ΔT > target_delta_t + tolerans"],
         ["LOW_DT", "4.0", "WARNING", "Sadece AHU", "ΔT < target_delta_t - tolerans"],
-        ["COMFORT_OVERRIDE", "4.0", "WARNING", "AHU + FCU", "|Room - Set| > 3.0°C"],
-        ["BAND_LOW / BAND_HIGH", "3.0", "WARNING", "Sadece FCU", "ΔT vs target ± 3.0°C bandi"],
-        ["IN_BAND / NORMAL", "0.0", "OPTIMAL", "AHU + FCU", "ΔT bant icinde"],
+        ["COMFORT_OVERRIDE", "4.0", "WARNING", "Sadece AHU", "|Room - Set| > 3.0°C"],
+        ["BAND_LOW / BAND_HIGH", "3.0", "WARNING", "Chiller / kazan / kollektör", "ΔT vs target ± 3.0°C bandi"],
+        ["IN_BAND / NORMAL", "0.0", "OPTIMAL", "Tümü", "ΔT bant icinde"],
     ]
     # Sahanın gördüğü Türkçe kural kodları (kural_kodlari.py, 10.12.2026)
     from kural_kodlari import gorunen
@@ -248,7 +238,7 @@ def build():
     pdf.ln(3)
     pdf.note(
         "Cakisma onceliklendirmesi: Ayni cihazda birden fazla kuralin kosulu ayni anda saglanirsa, skoru daha yuksek olan kural "
-        "kazanir (orn. HEAT_EFF_LOW skor 7 > INSUFFICIENT_CAPACITY skor 6 -> HEAT_EFF_LOW gosterilir). "
+        "kazanir (orn. HEAT_EFF_LOW skor 7 > LOW_DT_SYNDROME skor 5 -> HEAT_EFF_LOW gosterilir). "
         "Bu onceliklendirme INSTRUCTION_GUIDE skor tablosuna gore otomatik yapilir; esit skorlarda onceden set edilen kural korunur."
     )
 

@@ -10,40 +10,11 @@ from .location_config import get_location_config
 class TemperatureCascadeRules:
     """
     Sıcaklık kademesi kuralları
-    Uçtan merkeze: FCU → Transfer → Chiller
+    Uçtan merkeze: Santral → Transfer → Chiller (FCU kuralları 16.12.2026'da kaldırıldı)
     """
     
     def __init__(self):
         self.config = get_location_config()
-    
-    def validate_fcu_set(self, set_temp: Optional[float]) -> Dict[str, Any]:
-        """FCU setpoint kontrolü (21-26°C band)"""
-        if set_temp is None:
-            return {"valid": True}
-        
-        min_set = self.config.get("rules.fcu.set_min", 21.0)
-        max_set = self.config.get("rules.fcu.set_max", 26.0)
-        
-        if set_temp < min_set:
-            return {
-                "valid": False,
-                "issue": "FCU Set Çok Düşük",
-                "current": set_temp,
-                "recommended": min_set,
-                "reason": "Oda fazla soğur, enerji israfı",
-                "saving_potential": "Yüksek"
-            }
-        elif set_temp > max_set:
-            return {
-                "valid": False,
-                "issue": "FCU Set Çok Yüksek",
-                "current": set_temp,
-                "recommended": max_set,
-                "reason": "Oda fazla ısınır, enerji israfı",
-                "saving_potential": "Yüksek"
-            }
-        
-        return {"valid": True}
     
     def validate_ahu_sat(self, sat: Optional[float], mode: str) -> Dict[str, Any]:
         """Santral üfleme sıcaklığı kontrolü"""
@@ -65,7 +36,7 @@ class TemperatureCascadeRules:
                 "issue": f"Santral Üfleme {'Isıtma' if is_heating else 'Soğutma'} İçin Optimal Değil",
                 "current": sat,
                 "recommended": target,
-                "reason": "FCU'lar fazla enerji tüketir",
+                "reason": "Üfleme sıcaklığı saha hedefinden uzak",
                 "saving_potential": "Orta"
             }
         
@@ -79,18 +50,10 @@ class TemperatureCascadeRules:
             return {"valid": True}
         
         is_heating = "HEAT" in mode.upper() if mode else False
-        is_fcu = "FCU" in equipment_type.upper()
-        
         if is_heating:
-            if is_fcu:
-                target = self.config.get("rules.fcu.transfer_heating", 50.0)
-            else:
-                target = self.config.get("rules.ahu.transfer_heating", 60.0)
+            target = self.config.get("rules.ahu.transfer_heating", 60.0)
         else:
-            if is_fcu:
-                target = self.config.get("rules.fcu.transfer_cooling", 15.0)
-            else:
-                target = self.config.get("rules.ahu.transfer_cooling", 13.0)
+            target = self.config.get("rules.ahu.transfer_cooling", 13.0)
         
         tolerance = self.config.get("tolerances.temperature", 2.0)
         
@@ -135,13 +98,6 @@ def check_field_experience_rules(equipment_data: Dict[str, Any]) -> list:
         else:
             mode = "COOLING"
     
-    # FCU set kontrolü
-    if "FCU" in eq_type.upper():
-        set_temp = equipment_data.get("Set (°C)")
-        result = rules.validate_fcu_set(set_temp)
-        if not result["valid"]:
-            issues.append(result)
-    
     # AHU SAT kontrolü
     if "AHU" in eq_type.upper():
         sat = equipment_data.get("SAT (°C)") or equipment_data.get("Supply (°C)")
@@ -150,7 +106,7 @@ def check_field_experience_rules(equipment_data: Dict[str, Any]) -> list:
             issues.append(result)
     
     # Transfer kontrolü
-    if "FCU" in eq_type.upper() or "AHU" in eq_type.upper():
+    if "AHU" in eq_type.upper():
         transfer = equipment_data.get("Inlet (°C)")
         result = rules.validate_transfer_temp(transfer, eq_type, mode)
         if not result["valid"]:

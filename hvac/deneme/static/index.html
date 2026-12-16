@@ -1307,7 +1307,7 @@
                     </div>
                     <div class="form-group">
                         <label>Tolerans (±°C)</label>
-                        <input type="number" id="tolNormal" step="0.1" value="3.0">
+                        <input type="number" id="tolNormal" step="0.1" placeholder="Boşsa Ayarlar'daki ΔT toleransı">
                     </div>
                 </div>
                 <div class="file-upload">
@@ -1430,10 +1430,6 @@
                             <input type="number" id="set_TARGET_AIR_DT_AHU_HEAT" step="0.5" min="1" max="20">
                         </div>
                         <div class="setting-item">
-                            <label>FCU</label>
-                            <input type="number" id="set_TARGET_DT_FCU" step="0.5" min="1" max="20">
-                        </div>
-                        <div class="setting-item">
                             <label>Chiller</label>
                             <input type="number" id="set_TARGET_DT_CHILLER" step="0.5" min="2" max="7">
                         </div>
@@ -1532,18 +1528,6 @@
                         <div class="setting-item">
                             <label>SAT Toleransı (°C)</label>
                             <input type="number" id="set_SAT_TOLERANS" step="0.5" min="0.5" max="5">
-                        </div>
-                        <div class="setting-item">
-                            <label>Isıtmada Düşük SAT Eşiği (°C)</label>
-                            <input type="number" id="set_HEAT_SAT_LOW_THRESHOLD" step="0.5" min="20" max="35">
-                        </div>
-                        <div class="setting-item">
-                            <label>SAT Soğutma Sapma Eşiği (°C)</label>
-                            <input type="number" id="set_SAT_COOLING_THRESHOLD" step="0.5" min="0.5" max="5">
-                        </div>
-                        <div class="setting-item">
-                            <label>SAT Isıtma Sapma Eşiği (°C)</label>
-                            <input type="number" id="set_SAT_HEATING_THRESHOLD" step="0.5" min="0.5" max="5">
                         </div>
                         <div class="setting-item">
                             <label>Varsayılan Hedef ΔT (°C)</label>
@@ -2071,27 +2055,6 @@
                     "Sensör arızası"
                 ]
             },
-            "LOW_FLOW_DETECTED": {
-                "severity": "CRITICAL",
-                "score": 8.0,
-                "title": "Düşük Debi / Pompa Basıncı",
-                "description": "Su tarafı ΔT yüksek (≥15°C) ama üfleme sıcaklığı düşük (<28°C). Su yeterince akmıyor.",
-                "steps": [
-                    "Pompa çalışıyor mu? Akım değerini kontrol edin",
-                    "Pompa basınç göstergelerini okuyun (giriş/çıkış)",
-                    "Filtre diferansiyel basıncını kontrol edin - tıkanık olabilir",
-                    "Balans vanalarını kontrol edin - kapalı olabilir",
-                    "Hava tutma olabilir - havalandırma vanalarını açın",
-                    "Debi ölçer varsa okumayı kontrol edin"
-                ],
-                "causes": [
-                    "Pompa arızası veya düşük devir",
-                    "Filtre tıkanıklığı",
-                    "Balans vanası kapalı",
-                    "Sistemde hava",
-                    "Boru tıkanıklığı"
-                ]
-            },
             "HEAT_EFF_LOW": {
                 "severity": "CRITICAL",
                 "score": 7.0,
@@ -2160,11 +2123,28 @@
                     "Evaporatör kirliliği"
                 ]
             },
+            "TALEP_DISI": {
+                "severity": "WARNING",
+                "score": 5.0,
+                "title": "Gereksiz Soğutma / Isıtma",
+                "description": "Vana açık ve santral çalışıyor ama mahalin buna ihtiyacı yok: mahal setin altındayken soğutuluyor ya da üstündeyken ısıtılıyor.",
+                "steps": [
+                    "Nem alma için bilerek soğutuluyor mu? (ameliyathane vb.) Öyleyse sorun yoktur",
+                    "Set değerini ve vananın hangi sıcaklığa göre açıldığını kontrol edin",
+                    "Vana BMS'te elle açık bırakılmış mı bakın",
+                    "Emiş sensörünü elle termometre ile karşılaştırın"
+                ],
+                "causes": [
+                    "Vana elle açık bırakılmış",
+                    "Set değeri otomasyonda farklı",
+                    "Nem alma çalışması"
+                ]
+            },
             "LOW_DT_SYNDROME": {
                 "severity": "WARNING",
                 "score": 5.0,
                 "title": "Düşük ΔT Sendromu",
-                "description": "Vana çok açık (≥90%) ama ΔT düşük (≤3.0°C). Coil'den geçen su ısınmıyor/soğumuyor.",
+                "description": "Vana tam açık ama hava ΔT'si hem düşük ΔT eşiğinin hem de hedefin altında. Serpantin ısı aktaramıyor.",
                 "steps": [
                     "Coil kirliliğini kontrol edin - temizlik gerekebilir",
                     "Bypass vanası kısmen açık olabilir",
@@ -2410,27 +2390,6 @@
                     "Vana kontrol sorunu",
                     "Su sıcaklığı yetersiz",
                     "Hava tarafı problemi"
-                ]
-            },
-            "INSUFFICIENT_CAPACITY": {
-                "severity": "WARNING",
-                "score": 7.0,
-                "title": "Yetersiz Kapasite",
-                "description": "Vana tam açık ama konfor sağlanamıyor. Sistem maksimum kapasitede çalışmasına rağmen oda konforu sağlanamıyor.",
-                "steps": [
-                    "Coil/eşanjör kapasitesini kontrol edin — yeterli mi?",
-                    "Su debisini artırın — balans vanası veya VFD ayarı",
-                    "Su sıcaklığını kontrol edin (soğutmada daha soğuk, ısıtmada daha sıcak gerekebilir)",
-                    "Coil temizliğini kontrol edin — kirli coil kapasiteyi düşürür",
-                    "Ek kapasite devreye alınabilir mi değerlendirin",
-                    "Setpoint'in gerçekçi olup olmadığını kontrol edin"
-                ],
-                "causes": [
-                    "Coil kapasitesi yetersiz",
-                    "Su debisi düşük",
-                    "Su sıcaklığı yetersiz",
-                    "Coil kirliliği",
-                    "Yük kapasiteden çok yüksek"
                 ]
             },
             "SEASONAL_CHILLER_TRANSITION": {
@@ -3506,7 +3465,7 @@
         }
 
         const MZ_TUR = {
-            'AHU': ['AHU Santralleri', 'wind', 'AHU'], 'FCU': ['FCU Üniteleri', 'fan', 'FCU'], 'CHILLER': ['Chiller Grubu', 'snowflake', 'Chiller'],
+            'AHU': ['AHU Santralleri', 'wind', 'AHU'], 'CHILLER': ['Chiller Grubu', 'snowflake', 'Chiller'],
             'COLLECTOR': ['Kazan ve Kolektör', 'fire', 'Kolektör'], 'HEAT EXCHANGER': ['Kazan ve Kolektör', 'fire', 'Kazan']
         };
         const MZ_RENK = { wind: '#0284c7', fan: '#059669', snowflake: '#0ea5e9', fire: '#eb6834', cog: '#64748b' };
@@ -3514,12 +3473,12 @@
         const mzMahal = row => String(row.Location || row.Mahal || '');
         const mzAd = row => String(row.Name || row.Asset || '');
 
-        // Gruplar sonuçtan çıkar (lokasyona özgü liste yok): AHU ve FCU mahal mahal, diğerleri türüne göre
+        // Gruplar sonuçtan çıkar (lokasyona özgü liste yok): AHU mahal mahal, diğerleri türüne göre
         function mzGruplar() {
             const g = new Map();
             currentResults.forEach((row, i) => {
                 if (!mzSuzgec(row)) return;
-                const [ad, simge] = mzTur(row), mahalli = /^(AHU|FCU)$/i.test(row.Type || '') && mzMahal(row);
+                const [ad, simge] = mzTur(row), mahalli = /^AHU$/i.test(row.Type || '') && mzMahal(row);
                 const anahtar = (mahalli ? mzMahal(row) + ' · ' : '') + ad;
                 if (!g.has(anahtar)) g.set(anahtar, { ad: anahtar, simge: simge, uye: [] });
                 g.get(anahtar).uye.push(i);
@@ -3572,7 +3531,7 @@
         function mzKart() {
             const kart = _mz('mzKart'), r = currentResults[MZ.sira];
             if (!r) { kart.className = 'mz-panel'; kart.innerHTML = '<div class="mz-bos">Ayrıntı için bir ekipman seçin.</div>'; return; }
-            const s = mzSinif(r), hava = /^(AHU|FCU)$/i.test(r.Type || ''), t = INSTRUCTION_DATA[r.Rule] || {};
+            const s = mzSinif(r), hava = /^AHU$/i.test(r.Type || ''), t = INSTRUCTION_DATA[r.Rule] || {};
             const rozet = r.Status === 'MAINTENANCE' ? String(r.Action || 'Bakımda').toLocaleUpperCase('tr-TR') : s === 'disi' ? 'ANALİZ DIŞI' : durumAdi(r.Severity || 'OPTIMAL');
             const mod = { HEATING: 'Isıtma', COOLING: 'Soğutma' }[String(r.Mode || '').toUpperCase()];
             const kaynak = { 'Supply/Return (Air)': 'üfleme / dönüş havası', 'Inlet/Outlet (Water)': 'giriş / çıkış suyu', 'Plant Supply/Return (Water)': 'tesis gidiş / dönüş suyu' }[r['DT Source']] || r['DT Source'];

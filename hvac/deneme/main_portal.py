@@ -53,19 +53,16 @@ CONFIG = {
     "TARGET_AIR_DT_AHU_HEAT": 10.0, # AHU hava ΔT hedefi (SAT-Return, ısıtma)
     "VALVE_THRESHOLD": 30.0,        # AHU vana minimum analiz eşiği (%) — 10.12.2026: 40→30 (kural listesi)
     "TARGET_DT_CHILLER": 5.0,
-    "TARGET_DT_FCU": 5.0,
     "TARGET_DT_COLLECTOR": 10.0,
     "TARGET_DT_HEAT_EXCHANGER": 10.0,  # 10.12.2026: 8→10 (kural listesi)
     "TARGET_DT_DEFAULT": 5.0,
-    "TARGET_DT_HEAT": 15.0,  # Gerçekçi ısıtma devresi ΔT eşiği (eski 25.0 LOW_FLOW_DETECTED'i erişilemez yapıyordu)
+    "TARGET_DT_HEAT": 15.0,  # Gerçekçi ısıtma devresi ΔT eşiği (eski 25.0)
 
     # Toleranslar
-    "TOLERANCE_CRITICAL": 2.0,
+    "TOLERANCE_CRITICAL": 2.0,  # vana tam açıkken ΔT hedefin bu kadar altına inerse "düşük ΔT sorunu"
     "TOLERANCE_NORMAL": 5.0,  # standart bant toleransı ±5°C (doküman ile eşit — G-2)
     
     # SAT analiz eşikleri
-    "SAT_COOLING_THRESHOLD": 1.0,
-    "SAT_HEATING_THRESHOLD": 1.0,
     "SAT_COOLING_MIN": 15.0,  # Soğutma için minimum SAT
     "SAT_COOLING_MAX": 18.0,  # Soğutma için maksimum SAT
     "SAT_HEATING_MIN": 27.0,  # Isıtma için minimum SAT
@@ -96,9 +93,6 @@ CONFIG = {
     "CHILLER_LOW_DT_THRESHOLD": 3.0,
     "SAT_TOLERANS": 3.0,  # SAT min/max eşiklerinde ± tolerans — 10.12.2026: 1→3 (kural listesi)
 
-    # Isıtma teşhis eşikleri
-    "HEAT_SAT_LOW_THRESHOLD": 27.0,
-    
     # OAT bias (soğuk havada hedef ΔT düşer, sıcak havada artar — AHU için)
     "OAT_BIAS_MAX": 2.0,
     
@@ -127,6 +121,10 @@ CONFIG = {
     "SENSOR_VALID_MIN_C": 1.0,        # üfleme/emiş geçerli alt sınır (0 = tipik arıza)
     "SENSOR_VALID_MAX_C": 50.0,       # geçerli üst sınır (100 = tipik arıza)
     "MANUAL_SUPPRESS_HOURS": 24,      # elle OK'a çekme = bu kadar saat susturma
+    # Emiş (iç ortam dönüş havası) bu aralığın dışında VE setten konfor kritik sapmasından
+    # uzaksa değer inandırıcı sayılmaz: emişe dayanan teşhis üretilmez (16.12.2026).
+    "EMIS_MAKUL_MIN_C": 10.0,
+    "EMIS_MAKUL_MAX_C": 35.0,
     "DEBOUNCE_OKUMA": 2,              # kapı durumu değişimi için ardışık aynı okuma
     "DUZELME_OKUMA": 3,               # sensör 'düzeldi' için ardışık geçerli okuma
     "TAKILI_OKUMA": 12,               # takılı sensör şüphesi (~6 saat)
@@ -219,7 +217,8 @@ def _nokta_var(location: str, name: str) -> dict:
             veri = {}
             for p in konfig:
                 k = (p.get("lokasyon", ""), p.get("ahu_adi", ""))
-                s = veri.setdefault(k, {"basinc": False, "sat": False, "return": False, "start": False})
+                s = veri.setdefault(k, {"basinc": False, "sat": False, "return": False, "start": False,
+                                        "sogutma": False, "isitma": False})
                 t = p.get("nokta_tipi", "")
                 if t.startswith("Basınç"):
                     s["basinc"] = True
@@ -229,12 +228,18 @@ def _nokta_var(location: str, name: str) -> dict:
                     s["return"] = True
                 elif t == "Start/Stop":
                     s["start"] = True
+                elif t.startswith("Cool Valve"):
+                    s["sogutma"] = True
+                elif t.startswith("Heat Valve"):
+                    s["isitma"] = True
             _NOKTA_SETI_CACHE["mtime"] = mt
             _NOKTA_SETI_CACHE["veri"] = veri
         return _NOKTA_SETI_CACHE["veri"].get(
-            (location, name), {"basinc": False, "sat": True, "return": True, "start": False})
+            (location, name), {"basinc": False, "sat": True, "return": True, "start": False,
+                "sogutma": True, "isitma": True})
     except Exception:
-        return {"basinc": False, "sat": True, "return": True, "start": False}
+        return {"basinc": False, "sat": True, "return": True, "start": False,
+                "sogutma": True, "isitma": True}
 AHU_TASARIM_KAPASITE_FILE = yollar.yol("configs/ahu_tasarim_kapasiteleri.json", os.path.dirname(__file__))
 AHU_TASARIM_ISITMA_KAPASITE_FILE = yollar.yol("configs/ahu_tasarim_isitma_kapasiteleri.json", os.path.dirname(__file__))
 CHILLER_FCU_AYARLAR_FILE = yollar.yol("configs/chiller_fcu_ayarlari.json", os.path.dirname(__file__))
@@ -426,7 +431,7 @@ INSTRUCTION_GUIDE = {
         "severity": "CRITICAL",
         "score": 9.0,
         "title": "Üfleme Soğutmuyor",
-        "description": "Soğutma modunda üfleme sıcaklığı (SAT) hedefin belirgin üstünde. AHU tetiği: SAT > 18°C + tolerans ve ilgili vana ≥%70 açık. FCU tetiği: SAT oda/dönüş sıcaklığından yüksek. Sistem soğutma yapamıyor.",
+        "description": "Soğutma modunda üfleme sıcaklığı (SAT) hedefin belirgin üstünde. AHU tetiği: SAT > 18°C + tolerans ve ilgili vana ≥%70 açık. Sistem soğutma yapamıyor.",
         "steps": [
             "Üfleme sıcaklığını kontrol edin - oda sıcaklığından düşük olmalı",
             "Soğutma vanası açık mı kontrol edin",
@@ -449,7 +454,7 @@ INSTRUCTION_GUIDE = {
         "severity": "CRITICAL",
         "score": 9.0,
         "title": "Üfleme Isıtmıyor",
-        "description": "Isıtma modunda üfleme sıcaklığı (SAT) hedefin belirgin altında. AHU tetiği: SAT < 28°C − tolerans ve ilgili vana ≥%70 açık. FCU tetiği: SAT oda/dönüş sıcaklığından düşük. Sistem ısıtma yapamıyor.",
+        "description": "Isıtma modunda üfleme sıcaklığı (SAT) hedefin belirgin altında. AHU tetiği: SAT < 28°C − tolerans ve ilgili vana ≥%70 açık. Sistem ısıtma yapamıyor.",
         "steps": [
             "Üfleme sıcaklığını kontrol edin - oda sıcaklığından yüksek olmalı",
             "Isıtma vanası açık mı kontrol edin",
@@ -506,27 +511,6 @@ INSTRUCTION_GUIDE = {
             "Soğutucu gaz kaçağı",
             "Evaporatör tıkanıklığı",
             "Sensör arızası"
-        ]
-    },
-    "LOW_FLOW_DETECTED": {
-        "severity": "CRITICAL",
-        "score": 8.0,
-        "title": "Düşük Debi / Pompa Basıncı",
-        "description": "Isıtma modunda su tarafı ΔT yüksek (≥15°C) ama üfleme sıcaklığı düşük (<28°C). Su ısınıyor ama havaya aktarılamıyor — su yeterince akmıyor. (AHU hariç: FCU coil / Kazan / Kolektör)",
-        "steps": [
-            "Pompa çalışıyor mu? Akım değerini kontrol edin",
-            "Pompa basınç göstergelerini okuyun (giriş/çıkış)",
-            "Filtre diferansiyel basıncını kontrol edin - tıkanık olabilir",
-            "Balans vanalarını kontrol edin - kapalı olabilir",
-            "Hava tutma olabilir - havalandırma vanalarını açın",
-            "Debi ölçer varsa okumayı kontrol edin"
-        ],
-        "causes": [
-            "Pompa arızası veya düşük devir",
-            "Filtre tıkanıklığı",
-            "Balans vanası kapalı",
-            "Sistemde hava",
-            "Boru tıkanıklığı"
         ]
     },
     "HEAT_EFF_LOW": {
@@ -601,7 +585,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "Düşük ΔT Sendromu",
-        "description": "İlgili vana çok açık (≥90%) ama ΔT düşük (≤3.0°C). Coil ısı aktaramıyor. (Not: AHU'da ΔT hava ΔT'sidir — SAT/Return; diğer tiplerde su ΔT'si.)",
+        "description": "İlgili vana tam açık ama hava ΔT'si (üfleme–emiş) hem düşük ΔT eşiğinin hem de hedefin altında. Serpantin ısı aktaramıyor. ΔT hedefteyse bu uyarı verilmez.",
         "steps": [
             "Coil kirliliğini kontrol edin - temizlik gerekebilir",
             "Bypass vanası kısmen açık olabilir",
@@ -859,26 +843,6 @@ INSTRUCTION_GUIDE = {
             "PID/kontrol döngüsü ayarlarını ve manuel override olup olmadığını kontrol edin"
         ],
     },
-    "INSUFFICIENT_CAPACITY": {
-        "severity": "WARNING",
-        "score": 6.0,
-        "title": "Yetersiz Kapasite",
-        "description": "Vana >%80 açık ama konfor sağlanamıyor (oda-set sapması >2°C). Kapasite yetersiz.",
-        "steps": [
-            "Eşanjör/coil kapasitesini kontrol edin",
-            "Su debisini artırın",
-            "Su sıcaklığını kontrol edin (soğutmada daha soğuk, ısıtmada daha sıcak)",
-            "Ek kapasite gerekebilir",
-            "Coil temizliğini kontrol edin"
-        ],
-        "causes": [
-            "Coil kapasitesi yetersiz",
-            "Su debisi düşük",
-            "Su sıcaklığı yetersiz",
-            "Coil kirli",
-            "Yük çok yüksek"
-        ]
-    },
     "SEASONAL_CHILLER_TRANSITION": {
         "severity": "CRITICAL",
         "score": 8.0,
@@ -1112,18 +1076,38 @@ INSTRUCTION_GUIDE = {
             "Sensör/sinyal hatası"
         ]
     },
+    "TALEP_DISI": {
+        "severity": "WARNING",
+        "score": 5.0,
+        "title": "Gereksiz Soğutma / Isıtma",
+        "description": "Vana açık ve santral çalışıyor ama mahalin buna ihtiyacı yok: mahal set sıcaklığının altındayken soğutuluyor ya da üstündeyken ısıtılıyor. Enerji boşa harcanır, konfor bozulur.",
+        "steps": [
+            "Nem alma için bilerek soğutuluyor mu? (ameliyathane vb.) Öyleyse sorun yoktur",
+            "Set değerini ve otomasyonun hangi sıcaklığa göre vanayı açtığını kontrol edin",
+            "Vana BMS'te elle (manuel) açık bırakılmış mı bakın",
+            "Vana gerçekten o konumda mı, sahada doğrulayın",
+            "Emiş sensörünü elle termometre ile karşılaştırın"
+        ],
+        "causes": [
+            "Vana elle açık bırakılmış",
+            "Set değeri otomasyonda farklı",
+            "Nem alma çalışması",
+            "Vana aktüatörü takılı"
+        ]
+    },
     "SENSOR_FAULT": {
         "severity": "WARNING",
         "score": 3.0,
         "title": "Sensör Arızalı - Analiz Kısıtlı",
-        "description": "Bakım kartında üfleme/emiş sensörü FAULTY işaretli. Bu sensöre dayanan alarmlar güvenilmez olacağı için bastırıldı; satırda bakım notu görünür.",
+        "description": "Bakım kartında üfleme/emiş sensörü arızalı işaretli ya da emiş sıcaklığı bir iç ortam için inandırıcı değil (ör. 8 °C veya 38 °C). Bu sensöre dayanan alarmlar güvenilmez olacağı için bastırıldı; nedeni satırda yazar.",
         "steps": [
             "Arızalı sensörü değiştirin veya kalibre edin",
             "Onarım sonrası bakım kartında bileşeni OK yapın — analiz tam kapsamda devam eder",
             "Sensör arızası süresince cihazı sahada gözle takip edin"
         ],
         "causes": [
-            "Sensör arızası (bakım kartında kayıtlı)"
+            "Sensör arızası (bakım kartında kayıtlı)",
+            "Emiş sensörü dış/taze hava tarafında ya da yanlış noktaya bağlı"
         ]
     }
 }
@@ -1535,9 +1519,6 @@ class HVACAnalyzer:
             # AHU: hava ΔT hedefi (SAT-Return)
             if eq_type == EquipmentType.AHU:
                 return self.config["TARGET_AIR_DT_AHU_HEAT"]
-            # FCU ısıtma coil'i için su-bazlı düşük ΔT (10°C)
-            elif eq_type == EquipmentType.FCU:
-                return 10.0
             # Heat exchanger için
             elif eq_type == EquipmentType.HEAT_EXCHANGER:
                 return 8.0
@@ -1570,8 +1551,6 @@ class HVACAnalyzer:
             return self.config["TARGET_AIR_DT_AHU_COOL"] + oat_bias  # emiş yoksa fallback
         elif eq_type == EquipmentType.CHILLER:
             return self.config["TARGET_DT_CHILLER"]
-        elif eq_type == EquipmentType.FCU:
-            return self.config.get("TARGET_DT_FCU") or self.config.get("TARGET_DT_DEFAULT", 5.0)
         elif eq_type == EquipmentType.COLLECTOR:
             return self.config["TARGET_DT_COLLECTOR"]
         elif eq_type == EquipmentType.HEAT_EXCHANGER:
@@ -1579,229 +1558,112 @@ class HVACAnalyzer:
         else:
             return self.config["TARGET_DT_DEFAULT"]
     
-    def analyze_sat_status(self, profile: EquipmentProfile,
-                           effective_mode: Optional[str] = None) -> str:
-        """Analyze SAT (Supply Air Temperature) status.
-        
-        IMPORTANT: Vana açıklığı düşükken (<%40) SAT beklenen değerlerin altında olması normaldir.
-        Bu durumda uyarı vermemeli ve mod ataması yapmamalı, çünkü vana düşükken doğru üfleme değeri alınamaz.
-        """
-        sat = profile.temperatures.sat
-        
-        # Room yoksa Return'ü kullan (özellikle AHU'lar için)
-        rat = profile.temperatures.room
-        if rat is None:
-            rat = profile.temperatures.return_
-        
-        setpoint = profile.temperatures.setpoint
-        
-        # SAT veya Setpoint eksikse analiz yapılamaz
-        if sat is None or setpoint is None:
-            return "NO DATA"
-        
-        # =================== VANA EŞİK KONTROLÜ ===================
-        # Vana açıklığı eşik altında ise SAT analizi yapılamaz
-        # Çünkü vana düşükken doğru üfleme değeri alınamaz
-        VALVE_THRESHOLD = self.config["VALVE_THRESHOLD"]
-        
-        # Vana değerlerini al
-        heating_valve = profile.valves.heating if profile.valves.heating is not None else 0.0
-        cooling_valve = profile.valves.cooling if profile.valves.cooling is not None else 0.0
-        
-        # Her iki vana da <%40 ise analiz yapılamaz
-        if heating_valve < VALVE_THRESHOLD and cooling_valve < VALVE_THRESHOLD:
-            return "VALVE LOW"
-        
-        # Mod TEK KAYNAKTAN gelir: determine_effective_mode (talep esaslı).
-        # Eskiden burada vanaya bakılıp ayrı bir mod kararı üretiliyordu; motor
-        # "mod soğutma" derken bu fonksiyon "ısıtma" deyip NOT_HEATING üretiyordu.
-        if effective_mode:
-            is_heating = "HEAT" in effective_mode.upper()
-        else:
-            is_heating = self.utils.is_heating_mode(profile.mode)
-            if profile.mode and profile.mode.upper() == "AUTO":
-                if heating_valve > cooling_valve and heating_valve >= VALVE_THRESHOLD:
-                    is_heating = True
-                elif cooling_valve > heating_valve and cooling_valve >= VALVE_THRESHOLD:
-                    is_heating = False
+    def _emis_supheli(self, profile: EquipmentProfile) -> bool:
+        """Emiş sıcaklığı bir iç ortam için inandırıcı mı? (16.12.2026)
 
-        # İlgili vana kontrolü
-        valve_pct = heating_valve if is_heating else cooling_valve
+        Sensör aralığı (1–50 °C) içinde olsa da 7,9 °C ya da 38 °C dönüş havası mahal
+        sıcaklığı olamaz: sensör dış hava tarafında ya da yanlış noktadadır. Bu değerle
+        "konfor sağlanamıyor" / "ters ΔT" KRİTİK'i üretiliyordu."""
+        emis = profile.temperatures.return_ if profile.temperatures.return_ is not None else profile.temperatures.room
+        if emis is None or self.classify_equipment_type(profile.type) != EquipmentType.AHU:
+            return False
+        if self.config.get("EMIS_MAKUL_MIN_C", 10.0) <= emis <= self.config.get("EMIS_MAKUL_MAX_C", 35.0):
+            return False
+        st = profile.temperatures.setpoint
+        return st is None or abs(emis - st) > self.config["COMFORT_CRITICAL_DEPARTURE"]
 
-        # İlgili vana düşükse analiz yapılamaz
-        if valve_pct < VALVE_THRESHOLD:
-            return "VALVE LOW"
-
-        # KISMİ YÜK: vana "Yüksek Vana Eşiği"ne ulaşmadan üflemenin hedefe
-        # varmasını beklemek yanlış alarm üretir (AHU yolundaki kural ile aynı).
-        if valve_pct < float(self.config.get("HIGH_VALVE_THRESHOLD", 90)):
-            return "KISMI_YUK"
-        # =============================================================
-        
-        # Room/Return yoksa sadece SAT vs Setpoint karşılaştır
-        if rat is None:
-            # Basit kontrol: SAT, Setpoint'e yakın mı?
-            diff = abs(sat - setpoint)
-            if diff <= 3.0:
-                return "OPTIMAL"
-            else:
-                return "CHECK REQUIRED"
-        
-        if is_heating:
-            if sat < rat:
-                return "NOT HEATING"
-            elif sat < (setpoint - self.config["SAT_HEATING_THRESHOLD"]):
-                return "INSUFFICIENT HEATING"
-            else:
-                return "OPTIMAL"
-        else:  # Cooling mode
-            if sat > rat:
-                return "NOT COOLING"
-            elif sat > (setpoint + self.config["SAT_COOLING_THRESHOLD"]):
-                return "INSUFFICIENT COOLING"
-            else:
-                return "OPTIMAL"
-    
-    def calculate_recommended_sat(self, profile: EquipmentProfile, 
+    def calculate_recommended_sat(self, profile: EquipmentProfile,
                                   sat_status: str,
                                   approach_supply: Optional[float],
                                   rule: str,
                                   effective_mode: str = None) -> Optional[float]:
+        """Önerilen üfleme sıcaklığı (yalnız AHU). Öneri yoksa None.
+
+        Soğutma: üfleme soğutma bandına (SAT_COOLING_MIN–MAX) indirilir.
+        Isıtma : yalnız mahal setin altındaysa ve üfleme santralin ısıtma bandına
+                 çıkmamışsa üfleme YÜKSELTİLİR; öneri her zaman mahalden ve setten
+                 sıcaktır. (16.12.2026'ya kadar mahal üşürken üflemeyi düşürmeyi ya da
+                 mahalden soğuk üflemeyi önerebiliyordu.)
         """
-        Calculate recommended SAT based on current conditions.
-        
-        Logic:
-        - If SAT is too high (cooling mode): Recommend lowering to 15-18°C range
-        - If SAT is too low (heating mode): Recommend raising to 28-35°C range
-        - If approach is poor: Recommend adjusting SAT
-        - If NORMAL/OPTIMAL: No recommendation (return None)
-        - If AMBIGUOUS: No recommendation (return None)
-        """
-        # Only recommend for AHU/FCU (equipment with SAT control)
-        eq_type = self.classify_equipment_type(profile.type)
-        if eq_type not in [EquipmentType.AHU, EquipmentType.FCU]:
+        if self.classify_equipment_type(profile.type) != EquipmentType.AHU:
             return None
-        
         current_sat = profile.temperatures.sat
         if current_sat is None:
             return None
-        
-        # AMBIGUOUS veya UNKNOWN modda öneri üretme
         if effective_mode and effective_mode.upper() in ["AMBIGUOUS", "UNKNOWN"]:
             return None
-        
-        # Don't recommend if system is working well
-        if rule in ["NORMAL", "IN_BAND"] and sat_status == "OPTIMAL":
+        if rule in ("NORMAL", "IN_BAND", "TALEP_DISI", "VERI_EKSIK", "SENSOR_FAULT"):
             return None
-        
-        # effective_mode varsa onu kullan; yoksa profile.mode'dan tahmin et
+
         if effective_mode:
             is_heating = "HEAT" in effective_mode.upper()
         else:
             is_heating = self.utils.is_heating_mode(profile.mode)
-        
-        # Get target SAT ranges from config
+
         sat_cool_min = self.config.get("SAT_COOLING_MIN", 15.0)
         sat_cool_max = self.config.get("SAT_COOLING_MAX", 18.0)
         sat_heat_min = self.config.get("SAT_HEATING_MIN", 27.0)
         sat_heat_max = self.config.get("SAT_HEATING_MAX", 30.0)
 
-        # Cooling mode recommendations
         if not is_heating:
-            # SAT too high - recommend target = soğutma bandı orta noktası (15-18 → 16.5°C)
-            if rule == "NOT_COOLING" or sat_status == "NOT_COOLING":
-                return (sat_cool_min + sat_cool_max) / 2  # orta nokta (15+18)/2 = 16.5°C
-            elif rule == "SAT_LOW" or "SAT Düşük" in str(sat_status):
-                # SAT too low - recommend bant orta noktası (16.5°C)
+            if rule in ("NOT_COOLING", "SAT_LOW") or sat_status == "NOT_COOLING":
                 return (sat_cool_min + sat_cool_max) / 2
-            elif rule == "COOL_EFF_LOW":
+            if rule == "COOL_EFF_LOW":
                 return current_sat - 2.0 if current_sat > sat_cool_max else None
-            elif approach_supply and approach_supply > 7.0:
-                return max(current_sat - 2.0, sat_cool_min)
+            # Yaklaşım yalnız soğutma suyu dolaşırken anlamlıdır (kışın ısıtma vanasıyla
+            # ılıtılan taze havada su sıcaklığı ısıtma suyudur).
+            if approach_supply and approach_supply > 7.0 and (profile.valves.cooling or 0) >= 0.5:
+                _aday = max(current_sat - 2.0, sat_cool_min)
+                return _aday if _aday < current_sat else None
+            return None
 
-        # Heating mode recommendations
+        if rule in ("NOT_HEATING", "SAT_HIGH") or sat_status == "NOT_HEATING":
+            return (sat_heat_min + sat_heat_max) / 2
+        set_point = profile.temperatures.setpoint
+        mahal = profile.temperatures.room if profile.temperatures.room is not None else profile.temperatures.return_
+        if set_point is None or mahal is None or self._emis_supheli(profile) or mahal > set_point - 0.5:
+            return None                     # mahal sette / bilinmiyor: yükseltme önerilmez
+        _alt = _ahu_sat_limit(profile.location, profile.name, "heating")
+        _alt = (_alt if _alt is not None else sat_heat_min) - self.config.get("SAT_TOLERANS", 3.0)
+        if current_sat >= _alt:
+            return None                     # üfleme zaten ısıtma bandında; sorun üfleme seti değil
+        return round(min(max(current_sat + 3.0, set_point + 2.0), sat_heat_max), 1)
+
+    def _serpantin_suyu(self, profile: EquipmentProfile, isitma: bool) -> Tuple[Optional[float], Optional[float]]:
+        """AHU serpantininin (giren, çıkan) su sıcaklığı. Kollektör satırlarında Inlet = dönüş,
+        elle yüklenen dosyada Inlet = serpantin girişi olabilir; fizik tek: ısıtmada giren su
+        sıcak olandır, soğutmada soğuk olan."""
+        su = [x for x in (profile.temperatures.inlet, profile.temperatures.outlet) if x is not None]
+        if len(su) < 2:
+            return profile.temperatures.inlet, profile.temperatures.outlet
+        return (max(su), min(su)) if isitma else (min(su), max(su))
+
+    def calculate_approach(self, profile: EquipmentProfile, plant_supply: Optional[float], plant_return: Optional[float],
+                           effective_mode: Optional[str] = None) -> Tuple[Optional[float], Optional[float]]:
+        """Serpantin yaklaşımı (hava – su). Soğutma: üfleme − giren su, emiş − çıkan su.
+        Isıtma: giren su − üfleme, çıkan su − emiş. Doğru yönde sonuç her zaman pozitiftir.
+
+        Hangi serpantinin çalıştığı AÇIK VANADAN gelir (kışın soğutma talebinde de taze hava
+        ısıtma vanasıyla ılıtılır); vanalar eşitse moda bakılır. Eskiden ham moda ("")
+        bakılıyor, ısıtan her santralde yaklaşım ters işaretle (−50) çıkıyordu."""
+        t = profile.temperatures
+        supply_air = t.supply if t.supply is not None else t.sat
+        return_air = t.return_ if t.return_ is not None else t.room
+        heat_v, cool_v = profile.valves.heating or 0, profile.valves.cooling or 0
+        if heat_v != cool_v:
+            isitma = heat_v > cool_v
         else:
-            set_point = profile.temperatures.setpoint
+            isitma = self._isitma_modunda(profile, effective_mode)
+        if self.classify_equipment_type(profile.type) == EquipmentType.AHU:
+            water_in, water_out = self._serpantin_suyu(profile, isitma)
+        else:
+            water_in, water_out = t.inlet, t.outlet
+        water_in = water_in if water_in is not None else plant_supply
+        water_out = water_out if water_out is not None else plant_return
+        yon = 1 if isitma else -1
+        return (yon * (water_in - supply_air) if supply_air is not None and water_in is not None else None,
+                yon * (water_out - return_air) if return_air is not None and water_out is not None else None)
 
-            # SAT zaten setpoint üzerindeyse öneri yönü tersine: düşür
-            if set_point is not None and current_sat > set_point:
-                return max(round(set_point - 1.0, 1), sat_cool_max)
-
-            # SAT too low - recommend target (middle of sat_heat_min - sat_heat_max)
-            if rule == "NOT_HEATING" or sat_status == "NOT_HEATING":
-                return (sat_heat_min + sat_heat_max) / 2
-            elif rule == "SAT_HIGH":
-                # SAT too high - recommend middle of heating range
-                return (sat_heat_min + sat_heat_max) / 2
-            elif rule == "HEAT_EFF_LOW":
-                return current_sat + 3.0 if current_sat < sat_heat_min else None
-            elif approach_supply and approach_supply < -5.0:
-                return min(current_sat + 3.0, sat_heat_max)
-        
-        return None
-    
-    def calculate_approach(self, profile: EquipmentProfile, plant_supply: Optional[float], plant_return: Optional[float]) -> Tuple[Optional[float], Optional[float]]:
-        """Calculate coil *approach* using AIR vs WATER.
-
-        - Supply/Return = AIR (AHU discharge/return air)
-        - Inlet/Outlet = WATER (coil water entering/leaving)
-
-        Cooling (default): 
-          Approach_Supply = SupplyAir - WaterIn
-          Approach_Return = ReturnAir - WaterOut
-        Heating:
-          Approach_Supply = WaterIn - SupplyAir
-          Approach_Return = WaterOut - ReturnAir
-        """
-        supply_air = profile.temperatures.supply
-        if supply_air is None:
-            supply_air = profile.temperatures.sat
-
-        return_air = profile.temperatures.return_
-        if return_air is None:
-            return_air = profile.temperatures.room
-
-        # Water temperatures - SADECE gerçek değerleri kullan, 0 fallback YOK
-        water_in = profile.temperatures.inlet if profile.temperatures.inlet is not None else plant_supply
-        water_out = profile.temperatures.outlet if profile.temperatures.outlet is not None else plant_return
-
-        approach_supply = None
-        approach_return = None
-
-        # Heating mode detection - AUTO modda vana pozisyonuna göre belirle
-        is_heating = self.utils.is_heating_mode(profile.mode)
-        
-        # ========== VANA EŞİK KONTROLÜ ==========
-        # Vana eşik altında ise mod ataması yapılmaz - doğru üfleme değeri alınamaz
-        VALVE_THRESHOLD = self.config["VALVE_THRESHOLD"]
-        heating_valve = profile.valves.heating if profile.valves.heating is not None else 0
-        cooling_valve = profile.valves.cooling if profile.valves.cooling is not None else 0
-        
-        # Her iki vana da <%40 ise mod belirsiz
-        valves_too_low = (heating_valve < VALVE_THRESHOLD and cooling_valve < VALVE_THRESHOLD)
-        # ===========================================
-        
-        # AUTO modda vana pozisyonuna bak (sadece vanalar yeterliyse)
-        if profile.mode and profile.mode.upper() == "AUTO" and not valves_too_low:
-            # Hangi vana daha açık?
-            if heating_valve > cooling_valve and heating_valve >= VALVE_THRESHOLD:
-                is_heating = True
-            elif cooling_valve > heating_valve and cooling_valve >= VALVE_THRESHOLD:
-                is_heating = False
-            # Eşitse mevcut is_heating değeri kalır
-
-        # Approach hesapla - SADECE her iki değer de varsa
-        if supply_air is not None and water_in is not None:
-            approach_supply = (water_in - supply_air) if is_heating else (supply_air - water_in)
-        # Eğer water_in None ise approach None kalır (0 kullanma!)
-
-        if return_air is not None and water_out is not None:
-            approach_return = (water_out - return_air) if is_heating else (return_air - water_out)
-        # Eğer water_out None ise approach None kalır (0 kullanma!)
-
-        return approach_supply, approach_return
-
-    
     def calculate_departure(self, profile: EquipmentProfile) -> Optional[float]:
         """Calculate room-setpoint departure for comfort analysis."""
         if profile.temperatures.room is None or profile.temperatures.setpoint is None:
@@ -1839,10 +1701,17 @@ class HVACAnalyzer:
         
         return plant_supply, plant_return
     
-    def check_special_conditions(self, profile: EquipmentProfile, delta_t: Optional[float], effective_mode: str = None) -> Dict[str, Any]:
+    def check_special_conditions(self, profile: EquipmentProfile, delta_t: Optional[float], effective_mode: str = None,
+                                 target_dt: Optional[float] = None,
+                                 skip_sat: bool = False, skip_return: bool = False) -> Dict[str, Any]:
         """Check for special HVAC conditions.
+
+        Vana, üfleme ve konfor kuralları YALNIZ AHU içindir; chiller, kazan ve kollektör
+        yalnız kendi ΔT teşhislerinden geçer (FCU analizi 16.12.2026'da kaldırıldı).
         
         Args:
+            target_dt: hedef ΔT (düşük ΔT sorunu hedefin altında değilse verilmez)
+            skip_sat / skip_return: üfleme / emiş değeri güvenilmez → ona dayanan kural atlanır
             effective_mode: Hesaplanmış gerçek mod (HEATING/COOLING/AMBIGUOUS).
                            None ise profile.mode'dan çıkarılır.
         """
@@ -1866,9 +1735,10 @@ class HVACAnalyzer:
         # ekranında "Simul. Eşik" alanı vardı ama değiştirmek hiçbir şeyi
         # değiştirmiyordu (ölü ayar).
         _simul_esik = float(self.config.get("VALVE_SIMUL_THRESHOLD", 5.0))
-        if (cool_v >= _simul_esik and heat_v >= _simul_esik):
+        _ahu = eq_type == EquipmentType.AHU
+        if _ahu and cool_v >= _simul_esik and heat_v >= _simul_esik:
             result.update({
-                "action": "Investigate Simultaneous HEAT+COOL",
+                "action": "KRİTİK: Isıtma ve Soğutma Aynı Anda Açık",
                 "reason": f"Soğutma ({cool_v:.0f}%) ve ısıtma ({heat_v:.0f}%) vanaları "
                           f"aynı anda açık (Eşik: %{_simul_esik:g})",
                 "rule": "SIMUL_HEAT_COOL"
@@ -1876,28 +1746,8 @@ class HVACAnalyzer:
             return result
         
         # S4: COMFORT_OVERRIDE (skor 4) zincirin SONUNA taşındı — eskiden burada erken
-        # dönerek LOW_FLOW(8)/COOL_EFF_LOW(7)/CHILLER_BYPASS(9) gibi daha ağır kuralları
+        # dönerek HEAT_EFF_LOW(7)/COOL_EFF_LOW(7)/CHILLER_BYPASS(9) gibi daha ağır kuralları
         # maskeliyordu (Ahu-5 vs Ahu-9 vakası: daha kötü santral daha hafif etiket alıyordu).
-
-        # 3a. Heating diagnostics - SAT kontrolü (LOW_FLOW_DETECTED, skor 8)
-        # AHU HARİÇ: AHU'nun bireysel su sensörü yoktur (kolektör suyu tüm AHU'lara
-        # aynı gelir) ve AHU'da delta_t = HAVA ΔT'sidir → "su tarafı debi sorunu" AHU
-        # bazında ölçülemez. AHU'da "vana açık ama üfleme soğuk" durumu zaten
-        # HEAT_EFF_LOW (CRITICAL) ile yakalanır. LOW_FLOW yalnızca gerçek su Inlet/Outlet
-        # ΔT'si olan ekipmanlarda (FCU coil / Kazan / Kolektör) çalışır.
-        # Vana kapalıyken su durgundur: büyük su ΔT'si BEKLENEN durumdur, debi
-        # arızası değil. Bu yüzden LOW_FLOW yalnız ısıtma vanası açıkken aranır.
-        if (is_heating and eq_type not in (EquipmentType.CHILLER, EquipmentType.AHU)
-                and delta_t is not None and heat_v >= 0.5):
-            if (delta_t >= self.config["TARGET_DT_HEAT"] and
-                profile.temperatures.sat is not None and
-                profile.temperatures.sat < self.config["HEAT_SAT_LOW_THRESHOLD"]):
-                result.update({
-                    "action": "Düşük Debi / Pompa Basıncı Kontrolü",
-                    "reason": f"Su tarafı ΔT ({delta_t:.1f}°C) iyi ancak üfleme ({profile.temperatures.sat:.1f}°C) düşük.",
-                    "rule": "LOW_FLOW_DETECTED"
-                })
-                return result
 
         # 3. AHU coil effectiveness (AIR vs WATER)
         if eq_type == EquipmentType.AHU:
@@ -1907,12 +1757,13 @@ class HVACAnalyzer:
             return_air = profile.temperatures.return_
             if return_air is None:
                 return_air = profile.temperatures.room
-            water_in = profile.temperatures.inlet if profile.temperatures.inlet is not None else profile.temperatures.plant_supply
-            water_out = profile.temperatures.outlet if profile.temperatures.outlet is not None else profile.temperatures.plant_return
+            water_in = self._serpantin_suyu(profile, is_heating)[0]
+            if water_in is None:
+                water_in = profile.temperatures.plant_supply
             air_dt = self.calculate_air_delta_t(profile, effective_mode)
 
             # COOLING: valve high but supply air still warm relative to entering water
-            if (not is_heating and profile.valves.cooling is not None and 
+            if (not skip_sat and not is_heating and profile.valves.cooling is not None and 
                 profile.valves.cooling >= self.config.get("HIGH_VALVE_THRESHOLD", 90)):
                 if supply_air is not None and water_in is not None:
                     approach = supply_air - water_in
@@ -1930,7 +1781,7 @@ class HVACAnalyzer:
                         return result
 
                 # If we have air delta, also sanity-check (return should be warmer than supply in cooling)
-                if air_dt is not None and air_dt < 3.0 and supply_air is not None and return_air is not None:
+                if not skip_return and air_dt is not None and air_dt < 3.0 and supply_air is not None and return_air is not None:
                     result.update({
                         "action": "UYARI: Soğutma Etkisi Zayıf (Hava ΔT düşük)",
                         "reason": (
@@ -1943,7 +1794,7 @@ class HVACAnalyzer:
                     return result
 
             # HEATING: valve high but supply air still cold
-            if (is_heating and profile.valves.heating is not None and
+            if (not skip_sat and not self._emis_supheli(profile) and is_heating and profile.valves.heating is not None and
                 profile.valves.heating >= self.config.get("HIGH_VALVE_THRESHOLD", 90)):
                 # Eşik ana SAT kuralıyla AYNI: santrale özel ısıtma sınırı (yoksa SAT_HEATING_MIN)
                 # − SAT_TOLERANS. Eskiden tolerans ve santral sınırı burada yoktu; Maslak toleransı
@@ -1981,14 +1832,23 @@ class HVACAnalyzer:
                 })
                 return result
         
-        # 5. Low ΔT syndrome — ilgili vana (ısıtma VEYA soğutma) yüksekken ΔT düşük (MZ-2 fix:
-        # önceden sadece soğutma vanasına bakılıyordu, ısıtma tarafı yakalanmıyordu)
-        if (max(cool_v, heat_v) >= self.config["HIGH_VALVE_THRESHOLD"] and
-            delta_t is not None and
-            delta_t <= self.config["LOW_DT_THRESHOLD"]):
+        if not _ahu:
+            return result
+
+        # 5. Low ΔT syndrome — ilgili vana tam açıkken ΔT hem düşük ΔT eşiğinin hem HEDEFİN
+        # altında. Eskiden hedefe bakılmıyordu: hedefi 5 olan santral 7,9 ΔT ile bile
+        # "düşük ΔT sorunu" alıyordu (Maslak, 16.12.2026 — 10 uyarının 9'u yanlıştı).
+        _dt_sinir = self.config["LOW_DT_THRESHOLD"]
+        if target_dt is not None:
+            _dt_sinir = min(_dt_sinir, target_dt - self.config["TOLERANCE_CRITICAL"])
+        if (not skip_sat and not skip_return
+                and max(cool_v, heat_v) >= self.config["HIGH_VALVE_THRESHOLD"]
+                and delta_t is not None and delta_t <= _dt_sinir):
             result.update({
-                "action": "Investigate Low-ΔT Syndrome",
-                "reason": "Vana yüksek ama ΔT düşük: coil kirliliği / bypass / sensör kontrol.",
+                "action": "Düşük ΔT Sorununu İnceleyin",
+                "reason": f"Vana tam açık ama ΔT ({delta_t:.1f}°C) hedefin"
+                          + (f" ({target_dt:.1f}°C)" if target_dt is not None else "")
+                          + " altında: serpantin kirliliği / bypass / sensör kontrol.",
                 "rule": "LOW_DT_SYNDROME"
             })
             return result
@@ -1996,6 +1856,9 @@ class HVACAnalyzer:
         # 6. Comfort override — S4 gereği EN SONA alındı: yalnızca daha ağır hiçbir
         # kural tetiklenmediyse döner (maskeleme gücü kalktı).
         departure = self.calculate_departure(profile)
+        # Emiş güvenilmezse ve mahal sıcaklığı emişten geliyorsa konfor yorumu yapılamaz
+        if skip_return and profile.temperatures.room in (None, profile.temperatures.return_):
+            departure = None
         # Kapalı/boşta cihazda konfor sapması ARIZA DEĞİLDİR (gece durdurulan santralde
         # oda ısınır); kritik konfor kuralları yalnız çalışan cihazda üretilir.
         if (departure is not None and departure > self.config["COMFORT_CRITICAL_DEPARTURE"]
@@ -2014,9 +1877,33 @@ class HVACAnalyzer:
                     "rule": "COMFORT_CONTROL_FAULT"
                 })
             return result
+
+        # 7. Talep dışı çalışma: mahal setin altındayken soğutma / üstündeyken ısıtma
+        _mahal = profile.temperatures.room if profile.temperatures.room is not None else profile.temperatures.return_
+        _st = profile.temperatures.setpoint
+        _uf = profile.temperatures.sat if profile.temperatures.sat is not None else profile.temperatures.supply
+        _esik = float(self.config["VALVE_THRESHOLD"])
+        _mahal_belli = (_mahal is not None and _st is not None
+                        and not (skip_return and _mahal == profile.temperatures.return_))
+        if _mahal_belli and _uf is not None and not skip_sat and self._cihaz_calisiyor(profile):
+            if cool_v >= _esik and _mahal <= _st - 0.5 and _uf < _mahal - 2.0:
+                result.update({
+                    "action": "UYARI: Gereksiz Soğutma — Mahal Setin Altında",
+                    "reason": f"Mahal {_mahal:.1f}°C, set {_st:.1f}°C ama soğutma vanası %{cool_v:.0f} açık, "
+                              f"üfleme {_uf:.1f}°C. Nem alma için değilse set ve vana kumandası kontrol edilmeli.",
+                    "rule": "TALEP_DISI"})
+                return result
+            if heat_v >= _simul_esik and _mahal >= _st + 0.5 and _uf > _mahal + 2.0:
+                result.update({
+                    "action": "UYARI: Gereksiz Isıtma — Mahal Setin Üstünde",
+                    "reason": f"Mahal {_mahal:.1f}°C, set {_st:.1f}°C ama ısıtma vanası %{heat_v:.0f} açık, "
+                              f"üfleme {_uf:.1f}°C. Set ve vana kumandası kontrol edilmeli.",
+                    "rule": "TALEP_DISI"})
+                return result
+
         if departure is not None and departure > self.config["COMFORT_DEPARTURE"]:
             result.update({
-                "action": "Prioritize Comfort",
+                "action": "Önce Konforu Sağlayın",
                 "reason": f"Oda-Setpoint sapması yüksek ({departure:.1f}°C). ΔT optimizasyonu ertelendi.",
                 "rule": "COMFORT_OVERRIDE"
             })
@@ -2061,14 +1948,13 @@ class HVACAnalyzer:
             "CHILLER_BYPASS":            9.0,
             "NOT_COOLING":               9.0,
             "NOT_HEATING":               9.0,
-            "LOW_FLOW_DETECTED":         8.0,
-            "INSUFFICIENT_CAPACITY":     6.0,
             "HEAT_EFF_LOW":              7.0,  # doküman: CRITICAL — 6.0 WARNING yapıyordu, düzeltildi
             "COOL_EFF_LOW":              7.0,  # doküman: CRITICAL — 6.0 WARNING yapıyordu, düzeltildi
             "CHILLER_LOW_DT":            6.0,
             "LOW_DT_SYNDROME":           5.0,
             "SAT_HIGH":                  5.0,
             "SAT_LOW":                   5.0,
+            "TALEP_DISI":                5.0,
             "SAT_WARNING":               5.0,  # Eksikti — eklendi
             "AMBIGUOUS":                 5.0,  # Eksikti — eklendi
             "AIR_DT_LOW_COOL":           5.0,  # Eksikti — rule_boosts'ta yoktu (E1)
@@ -2108,15 +1994,22 @@ class HVACAnalyzer:
                 result.reason = (result.reason + " | Öneri tutarsız bulundu ve kaldırıldı.").strip(" |")
                 _duzeltmeler.append(f"tutarsız SAT önerisi ({_rs:.1f}) boşaltıldı")
 
-        # 3) OPTIMAL etiket + yüksek skor çelişkisi. NORMAL/IN_BAND satırda çelişki
-        #    skordadır (etiketi değil): kural normal ise skor uyarı eşiğinin altına çekilir.
-        if result.rule in ("NORMAL", "IN_BAND") and result.severity == "OPTIMAL" and result.score >= 6.0:
-            _duzeltmeler.append(f"NORMAL satır skoru {result.score:.1f} → 5.9")
-            result.score = 5.9
+        #    Isıtmada (mahal setin altındayken) öneri mahalden soğuk olamaz.
+        _st = profile.temperatures.setpoint
+        if (result.recommended_sat is not None and "HEAT" in (effective_mode or "").upper()
+                and ret is not None and _st is not None and ret < _st and result.recommended_sat <= ret):
+            _duzeltmeler.append(f"tutarsız SAT önerisi ({result.recommended_sat:.1f}) boşaltıldı")
+            result.recommended_sat = None
+
+        # 3) NORMAL satırın skoru en hafif uyarının (5.0) altında kalır: normal santral
+        #    listede gerçek uyarının üstüne çıkmaz (eskiden 5.9'a kadar kalabiliyordu).
+        if result.rule in ("NORMAL", "IN_BAND") and result.severity == "OPTIMAL" and result.score >= 5.0:
+            _duzeltmeler.append(f"NORMAL satır skoru {result.score:.1f} → 4.9")
+            result.score = 4.9
         # 3b) Rehberde UYARI olarak tanımlı bir kural, kritik skor taşıyamaz.
         #     (Skor sonunda vana çarpanıyla 7.0'ı aşabiliyor: "uyarı ama skoru
         #     kritik" satırı sıralamada gerçek kritiklerin arasına giriyordu.)
-        if result.severity == "WARNING" and (result.score or 0) >= 7.0 \
+        if result.severity == "WARNING" and round(result.score or 0, 1) >= 7.0 \
                 and INSTRUCTION_GUIDE.get(result.rule, {}).get("severity") == "WARNING":
             _duzeltmeler.append(f"UYARI kuralı {result.rule} skoru {result.score:.1f} → 6.9")
             result.score = 6.9
@@ -2232,6 +2125,8 @@ class HVACAnalyzer:
             if _oda is None:
                 _oda = profile.temperatures.return_
             _set = profile.temperatures.setpoint
+            if self._emis_supheli(profile):      # inandırıcı olmayan emişten talep çıkarılmaz
+                _oda = None
             if _oda is not None and _set is not None and abs(_oda - _set) >= 0.5:
                 return "COOLING (Demand)" if _oda > _set else "HEATING (Demand)"
 
@@ -2250,7 +2145,7 @@ class HVACAnalyzer:
             # 3. SAT vs Return sıcaklık farkı
             sat = profile.temperatures.sat or profile.temperatures.supply
             ret = profile.temperatures.return_ or profile.temperatures.room
-            if sat is not None and ret is not None:
+            if sat is not None and ret is not None and not self._emis_supheli(profile):
                 if sat > ret + 2.0:
                     return "HEATING (Auto-Detected)"
                 if sat < ret - 2.0:
@@ -2284,9 +2179,11 @@ class HVACAnalyzer:
             # Bakım kartını al (varsa)
             maint_card = get_maintenance_card(profile.name, profile.location) if profile.name else {}
             return self.analyze_ahu_performance(profile, effective_mode, plant_supply, plant_return, oat, tol_crit, tol_norm, maintenance_card=maint_card)
+        elif eq_type == EquipmentType.FCU:
+            # FCU analizi yapılmaz (16.12.2026); satırlar analyze_data'da ayıklanır
+            raise ValueError("FCU analizi yapılmıyor")
         else:
-            # FCU, Chiller, and others use the standard logic
-            return self.analyze_fcu_performance(profile, effective_mode, plant_supply, plant_return, oat, tol_crit, tol_norm)
+            return self.analyze_merkezi_performance(profile, effective_mode, plant_supply, plant_return, oat, tol_crit, tol_norm)
 
     def _analyze_base(self, profile: EquipmentProfile, result: AnalysisResult, oat, effective_mode: Optional[str] = None) -> Optional[AnalysisResult]:
         """Ortak delta_t hesaplaması ve STANDBY kontrolü. STANDBY ise doldurulmuş result döner, değilse None."""
@@ -2462,7 +2359,7 @@ class HVACAnalyzer:
         # start/basınç noktası TANIMLIYSA çalışır. Böylece değer bu döngüde gelmese bile
         # (null okuma) sensör aralık kontrolü + Onay sütunu işler — 'sensör analizi
         # yapmıyor / Onay boş' regresyonu giderilir. Nokta hiç tanımlı olmayan santraller
-        # (eski FCU'lar) eski davranışta kalır.
+        # eski davranışta kalır.
         _kapi_bulgu = None
         _n = _nokta_var(profile.location, profile.name)
         _kapi_aktif = (getattr(profile, "start_stop", None) is not None
@@ -2490,7 +2387,7 @@ class HVACAnalyzer:
 
             result.onay = _kapi.get("onay", "")
             _skip_gun_not = f" ({_kapi['skip_gun']} gündür)" if _kapi.get("skip_gun", 0) >= 1 else ""
-            _esk = " — 7+ GÜN ESKALASYON!" if _kapi.get("eskalasyon") else ""
+            _esk = f" — {self.config['SKIP_ESKALASYON_GUN']:g}+ GÜN ESKALASYON!" if _kapi.get("eskalasyon") else ""
 
             if _kapi["karar"] == "SKIP_STOP":
                 result.status = "ANALIZ_DISI"
@@ -2507,7 +2404,7 @@ class HVACAnalyzer:
                 result.status = "ANALIZ_DISI"
                 result.rule = "FAN_BASMIYOR"
                 result.action = "KRİTİK: Fan Basınç Üretmiyor (Start Açık)"
-                result.reason = f"Start AÇIK ama kanal basıncı ≤ {self.config.get('PRESSURE_RUN_MIN_PA', 20):.0f} Pa (2 ardışık okuma). Kayış/termik/fan arızası."
+                result.reason = f"Start AÇIK ama kanal basıncı ≤ {self.config.get('PRESSURE_RUN_MIN_PA', 20):.0f} Pa ({self.config.get('DEBOUNCE_OKUMA', 2):g} ardışık okuma). Kayış/termik/fan arızası."
                 result.atlama_nedeni = "FAN_BASMIYOR" + _skip_gun_not + _esk
                 result.severity = _ig.get("severity", "CRITICAL")
                 result.score = _ig.get("score", 9.5)
@@ -2518,6 +2415,12 @@ class HVACAnalyzer:
                 result.rule = _kapi["karar"]
                 result.action = "ANALİZ DIŞI — Sensör Arızası"
                 result.reason = "Sensör aralık/basınç onayı geçilemedi; dijital bakım kartına otomatik işaret düşüldü."
+                _pa, _t = profile.pressure_pa, profile.temperatures
+                if (_kapi["karar"] == "SKIP_BASINC_SENSOR_ARIZA" and _pa is not None and _pa <= 0
+                        and profile.start_stop == 1 and _t.sat is not None and _t.return_ is not None
+                        and abs(_t.sat - _t.return_) < 1.0):
+                    result.reason += (f" Basınç {_pa:.0f} Pa ve üfleme ({_t.sat:.1f}°C) emişle ({_t.return_:.1f}°C) "
+                                      "neredeyse aynı: fan durmuş da olabilir, sahada bakılmalı.")
                 result.atlama_nedeni = _kapi["karar"] + _skip_gun_not + _esk
                 result.severity = "WARNING"
                 result.sat_status = "SENSOR_FAULT"
@@ -2533,11 +2436,49 @@ class HVACAnalyzer:
                 result.sat_status = "NO DATA"
                 result.score = 2.0
                 return result
+            # Bu okuma kapıdan geçemedi ama karar henüz kesinleşmedi (ardışık okuma bekleniyor):
+            # doğrulanmamış değerle teşhis konmaz (basınç 0 Pa iken "Soğutmuyor" yazılıyordu).
+            if _kapi.get("ham") in ("SKIP_STOP", "SKIP_FAN", "SKIP_BASINC_SENSOR_ARIZA", "SKIP_SENSOR_ARIZA"):
+                _ne = {"SKIP_STOP": "durma komutu", "SKIP_FAN": "düşük fan basıncı",
+                       "SKIP_BASINC_SENSOR_ARIZA": "basınç değeri",
+                       "SKIP_SENSOR_ARIZA": "üfleme/emiş değeri"}[_kapi["ham"]]
+                _pa = f" (basınç {profile.pressure_pa:.0f} Pa)" if profile.pressure_pa is not None else ""
+                result.status = "STANDBY"
+                result.rule = "STANDBY"
+                result.action = "Teyit Bekleniyor"
+                _neden = ("Üfleme/emiş sensörü son okumalarda geçersiz değer verdi"
+                          if _kapi["ham"] == "SKIP_SENSOR_ARIZA" else f"Son okumada {_ne} çalışma koşuluna uymuyor{_pa}")
+                result.reason = (f"{_neden}. "
+                                 f"{self.config.get('DEBOUNCE_OKUMA', 2):g} ardışık okumada kesinleşir; "
+                                 "o zamana kadar teşhis üretilmez.")
+                result.atlama_nedeni = f"TEYİT BEKLENİYOR ({_ne})"
+                result.sat_status = "STANDBY"
+                return result
             # ANALIZ kararı: LOKAL_CALISMA bulgusu ve 2/3 notu sona taşınır
             _kapi_bulgu = _kapi.get("bulgu")
             if _kapi.get("notlar"):
                 maintenance_notes.extend(_kapi["notlar"])
                 result.maintenance_notes = maintenance_notes
+
+        # Üfleme okunamadı ama santral izleniyor (emiş geliyor): teşhis konamaz, GİZLENMEZ —
+        # analiz dışı listesinde nedeniyle görünür (eskiden listeden sessizce düşüyordu).
+        if (not skip_sat and profile.temperatures.sat is None and profile.temperatures.supply is None
+                and (profile.temperatures.return_ is not None or profile.temperatures.room is not None)):
+            result.status = "ANALIZ_DISI"
+            result.rule = "SKIP_VERI_YOK"
+            result.action = "ANALİZ DIŞI — Üfleme Sıcaklığı Okunamadı"
+            result.reason = ("Üfleme sıcaklığı " + ("okunamadı" if _n.get("sat", True) else "noktası tanımlı değil")
+                             + "; santral analiz edilemiyor. BACnet noktası / sensör kontrol edilmeli.")
+            result.atlama_nedeni = "ÜFLEME OKUNAMADI"
+            result.severity = "WARNING"
+            result.sat_status = "NO DATA"
+            result.score = 2.0
+            return result
+
+        # Emiş bir iç ortam için inandırıcı değilse emişe dayanan teşhis üretilmez
+        emis_supheli = not skip_return and self._emis_supheli(profile)
+        if emis_supheli:
+            skip_return = True
 
         # --- 0. STANDBY CHECK ---
         standby = self._analyze_base(profile, result, oat, effective_mode=effective_mode)
@@ -2547,6 +2488,9 @@ class HVACAnalyzer:
         # AHU Logic: Focus on SAT (Supply Air Temp) vs Setpoint vs Return
         sat = profile.temperatures.sat or profile.temperatures.supply
         ret = profile.temperatures.return_ or profile.temperatures.room
+        _emis_okunan = ret
+        if emis_supheli:
+            ret = None
         set_temp = profile.temperatures.setpoint
 
         delta_t = result.delta_t
@@ -2560,9 +2504,10 @@ class HVACAnalyzer:
             result.departure = abs(sat - set_temp)
 
         # Calculate approach
-        app_sup, app_ret = self.calculate_approach(profile, plant_supply, plant_return)
+        app_sup, app_ret = self.calculate_approach(profile, plant_supply, plant_return, effective_mode)
         result.approach_supply = app_sup
         result.approach_return = app_ret
+        _soguk_ufleme = False
 
         # --- 1. PERFORMANCE CHECK ---
         is_heating = "HEAT" in effective_mode
@@ -2586,6 +2531,13 @@ class HVACAnalyzer:
             _ig_sf = INSTRUCTION_GUIDE.get("SENSOR_FAULT", {})
             result.severity = _ig_sf.get("severity", "WARNING")
             result.score = _ig_sf.get("score", 3.0)
+            if emis_supheli:
+                result.action = "UYARI: Emiş Sıcaklığı İnandırıcı Değil"
+                result.reason = (f"Emiş {_emis_okunan:.1f}°C"
+                                 + (f", set {set_temp:.1f}°C" if set_temp is not None else "")
+                                 + ": iç ortam dönüş havası bu değerde olamaz. Emiş sensörünü ve bağlı "
+                                   "olduğu noktayı kontrol edin; emişe dayanan teşhis üretilmedi.")
+                result.score = 5.0
         elif delta_t is None:
             result.status = "MISSING_DATA"
             result.band = "N/A"
@@ -2606,10 +2558,29 @@ class HVACAnalyzer:
             # YANLIŞ pozitiftir (vana %0 iken sahte KRİTİK). Boşta çalışma → STANDBY.
             _c_valve = profile.valves.cooling if profile.valves.cooling is not None else 0
             _h_valve = profile.valves.heating if profile.valves.heating is not None else 0
+            # Okunamayan vana "kapalı" sayılmaz: öteki vana kapalıyken üfleme emişten belirgin
+            # farklıysa santral çalışıyor olabilir, "talep yok" denemez.
+            _bilinmeyen = [ad for ad, deger, nokta in (("Soğutma", profile.valves.cooling, "sogutma"),
+                                                        ("Isıtma", profile.valves.heating, "isitma"))
+                           if deger is None and _n.get(nokta, True)]
+            if _c_valve < 0.5 and _h_valve < 0.5 and _bilinmeyen and abs(delta_t) >= 3.0:
+                _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
+                _ad = " ve ".join(_bilinmeyen)
+                result.status = "MISSING_DATA"
+                result.band = "N/A"
+                result.rule = "VERI_EKSIK"
+                result.action = f"UYARI: Veri Eksik — {_ad} Vanası Okunamıyor"
+                result.reason = (f"{_ad} vanasının değeri gelmiyor; üfleme ile emiş arasında {abs(delta_t):.1f}°C fark var. "
+                                 "Santralin soğutup ısıtmadığı doğrulanamıyor: vana noktasını (BACnet adresi) kontrol edin.")
+                result.severity = _ig_ve.get("severity", "WARNING")
+                result.score = _ig_ve.get("score", 5.0)
+                result.sat_status = "NO DATA"
+                return self.tutarlilik_kontrol(result, profile, effective_mode)
             if _c_valve < 0.5 and _h_valve < 0.5:
                 result.status = "STANDBY"
                 result.action = "Bekleme (fan açık, talep yok)"
-                result.reason = (f"Her iki vana kapalı (soğutma %{_c_valve:.0f}, ısıtma %{_h_valve:.0f}); "
+                _vy = lambda v: "okunamıyor" if v is None else f"%{v:.0f}"
+                result.reason = (f"Her iki vana kapalı (soğutma {_vy(profile.valves.cooling)}, ısıtma {_vy(profile.valves.heating)}); "
                                  f"fan dönüyor ama iklimlendirme talebi yok. Hava ΔT ({delta_t:+.1f}°C) "
                                  f"tanısal değil (sirkülasyon/fan ısısı).")
                 result.rule = "STANDBY"
@@ -2628,6 +2599,26 @@ class HVACAnalyzer:
                 result.rule = "TERS_DT"
                 result.severity = _ig_ters.get("severity", "CRITICAL")
                 result.score = _ig_ters.get("score", 8.5)
+            elif (is_heating and delta_t < -1.0 and ret is not None and set_temp is not None
+                  and self.config["VALVE_THRESHOLD"] <= _h_valve < self.config["HIGH_VALVE_THRESHOLD"]):
+                # Isıtma vanası kısmen açık ama üfleme mahalden SOĞUK. Mahal üşüyorsa sorundur;
+                # mahal setteyse vana yalnız taze havayı ılıtıyordur ve bu normaldir.
+                if ret <= set_temp - 0.5:
+                    _soguk_ufleme = True
+                    result.status = "LOW"
+                    result.action = "UYARI: Isıtma İsterken Mahale Soğuk Üfleniyor"
+                    result.reason = (f"Mahal {ret:.1f}°C, set {set_temp:.1f}°C (ısıtma gerekiyor) ama üfleme {sat:.1f}°C "
+                                     f"ve ısıtma vanası %{_h_valve:.0f}. Vana yeterince açılmıyor: set değeri ve vana "
+                                     "kumandası kontrol edilmeli.")
+                    result.rule = "SAT_WARNING"
+                    result.severity = "WARNING"
+                else:
+                    result.status = "IN_BAND"
+                    result.band = "Taze hava ılıtma"
+                    result.action = "Normal (taze hava ılıtılıyor)"
+                    result.reason = (f"Mahal {ret:.1f}°C sette ({set_temp:.1f}°C); ısıtma vanası (%{_h_valve:.0f}) yalnız "
+                                     "taze havayı ılıtıyor.")
+                    result.rule = "NORMAL"
             elif delta_t < (target_dt - check_tolerance) and \
                     (_h_valve if is_heating else _c_valve) < self.config["VALVE_THRESHOLD"]:
                 # Vana kısık → düşük ΔT beklenen kısmi yüktür, arıza değil
@@ -2654,9 +2645,6 @@ class HVACAnalyzer:
                 result.rule = "NORMAL"
         
         # --- 2. FUNCTIONAL CHECK (SAT vs Setpoint) ---
-        # NOT: Bu inline SAT kontrolü, genel analyze_sat_status() fonksiyonunun
-        # AHU-özel versiyonudur ve öncelikli olarak çalışır. İki mantığı
-        # birleştirirken dikkat edin; inline AHU kontrolleri daha hassastır.
         # VANA EŞİK KONTROLÜ: Vana <%40 ise SAT kontrolü yapılmaz
 
         _ters_onceki = ({_a: getattr(result, _a) for _a in
@@ -2736,7 +2724,11 @@ class HVACAnalyzer:
                     # 2°C sıcaksa santral fiilen ISITIYOR demektir → KRİTİK değil UYARI.
                     _isitiyor = (not skip_return and ret is not None and sat > ret + 2.0)
                     # S2 (simetrik): Emiş verisi yoksa ısıtma doğrulanamaz — VERI_EKSIK.
-                    if ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
+                    if emis_supheli and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
+                        # Satırın asıl bulgusu emiş sensörüdür; üfleme bilgisi nedene eklenir
+                        result.sat_status = "NO DATA"
+                        result.reason += f" Üfleme ({sat:.1f}°C) hedef altında, vana %{relevant_valve:.0f}: santralin ısıttığı doğrulanamadı."
+                    elif ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
                         _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
                         result.sat_status = "NO DATA"
                         result.action = "UYARI: Veri Eksik — Isıtma Doğrulanamıyor"
@@ -2799,7 +2791,11 @@ class HVACAnalyzer:
                     # 2°C soğuksa santral fiilen SOĞUTUYOR demektir → KRİTİK değil UYARI.
                     _sogutuyor = (not skip_return and ret is not None and sat < ret - 2.0)
                     # S2: Emiş verisi hiç YOKSA soğutma doğrulanamaz — KRİTİK yerine VERI_EKSIK.
-                    if ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
+                    if emis_supheli and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
+                        # Satırın asıl bulgusu emiş sensörüdür; üfleme bilgisi nedene eklenir
+                        result.sat_status = "NO DATA"
+                        result.reason += f" Üfleme ({sat:.1f}°C) hedef üstünde, vana %{relevant_valve:.0f}: santralin soğuttuğu doğrulanamadı."
+                    elif ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
                         _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
                         result.sat_status = "NO DATA"
                         result.action = "UYARI: Veri Eksik — Soğutma Doğrulanamıyor"
@@ -2844,31 +2840,32 @@ class HVACAnalyzer:
                 else:
                     result.sat_status = "OPTIMAL"
 
+        if _soguk_ufleme and result.sat_status in ("KISMI_YUK", "OPTIMAL"):
+            result.sat_status = "WARNING"
+
         # TERS_DT (KRİTİK) daha hafif bir SAT kuralıyla (SAT_WARNING vb.) ezilmesin
         if _ters_onceki is not None and result.rule != "TERS_DT" and result.severity != "CRITICAL":
             for _a, _v in _ters_onceki.items():
                 setattr(result, _a, _v)
 
         # --- 3. SPECIAL CONDITIONS ---
-        special = self.check_special_conditions(profile, delta_t, effective_mode=effective_mode)
-        # MZ-9: Arızalı sensöre dayanan özel kurallar bastırılır —
-        # SAT tabanlılar (HEAT/COOL_EFF_LOW) üfleme sensörü arızalıysa,
-        # hava ΔT tabanlı (AIR_DT_LOW_COOL) emiş VEYA üfleme sensörü arızalıysa güvenilmez.
-        if special["rule"]:
-            if skip_sat and special["rule"] in ("HEAT_EFF_LOW", "COOL_EFF_LOW", "AIR_DT_LOW_COOL", "LOW_FLOW_DETECTED"):
-                special = {"action": "", "reason": "", "rule": ""}
-            elif skip_return and special["rule"] == "AIR_DT_LOW_COOL":
-                special = {"action": "", "reason": "", "rule": ""}
+        # Arızalı / inandırıcı olmayan sensöre dayanan özel kurallar içeride atlanır (MZ-9).
+        special = self.check_special_conditions(profile, delta_t, effective_mode=effective_mode, target_dt=target_dt,
+                                                skip_sat=skip_sat, skip_return=skip_return)
+        # Aşırı soğuk üfleme (donma riski) uyarısı "gereksiz soğutma" ile örtülmez
+        if special["rule"] == "TALEP_DISI" and result.rule == "SAT_LOW":
+            special = {"action": "", "reason": "", "rule": ""}
         # NOT_COOLING / NOT_HEATING / TERS_DT / VERI_EKSIK — özel durum tarafından ezilmez
-        # İstisna: SIMUL_HEAT_COOL, TERS_DT'nin kök nedenidir (ısıtma+soğutma birlikte) — o kazanır
+        # İstisna: SIMUL_HEAT_COOL, TERS_DT'nin kök nedenidir (ısıtma+soğutma birlikte) — o kazanır.
+        # TALEP_DISI de öyle: ısıtma vanası açıksa üflemenin sıcak olması "ters" değil, gereksiz ısıtmadır.
         if special["rule"] and (result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT", "VERI_EKSIK")
-                                or (result.rule == "TERS_DT" and special["rule"] == "SIMUL_HEAT_COOL")):
+                                or (result.rule == "TERS_DT" and special["rule"] in ("SIMUL_HEAT_COOL", "TALEP_DISI"))):
             result.action = special["action"]
             result.reason = special["reason"]
             result.rule = special["rule"]
             # Severity ve skor TEK KAYNAKTAN (INSTRUCTION_GUIDE) gelir — eski kırılgan
             # "KRİTİK metinde var mı" kontrolü ve blanket 8.0 kaldırıldı.
-            # Böylece LOW_FLOW=CRITICAL, AIR_DT_LOW_COOL=WARNING gibi tutarsızlıklar giderildi.
+            # Böylece HEAT_EFF_LOW=CRITICAL, AIR_DT_LOW_COOL=WARNING gibi tutarsızlıklar giderildi.
             _ig = INSTRUCTION_GUIDE.get(special["rule"], {})
             result.severity = _ig.get("severity", "WARNING")
             result.score = max(result.score, _ig.get("score", 8.0))
@@ -2886,7 +2883,7 @@ class HVACAnalyzer:
         )
 
         # Severity haritalaması (MZ-1 fix): SAT/özel-kural dalları severity atamadıysa
-        # skor+status'tan türet. FCU yolundaki map_severity muadili — AHU'da eksikti;
+        # skor+status'tan türet. AHU'da eksikti;
         # LOW_DT/HIGH_DT (skor 4-6) ve MISSING_DATA satırları OPTIMAL görünüyordu.
         if result.severity == "OPTIMAL" and result.rule not in ("NORMAL", "IN_BAND", "STANDBY"):
             result.severity = self.map_severity(result.status, result.score)
@@ -2907,155 +2904,63 @@ class HVACAnalyzer:
         # S8/S9: tutarlılık son kontrolü
         return self.tutarlilik_kontrol(result, profile, effective_mode)
 
-    def analyze_fcu_performance(self, profile: EquipmentProfile, effective_mode: str,
-                              plant_supply, plant_return, oat, tol_crit, tol_norm) -> AnalysisResult:
-        """Standard logic for FCU and others (Room vs Set focus)."""
-        result = AnalysisResult()
+    def analyze_merkezi_performance(self, profile: EquipmentProfile, effective_mode: str,
+                                    plant_supply, plant_return, oat, tol_crit, tol_norm) -> AnalysisResult:
+        """Chiller, kazan ve kollektör: yalnız su ΔT'si hedef bandı + chiller teşhisleri.
 
-        # --- 0. STANDBY CHECK ---
+        16.12.2026: FCU kuralları (oda konforu, üfleme durumu, yetersiz kapasite, düşük debi)
+        kaldırıldı — FCU analizi yapılmıyor."""
+        result = AnalysisResult()
         standby = self._analyze_base(profile, result, oat, effective_mode=effective_mode)
         if standby is not None:
             return standby
 
-        delta_t = result.delta_t
-        target_dt = result.target_delta_t
+        delta_t, target_dt = result.delta_t, result.target_delta_t
+        result.approach_supply, result.approach_return = self.calculate_approach(
+            profile, plant_supply, plant_return, effective_mode)
 
-        # Determine Status
         if delta_t is None:
-            result.status = "MISSING_DATA"
-            result.band = "N/A"
+            result.status, result.band, result.rule = "MISSING_DATA", "N/A", "MISSING_DATA"
             result.severity, result.score = self._veri_eksik_siddeti(profile)
+            if result.severity == "CRITICAL":
+                result.action = "KRİTİK: Veri Eksik — Cihaz Çalışıyor"
+                result.reason = "Cihaz çalışıyor ama ΔT hesaplanamadı: sensör/nokta verisi gelmiyor."
+            else:
+                result.action = "Veri Eksik"
+                result.reason = "ΔT hesaplanamadı; cihaz çalışmıyor/boşta — beklenen durum."
+            return self.tutarlilik_kontrol(result, profile, effective_mode)
+
+        result.band = f"±{tol_norm:.1f}"
+        result.status = ("LOW" if delta_t < target_dt - tol_norm else
+                         "HIGH" if delta_t > target_dt + tol_norm else "IN_BAND")
+        ozel = self.check_special_conditions(profile, delta_t, effective_mode=effective_mode, target_dt=target_dt)
+        if ozel["rule"]:
+            result.action, result.reason, result.rule = ozel["action"], ozel["reason"], ozel["rule"]
+        elif result.status == "LOW":
+            result.action = "ΔT Hedef Altında - Akış Azalt"
+            result.reason = f"ΔT ({delta_t:.1f}°C) < Hedef ({target_dt:.1f}°C)"
+            result.rule = "BAND_LOW"
+        elif result.status == "HIGH":
+            if profile.type and "heat" in profile.type.lower() and "exchanger" in profile.type.lower():
+                result.action = "Yüksek ΔT - Akış Azalt / Pompa Hızını Kontrol Et"
+                result.reason = f"ΔT ({delta_t:.1f}°C) > Hedef ({target_dt:.1f}°C) — ısı eşanjörü akışı fazla kısılmış olabilir"
+            else:
+                result.action = "ΔT Hedef Üstünde - Akış Artır"
+                result.reason = f"ΔT ({delta_t:.1f}°C) > Hedef ({target_dt:.1f}°C)"
+            result.rule = "BAND_HIGH"
         else:
-            tolerance = tol_norm
-            lower = target_dt - tolerance
-            upper = target_dt + tolerance
-            
-            if delta_t < lower:
-                result.status = "LOW"
-                result.band = f"±{tolerance:.1f}"
-            elif delta_t > upper:
-                result.status = "HIGH"
-                result.band = f"±{tolerance:.1f}"
-            else:
-                result.status = "IN_BAND"
-                result.band = f"±{tolerance:.1f}"
-                
-        # Analyze SAT Status (Generic)
-        result.sat_status = self.analyze_sat_status(profile, effective_mode=effective_mode)
+            result.action = "Normal"
+            result.reason = "Hedef band içinde"
+            result.rule = "IN_BAND"
 
-        # SAT status → rule mapping (FCU path): SAT_WARNING daha önce hiç atanamayan durumlar için
-        _sat_to_rule = {
-            "NOT HEATING":           "NOT_HEATING",
-            "NOT COOLING":           "NOT_COOLING",
-            "INSUFFICIENT HEATING":  "SAT_WARNING",
-            "INSUFFICIENT COOLING":  "SAT_WARNING",
-            "CHECK REQUIRED":        "SAT_WARNING",
-        }
-        if result.sat_status in _sat_to_rule:
-            result.rule = _sat_to_rule[result.sat_status]
-            if result.rule in ("NOT_HEATING", "NOT_COOLING"):
-                result.severity = "CRITICAL"
-                result.score = max(result.score, 8.0)
-            else:
-                result.severity = "WARNING"
-                result.score = max(result.score, 5.0)
-
-        # Calculate approach
-        app_sup, app_ret = self.calculate_approach(profile, plant_supply, plant_return)
-        result.approach_supply = app_sup
-        result.approach_return = app_ret
-
-        # --- COMFORT CHECK (FCU Specific) ---
-        departure = self.calculate_departure(profile) # abs(room - set)
-        if departure is not None and departure > 2.0:
-             # Vana açık mı diye bak
-            v_cool = profile.valves.cooling or 0
-            v_heat = profile.valves.heating or 0
-            is_valve_open = v_cool > 80 or v_heat > 80
-            
-            if is_valve_open:
-                result.action = "Yetersiz Kapasite / Verimsiz"
-                result.reason = f"Oda ({profile.temperatures.room}°C) Set'ten ({profile.temperatures.setpoint}°C) uzak ama vana açık."
-                result.severity = "WARNING"
-                result.score = 6.0
-                result.rule = "INSUFFICIENT_CAPACITY"
-        
-        # Check special conditions
-        # NOT_COOLING / NOT_HEATING kritik kural — özel durum tarafından ezilmez.
-        # INSUFFICIENT_CAPACITY de daha önce set edildiyse, sadece special_conditions'ın
-        # kuralı SKOR olarak daha yüksekse onun yerini alabilir (eşitlikte korunur).
-        special_conditions = self.check_special_conditions(profile, delta_t, effective_mode=effective_mode)
-        if special_conditions["rule"] and result.rule not in ("NOT_COOLING", "NOT_HEATING"):
-            if result.rule == "INSUFFICIENT_CAPACITY":
-                current_score = INSTRUCTION_GUIDE.get("INSUFFICIENT_CAPACITY", {}).get("score", 0)
-                new_score = INSTRUCTION_GUIDE.get(special_conditions["rule"], {}).get("score", 0)
-                overwrite = new_score > current_score
-            else:
-                overwrite = True
-            if overwrite:
-                result.action = special_conditions["action"]
-                result.reason = special_conditions["reason"]
-                result.rule = special_conditions["rule"]
-
-        elif not result.rule:
-            # Standard Recommendations — yalnızca daha önce kural atanmadıysa (MZ-6 fix:
-            # önceden INSUFFICIENT_CAPACITY / NOT_COOLING gibi kuralları IN_BAND/BAND_* eziyordu)
-            if result.status == "LOW":
-                result.action = "ΔT Hedef Altında - Akış Azalt"
-                result.reason = f"ΔT ({delta_t:.1f}°C) < Hedef ({target_dt:.1f}°C)"
-                result.rule = "BAND_LOW"
-            elif result.status == "HIGH":
-                if profile.type and "heat" in profile.type.lower() and "exchanger" in profile.type.lower():
-                    result.action = "Yüksek ΔT - Akış Azalt / Pompa Hızını Kontrol Et"
-                    result.reason = f"ΔT ({delta_t:.1f}°C) > Hedef ({target_dt:.1f}°C) — ısı eşanjörü akışı fazla kısılmış olabilir"
-                else:
-                    result.action = "ΔT Hedef Üstünde - Akış Artır"
-                    result.reason = f"ΔT ({delta_t:.1f}°C) > Hedef ({target_dt:.1f}°C)"
-                result.rule = "BAND_HIGH"
-            elif result.status == "IN_BAND":
-                result.action = "Normal"
-                result.reason = "Hedef band içinde"
-                result.rule = "IN_BAND"
-            elif result.status == "MISSING_DATA":
-                result.rule = "MISSING_DATA"
-                if self._cihaz_calisiyor(profile):
-                    result.action = "KRİTİK: Veri Eksik — Cihaz Çalışıyor"
-                    result.reason = "Cihaz çalışıyor ama ΔT hesaplanamadı: sensör/nokta verisi gelmiyor."
-                else:
-                    result.action = "Veri Eksik"
-                    result.reason = "ΔT hesaplanamadı; cihaz çalışmıyor/boşta — beklenen durum."
-                
-        # Recommend SAT logic
-        result.recommended_sat = self.calculate_recommended_sat(
-            profile, result.sat_status, result.approach_supply, result.rule
-        )
-        
-        # Calculate score — comfort check score'u koruyarak max al (P1-1)
         result.score = max(result.score, self.calculate_score(
-            profile, delta_t, target_dt, result.departure,
-            result.sat_status, result.rule
-        ))
-        
-        # Map severity for UI (considering rule type).
-        if result.status == "MISSING_DATA":
-            # Veri eksikliğinin önemi cihazın çalışma durumundan gelir; ama araya
-            # daha ağır bir kural girdiyse (ör. SIMUL_HEAT_COOL, skor 10) onun
-            # şiddeti korunur — skor ile önem asla çelişmemeli.
-            _onem, _skor = self._veri_eksik_siddeti(profile)
-            result.score = max(result.score or 0.0, _skor)
-            result.severity = "CRITICAL" if (_onem == "CRITICAL" or result.score >= 7.0) else _onem
+            profile, delta_t, target_dt, result.departure, result.sat_status, result.rule))
+        if result.rule == "IN_BAND":
+            result.severity = "OPTIMAL"
+        elif result.rule in ("BAND_LOW", "BAND_HIGH"):
+            result.severity = "WARNING"
         else:
             result.severity = self.map_severity(result.status, result.score)
-        
-        # Override severity for specific rules
-        if result.rule in ["BAND_LOW", "BAND_HIGH"]:
-            result.severity = "WARNING"
-        elif result.rule in ["IN_BAND", "NORMAL"]:
-            result.severity = "OPTIMAL"
-        elif result.rule in ("COMFORT_CAPACITY_FAULT", "COMFORT_CONTROL_FAULT"):
-            result.severity = "CRITICAL"
-
-        # S8/S9: tutarlılık son kontrolü
         return self.tutarlilik_kontrol(result, profile, effective_mode)
 
 # ================ FASTAPI UYGULAMASI ================
@@ -4734,8 +4639,8 @@ async def recommend(
     csv_file: UploadFile = File(...),
     oat: str = Form("20"),
     engine: str = Form("v2"),
-    tol_ahu_critical: str = Form("1.0"),
-    tol_ahu_normal: str = Form("3.0"),
+    tol_ahu_critical: str = Form(None),
+    tol_ahu_normal: str = Form(None),
     chiller_load_percent: str = Form(None),
     chiller_cop: str = Form(None)
 ):
@@ -4885,8 +4790,10 @@ async def recommend_json(payload: Dict[str, Any]):
             rows=rows,
             oat=payload.get("oat", "20"),
             engine=payload.get("engine", "v2"),
-            tol_crit=payload.get("tol_ahu_critical", "1.0"),
-            tol_norm=payload.get("tol_ahu_normal", "3.0"),
+            # Verilmezse Ayarlar → "ΔT Toleransı" (otomatik analiz hep böyle çağırır;
+            # 16.12.2026'ya kadar burada sabit 3.0 vardı, ayar yok sayılıyordu)
+            tol_crit=payload.get("tol_ahu_critical"),
+            tol_norm=payload.get("tol_ahu_normal"),
             chiller_load_percent=payload.get("chiller_load_percent"),
             chiller_cop=payload.get("chiller_cop")
         )
@@ -4944,16 +4851,23 @@ async def analyze_data(rows: List[Dict[str, Any]],
     else:
         chiller_cop_float = utils.to_float(chiller_cop)
     
-    # Extract profiles
+    # Extract profiles (FCU analizi yapılmaz: FCU satırları ayıklanır, sayısı sonuçta döner)
     profiles = []
+    atlanan_fcu = 0
     for row in rows:
         try:
             profile = analyzer.extract_equipment_profile(row)
+            if analyzer.classify_equipment_type(profile.type) == EquipmentType.FCU:
+                atlanan_fcu += 1
+                continue
             profiles.append(profile)
         except Exception as e:
             logger.warning(f"Row processing error: {e}")
             continue
     
+    if atlanan_fcu:
+        logger.info("FCU analizi yapılmıyor: %d satır atlandı", atlanan_fcu)
+
     # Find plant reference
     plant_supply, plant_return = analyzer.find_plant_reference(profiles)
     
@@ -4987,57 +4901,6 @@ async def analyze_data(rows: List[Dict[str, Any]],
     logger.debug(f"Soğutma Kolektörü: {cooling_collector.name if cooling_collector else 'YOK'}")
     logger.debug(f"Isıtma Kolektörü: {heating_collector.name if heating_collector else 'YOK'}")
 
-    # Kolektör sıcaklıklarını AUTO mode ekipmanlara ata
-    logger.debug("=== KOLEKTÖR ATAMA BAŞLADI ===")
-    for profile in profiles:
-        # SADECE FCU için — AHU'da kolektör suyu enjeksiyonu YASAK (S1): kolektör su
-        # ΔT'si tüm AHU'lara aynı gelir, bu da sahte su-tarafı TERS_DT / LOW_DT_SYNDROME
-        # üretir (MAS-1'de emiş sensörü olmayan santraller birebir aynı ΔT vakası).
-        # AHU metriği daima hava ΔT'sidir (SAT-Return); emiş yoksa ΔT boş kalır.
-        eq_type = analyzer.classify_equipment_type(profile.type)
-        if eq_type != EquipmentType.FCU:
-            continue
-
-        logger.debug(f"Ekipman: {profile.name} ({eq_type})")
-        logger.debug(f"  Inlet ÖNCE: {profile.temperatures.inlet}, Outlet ÖNCE: {profile.temperatures.outlet}")
-
-        # Inlet/Outlet yoksa ve mode AUTO ise veya vana pozisyonuna göre
-        if profile.temperatures.inlet is None or profile.temperatures.outlet is None:
-            cooling_valve = profile.valves.cooling if profile.valves.cooling is not None else 0
-            heating_valve = profile.valves.heating if profile.valves.heating is not None else 0
-
-            logger.debug(f"  Cool Valve: {cooling_valve}%, Heat Valve: {heating_valve}%")
-
-            # Hangi vana açık?
-            if cooling_valve > 0 and cooling_collector:
-                # Soğutma vanası açık - soğutma kolektörünü kullan
-                logger.debug(f"  → SOĞUTMA VANASI AÇIK, kolektör atanıyor...")
-                profile.temperatures.inlet = cooling_collector.temperatures.inlet
-                profile.temperatures.outlet = cooling_collector.temperatures.outlet
-                logger.debug(f"  ✅ ATANDI: Inlet={profile.temperatures.inlet}, Outlet={profile.temperatures.outlet}")
-            elif heating_valve > 0 and heating_collector:
-                # Isıtma vanası açık - ısıtma kolektörünü kullan
-                logger.debug(f"  → ISITMA VANASI AÇIK, kolektör atanıyor...")
-                profile.temperatures.inlet = heating_collector.temperatures.inlet
-                profile.temperatures.outlet = heating_collector.temperatures.outlet
-                logger.debug(f"  ✅ ATANDI: Inlet={profile.temperatures.inlet}, Outlet={profile.temperatures.outlet}")
-            elif cooling_valve == 0 and heating_valve == 0:
-                # Her iki vana kapalı - mode'a göre veya varsayılan
-                logger.debug(f"  → HER İKİ VANA KAPALI, mode'a göre atanıyor...")
-                mode_upper = profile.mode.upper() if profile.mode else ""
-                if "COOL" in mode_upper and cooling_collector:
-                    profile.temperatures.inlet = cooling_collector.temperatures.inlet
-                    profile.temperatures.outlet = cooling_collector.temperatures.outlet
-                    logger.debug(f"  ✅ SOĞUTMA MOD: Inlet={profile.temperatures.inlet}, Outlet={profile.temperatures.outlet}")
-                elif "HEAT" in mode_upper and heating_collector:
-                    profile.temperatures.inlet = heating_collector.temperatures.inlet
-                    profile.temperatures.outlet = heating_collector.temperatures.outlet
-                    logger.debug(f"  ✅ ISITMA MOD: Inlet={profile.temperatures.inlet}, Outlet={profile.temperatures.outlet}")
-        else:
-            logger.debug(f"  ℹ️ Inlet/Outlet zaten var, atlanıyor")
-
-    logger.debug("=== KOLEKTÖR ATAMA BİTTİ ===")
-
     # Kolektörlerden mod-bazlı plant referansları türet
     # Soğutma kolektörü → soğutma referansı
     plant_supply_cooling = None
@@ -5063,7 +4926,7 @@ async def analyze_data(rows: List[Dict[str, Any]],
         try:
             # Mod-bazlı doğru plant referansını seç (SORUN 6 fix)
             eff_mode_for_ref = analyzer.determine_effective_mode(profile)
-            if eff_mode_for_ref == "HEATING":
+            if eff_mode_for_ref.startswith("HEATING"):
                 ps = plant_supply_heating or plant_supply
                 pr = plant_return_heating or plant_return
             else:
@@ -5115,15 +4978,10 @@ async def analyze_data(rows: List[Dict[str, Any]],
                     result_row["Recommended SAT (°C)"] = result_row[key]
                     break
             
-            # Saha tecrübesi kural kontrolü
-            field_issues = check_field_experience_rules(result_row)
-            if field_issues:
-                result_row["Field Experience Issues"] = field_issues
-                result_row["Field Experience Count"] = len(field_issues)
-            else:
-                result_row["Field Experience Issues"] = []
-                result_row["Field Experience Count"] = 0
-            
+            # Saha tecrübesi kural kontrolü (yalnız AHU)
+            result_row["Field Experience Issues"] = check_field_experience_rules(result_row) or []
+            result_row["Field Experience Count"] = len(result_row["Field Experience Issues"])
+
             results.append(result_row)
             
         except Exception as e:
@@ -5203,8 +5061,9 @@ async def analyze_data(rows: List[Dict[str, Any]],
         gun_sayisi = sayac_map.get((mahal, ekipman, kural), 0)
         r["Tekrar (Bu Ay)"] = gun_sayisi if gun_sayisi else ""
 
-    # Sort by score (descending)
-    results.sort(key=lambda x: float(x.get("Score", 0)), reverse=True)
+    # Önce önem, sonra skor: normal satır hiçbir uyarının üstüne çıkmaz
+    _onem_sira = {"CRITICAL": 2, "WARNING": 1}
+    results.sort(key=lambda x: (_onem_sira.get(x.get("Severity"), 0), float(x.get("Score", 0))), reverse=True)
 
     # Calculate KPIs
     critical_count = sum(1 for r in results if r.get("Severity") == "CRITICAL")
@@ -5379,10 +5238,12 @@ async def onay_ver():
             _cfg_sha = "????????"
         _oat_meta = next((r.get("OAT (°C)") for r in rows if r.get("OAT (°C)") not in (None, "")), "—")
         _eskalasyon_var = any("ESKALASYON" in str(r.get("Atlama Nedeni", "")) for r in rows)
-        _meta_txt = (f"Motor v2.1-SAGLAM | Config: {_cfg_sha} | AHU hedef: dinamik(4-8, emiş−16.5) "
+        _sat_orta = f"{(CONFIG['SAT_COOLING_MIN'] + CONFIG['SAT_COOLING_MAX']) / 2:g}".replace(".", ",")
+        _esk_gun = f"{CONFIG['SKIP_ESKALASYON_GUN']:g}"
+        _meta_txt = (f"Motor v2.1-SAGLAM | Config: {_cfg_sha} | AHU hedef: dinamik(4-8, emiş−{_sat_orta}) "
                      f"| OAT: {_oat_meta} | Üretim: {ts}")
         if _eskalasyon_var:
-            _meta_txt = "⚠ 7+ GÜNDÜR ANALİZ DIŞI SANTRAL VAR — 'Analiz Dışı' sayfasına bakın! | " + _meta_txt
+            _meta_txt = f"⚠ {_esk_gun}+ GÜNDÜR ANALİZ DIŞI SANTRAL VAR — 'Analiz Dışı' sayfasına bakın! | " + _meta_txt
         _mc = ws.cell(row=1, column=1, value=_meta_txt)
         _mc.font = Font(bold=True, size=9, color=("9C0006" if _eskalasyon_var else "444444"))
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=20)

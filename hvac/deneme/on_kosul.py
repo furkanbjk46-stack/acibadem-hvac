@@ -451,6 +451,7 @@ def kapi_degerlendir(lokasyon: str, ahu_adi: str,
         _dogrulanan = kapilar - 1
     return {
         "karar": karar,
+        "ham": ham["karar"],            # bu okumanın tek başına sonucu (karar kesinleşmeden önce)
         "bulgu": ham["bulgu"] if karar == ham["karar"] else None,
         "notlar": ham["notlar"],
         "onay": f"{_dogrulanan}/{kapilar}" if karar == "ANALIZ" else "-",

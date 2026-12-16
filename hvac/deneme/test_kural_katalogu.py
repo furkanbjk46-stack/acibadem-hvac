@@ -118,19 +118,14 @@ susmali("[LOW_DT_SYNDROME] sınır: vana %89 (eşik altı) → bu kural çıkmaz
 bekle("[AIR_DT_LOW_COOL] soğutma vanası %95, üfleme bandında ama hava ΔT 2 → soğutma etkisi zayıf",
       prof(mode="COOLING", sat=16.0, ret=18.0, setp=18.0, cv=95), "AIR_DT_LOW_COOL")
 
-# ══ 5. FCU: YETERSİZ KAPASİTE ═══════════════════════════════════════════
-kapsa("INSUFFICIENT_CAPACITY")
-bekle("[FCU] oda-set sapması 4°C ve vana %90 → yetersiz kapasite",
-      prof(tip="FCU", mode="COOLING", room=27.0, setp=23.0, inlet=7.0, outlet=12.0, cv=90),
-      "INSUFFICIENT_CAPACITY")
-susmali("[FCU] sınır: sapma 1.5°C (eşik altı) → kapasite uyarısı yok",
-        prof(tip="FCU", mode="COOLING", room=24.5, setp=23.0, inlet=7.0, outlet=12.0, cv=90),
-        "INSUFFICIENT_CAPACITY")
-susmali("[FCU] sapma var ama vana %30 → kapasite değil kontrol sorunu",
-        prof(tip="FCU", mode="COOLING", room=27.0, setp=23.0, inlet=7.0, outlet=12.0, cv=30),
-        "INSUFFICIENT_CAPACITY")
+# ══ 5. TALEP DIŞI ÇALIŞMA (mahalin ihtiyacı yokken soğutma / ısıtma) ═════
+kapsa("TALEP_DISI")
+bekle("[TALEP_DISI] mahal 20, set 22 ama soğutma vanası %100, üfleme 14 → gereksiz soğutma",
+      prof(mode="COOLING", sat=14.0, ret=20.0, setp=22.0, cv=100), "TALEP_DISI")
+susmali("[TALEP_DISI] mahal sette (22) → uyarı yok",
+        prof(mode="COOLING", sat=14.0, ret=22.0, setp=22.0, cv=100), "TALEP_DISI")
 
-# ══ 6. SU ΔT BANDI (FCU / kollektör) ════════════════════════════════════
+# ══ 6. SU ΔT BANDI (kollektör) ════════════════════════════════════
 kapsa("BAND_LOW", "BAND_HIGH", "IN_BAND")
 bekle("[BAND] kollektör ΔT 3 < hedef 10 → band altı",
       prof(tip="Collector", mode="HEATING", inlet=45.0, outlet=42.0, hv=60), "BAND_LOW")
