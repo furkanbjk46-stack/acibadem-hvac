@@ -1,13 +1,13 @@
 [theme]
-# Primary color - Acibadem blue
-primaryColor = "#012D75"
+# Vurgu rengi: 15.12.2026 tasarımının yeşili (portal_tasarim.TEMA)
+primaryColor = "#047857"
 
 # AÇIK TEMA — portalın CSS'i zaten açık renk çiziyor.
 # Önceden burada KOYU tema yazılıydı (#0e1525) ve CSS'le ezilmemiş her
 # yerleşik bileşen koyu kalıyordu: tarih seçicide boş günler siyah blok,
 # sayı kutusundaki +/- düğmeleri koyu lacivert zemin üzerine mavi ikon
 # (23.10.2026 ekran görüntüleri). Tema ile CSS artık aynı şeyi söylüyor.
-backgroundColor = "#ecebe8"
+backgroundColor = "#f8fafc"
 secondaryBackgroundColor = "#ffffff"
 
 # Text color
@@ -15,6 +15,10 @@ textColor = "#24324d"
 
 # Font
 font = "sans serif"
+
+[client]
+# Sağ üstteki Deploy / geliştirici menüsü başlık kartının üstüne gelmesin
+toolbarMode = "minimal"
 
 [server]
 headless = true

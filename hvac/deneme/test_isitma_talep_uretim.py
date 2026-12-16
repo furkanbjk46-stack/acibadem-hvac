@@ -222,7 +222,7 @@ for _id in ("heat_kw_talep", "heat_kw_uretim", "heat_kw_not",
     c("ekranda alan: %s" % _id, 'id="%s"' % _id in HTML)
 
 c("eski tek-başlıklı soğutma kabı kaldırıldı",
-  "coolingKwContainer" not in HTML and 'id="talepUretimKwContainer"' in HTML)
+  "coolingKwContainer" not in HTML and "talepUretimKwContainer" not in HTML)
 c("kart güncelleme tek fonksiyondan",
   "function updateTalepUretimKw(" in HTML and "updateCoolingKw" not in HTML)
 

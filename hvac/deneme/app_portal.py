@@ -1247,7 +1247,7 @@ except Exception:
 # ── Tasarım dili: Mekanik Zeka başlığı + Synapse sekme/kart/simge (portal_tasarim.py) ──
 try:
     import portal_tasarim as _pt
-    st.markdown(_pt.CSS + (_pt.IK.CSS if _pt.IK else "") + _pt.sekme_css(), unsafe_allow_html=True)
+    st.markdown(_pt.CSS + _pt.TEMA + (_pt.IK.CSS if _pt.IK else "") + _pt.sekme_css(), unsafe_allow_html=True)
 except Exception:
     _pt = None
 
@@ -2230,12 +2230,13 @@ def render_styled_table(df: pd.DataFrame, max_height: int = 400, max_rows: int =
     _tid = "vt-" + re.sub(r"[^a-z0-9]", "", table_key.lower())
     _html = "".join(s.strip() for s in df_page.to_html(classes=_tid, border=0, na_rep="").splitlines())
     _css = (f"table.{_tid}{{width:100%;border-collapse:collapse;}}"
-            f"table.{_tid} th,table.{_tid} td{{padding:4px 6px;font-size:11px;line-height:1.3;white-space:nowrap;"
-            f"border:1px solid #e0e0e0;color:#0f1f3d;background:#fafaf8;}}"
-            f"table.{_tid} thead th{{position:sticky;top:0;z-index:1;background:#eef1f6;font-weight:700;"
-            f"border-color:#cfd6e2;}}")
+            f"table.{_tid} th,table.{_tid} td{{padding:7px 10px;font-size:11px;line-height:1.3;white-space:nowrap;"
+            f"border:0;border-bottom:1px solid #eef2f6;color:#0f172a !important;background:#fff !important;}}"
+            f"table.{_tid} tbody tr:hover td{{background:#f0fdf9 !important;}}"
+            f"table.{_tid} thead th{{position:sticky;top:0;z-index:1;background:#f8fafc !important;font-weight:700;"
+            f"color:#475569 !important;border-bottom:1px solid #cbd5e1;}}")
     st.markdown(f"<style>{_css}</style><div style='max-height:{max_height}px;overflow:auto;"
-                f"border:1px solid #334155;border-radius:8px;'>{_html}</div>", unsafe_allow_html=True)
+                f"border:1px solid rgba(203,213,225,.72);border-radius:16px;background:#fff;'>{_html}</div>", unsafe_allow_html=True)
 
 
 def chart_consumption_vs_temp(df_period: pd.DataFrame, view_mode: str = "Günlük"):
@@ -2626,24 +2627,21 @@ def fig_to_png_bytes(fig) -> bytes:
 # =============================
 # ── Başlık: Mekanik Zeka ile aynı düzen (Ana Sayfa + Ayarlar; Bakım Kartları yok) ──
 def _baslik_ciz():
-    try:
-        _son_t = pd.to_datetime(load_data()["Tarih"], errors="coerce").max()
-        _son_txt = _son_t.strftime("%d.%m.%Y") if pd.notna(_son_t) else "—"
-    except Exception:
-        _son_txt = "—"
-    _lok_adi = _loc_config.get("name") or "ACIBADEM"
     _ana = PORTAL_URL if PORTAL_URL.endswith("/") else PORTAL_URL + "/"
     if _pt is None:
         st.title("⚡ Enerji ve Verimlilik")
         st.markdown(f"[⬅ Ana Sayfa]({_ana})")
         return
     st.markdown(_pt.baslik_html(
-        "Enerji ve Verimlilik", "Enerji Yönetimi & Raporlama", "Sistem Hazır",
-        f"{_lok_adi} · Son kayıt: {_son_txt}",
+        "Enerji ve Verimlilik", "Enerji Yönetimi & Raporlama",
         [("Ana Sayfa", "geri", _ana)]), unsafe_allow_html=True)   # Ayarlar düğmesi yok (29.10.2026)
 
 
-_baslik_ciz()
+# Başlık kartı sabit durur: ad + sekmeler + Ana Sayfa, altında durum + rapor düğmeleri + bildirimler +
+# diyagramın arama / sıralama / gün seçimi (portal_tasarim.TEMA). Son iki alan sonradan doldurulur.
+_ust_baslik = st.container(key="ust_baslik")
+with _ust_baslik:
+    _baslik_ciz()
 
 # Aylık bakım uyarısı artık Bildirimler panelinde (_bildirim_panel, 29.10.2026)
 
@@ -2664,9 +2662,10 @@ _monthly_notif = _auto_notifs.get("monthly", {})
 _daily_auto_ready = _daily_notif.get("filepath") and os.path.exists(_daily_notif.get("filepath", "")) and not _daily_notif.get("seen", True)
 _monthly_auto_ready = _monthly_notif.get("filepath") and os.path.exists(_monthly_notif.get("filepath", "")) and not _monthly_notif.get("seen", True)
 
-_dr_col1, _dr_col2, _dr_col3 = st.columns([3, 1, 1])
-with _dr_col1:
-    st.caption("Merkezi Performans İzleme")
+_dr_col1, _dr_col2, _dr_col3, _bildirim_yer, _ed_arac_yer, _ed_gun_yer = _ust_baslik.columns([2, 3, 3, 2, 5, 2])
+if _pt is not None:
+    _dr_col1.markdown(_pt.durum_html("Sistem Hazır"), unsafe_allow_html=True)
+_bildirim_serit = st.container(key="bildirim_serit")   # kritik / uyarı özeti (_bildirim_panel)
 with _dr_col2:
     if st.button("📄 Günlük Rapor Oluştur", key="daily_report_btn", use_container_width=True):
         try:
@@ -2865,14 +2864,11 @@ def _bildirim_panel():
         f"{_RENK[s][3]} {_say[s]} {_RENK[s][4]}</span>"
         for s in _SINIFLAR if _say[s])
     _ilk = _kayitlar[0]["mesaj"].splitlines()[0] if _kayitlar[0]["mesaj"] else ""
-    st.markdown(
-        f"<div style='background:{_zemin};border:1px solid {_kenar};border-left:4px solid {_yazi};"
-        # Alt boşluk 22px: Streamlit markdown bloğuna eksi alt boşluk verir; azı olunca
-        # "Bildirimler" kutusu şeridin üstüne biniyordu (31.10.2026)
-        f"border-radius:12px;padding:10px 14px;margin:6px 0 22px;'>"
-        f"<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>{_rozet}"
-        f"<span style='color:{_yazi};font-size:13px;font-weight:600;'>{_ilk}</span></div></div>",
-        unsafe_allow_html=True)
+    if _en_agir in ("acil", "uyari"):      # rapor / bilgi yalnız başlıktaki Bildirimler düğmesinde
+        _bildirim_serit.markdown(
+            f"<div class='syn-serit'>{_rozet}"
+            f"<span style='color:{_yazi};font-size:12.5px;font-weight:600;'>{_ilk}</span></div>",
+            unsafe_allow_html=True)
 
     def _okundu_yap(kayit_id=None):
         """Tek bildirimi ya da (kayit_id yoksa) bu lokasyonun okunmamış
@@ -2896,13 +2892,18 @@ def _bildirim_panel():
         st.session_state.pop("_bildirimler_cache", None)
 
     # ── Ayrıntı: tek tek kayıtlar, mesajlar için "okundu" ──
-    with st.expander(f"Bildirimler ({len(_kayitlar)})", expanded=(_en_agir == "acil")):
+    # Kritik bildirim sayfada açık durur; diğerleri başlıktaki düğmeye basınca açılır.
+    if _en_agir == "acil":
+        _bildirim_kap = st.expander(f"Bildirimler ({len(_kayitlar)})", expanded=True)
+    else:
+        _bildirim_kap = _bildirim_yer.container(key=f"bildirim_{_en_agir}").popover(f"🔔 Bildirimler ({len(_kayitlar)})")
+    with _bildirim_kap:
         # Toplu kapatma — çok sayıda mesaj birikince tek tek kapatmak zorunda
         # kalınmasın. Veri alarmları ve raporlar bu düğmeden etkilenmez:
         # alarm sayaç okunmaya başlayınca kendi düşer, rapor indirilince kapanır.
         _mesaj_sayisi = sum(1 for _k in _kayitlar if _k["kaynak"] == "mesaj" and _k["id"])
         if _mesaj_sayisi:
-            _t1, _t2 = st.columns([9, 1])
+            _t1, _t2 = st.columns([5, 1])
             with _t1:
                 st.caption(f"{_mesaj_sayisi} okunmamış mesaj")
             with _t2:
@@ -2915,10 +2916,10 @@ def _bildirim_panel():
 
         for _i, _k in enumerate(_kayitlar):
             _y, _z, _c, _ik, _et = _RENK[_k["sinif"]]
-            _c1, _c2 = st.columns([9, 1])
+            _c1, _c2 = st.columns([5, 1])
             with _c1:
                 st.markdown(
-                    f"<div style='background:{_z};border:1px solid {_c};border-left:4px solid {_y};"
+                    f"<div class='syn-bildirim' style='background:{_z};border:1px solid {_c};border-left:4px solid {_y};"
                     f"border-radius:10px;padding:9px 14px;margin-bottom:4px;'>"
                     f"<span style='color:{_y};font-weight:700;font-size:11px;'>"
                     f"{_ik} {_et} · {_k['gonderen']}" + (f" · {_k['zaman']}" if _k["zaman"] else "")
@@ -2988,14 +2989,7 @@ with st.container(key="enerji_sekmeler"):
 #   Çip %'leri Hastane Genel Toplam üzerinden hesaplanır.
 # ══════════════════════════════════════════════════════════════════
 import enerji_diyagrami as _ed_yer
-
-
-def _ed_num(v) -> str:
-    """Türkçe binlik ayraç (1.234)."""
-    try:
-        return f"{float(v):,.0f}".replace(",", ".")
-    except (TypeError, ValueError):
-        return "—"
+import enerji_diyagrami_gorunum as _ed_gor
 
 
 def _ed_val(row, col):
@@ -3011,6 +3005,72 @@ def _ed_val(row, col):
         return None
 
 
+
+def _ed_toplamlar(row, gun, topo) -> dict:
+    """Bir günün diyagram toplamları (seçilen gün ve 7 günlük trend aynı kuraldan)."""
+    # ── Toplamlar ──
+    bina_genel = sum((_ed_val(row, c) or 0) for _, c in topo["genel"])
+    # Mekanik taraf YALNIZCA kendi trafolarından okunur. Alt sayaç (MCC/Chiller)
+    # toplamı yedek olarak KULLANILMAZ: o sayaçlar kaynağa bakmadan tüketimi
+    # ölçer, kojen çalışırken yükü kojen besler; şebekeye eklenip üstüne kojen
+    # de toplanınca aynı enerji iki kez sayılıyordu (recalc() açıklaması).
+    bina_mekanik = sum((_ed_val(row, c) or 0) for _, c in topo["mekanik"])
+    trafo_toplam = bina_genel + bina_mekanik
+    # Kojen = Kojen-1..4 toplamı (recalc / enerji_hesap, 27.10.2026). Kojen OG
+    # baradan trafolara karışık beslenir: dört trafo ölçülmüşse trafo toplamı
+    # hastane geneli, şebeke = trafo − kojen. Eksik trafoda eski kural.
+    kojen = _ed_val(row, "Kojen_Uretim_kWh") or 0
+    _sebeke_not = ""
+    if _enerji_hesap.yeni_kural_mi(gun):
+        # 29.10.2026 kuralı: Hastane Genel = Şebeke + Kojen. 02.11.2026'dan beri
+        # şebeke EDAŞ sayacından otomatik (net; eksi = şebekeye verildi).
+        # Şebeke yoksa toplam yalnız kojendir ve not düşülür.
+        _sb = _ed_val(row, "Sebeke_Tuketim_kWh")
+        sebeke = _sb or 0
+        hastane_genel = sebeke + kojen
+        _sebeke_lbl = "Şebeke (sayaç)"
+        if not sebeke:
+            _sebeke_not = "şebeke verisi eksik — toplam yalnız kojen"
+    elif all((_ed_val(row, k) or 0) > 0 for k in _enerji_hesap.TRDP_KOLONLARI):
+        hastane_genel = trafo_toplam
+        sebeke = trafo_toplam - kojen
+        _sebeke_lbl = "Şebeke (trafo − kojen)"
+    else:
+        sebeke = trafo_toplam
+        hastane_genel = sebeke + kojen
+        _sebeke_lbl = "Şebeke (TRDP 1-4)"
+
+    # Hastane Genel Toplam ile trafo toplamı arasındaki fark (15.12.2026). Yalnız şebeke ayrı sayaçtan
+    # geldiği günlerde anlamlı: eski kuralda toplam zaten trafodan hesaplanır.
+    _fark = None
+    if _enerji_hesap.yeni_kural_mi(gun) and not _sebeke_not:
+        _fark = _ed_yer.trafo_farki(hastane_genel, [_ed_val(row, c) for _, c in topo["genel"] + topo["mekanik"]])
+    return {"hastane": hastane_genel, "sebeke": sebeke, "kojen": kojen, "genel": bina_genel, "mekanik": bina_mekanik,
+            "etiket": _sebeke_lbl, "not": _sebeke_not, "fark": _fark}
+
+
+def _ed_son_gunler(df_kaynak, son, topo, adet=7) -> list:
+    """7 günlük trend: seçilen güne kadar takvim günleri (eskiden yeniye). Kaydı / ölçümü olmayan gün boş kalır."""
+    _g = df_kaynak["Tarih"].dt.date
+    cikti = []
+    for i in range(adet - 1, -1, -1):
+        gun = (pd.Timestamp(son) - pd.Timedelta(days=i)).date()
+        _r = df_kaynak[_g == gun]
+        ad = gun.strftime("%d.%m")
+        if _r.empty:
+            cikti.append({"gun": ad, "deger": None, "toplam": None})
+            continue
+        row = _r.iloc[-1]
+        t = _ed_toplamlar(row, gun, topo)
+        olc = {k: any(_ed_val(row, c) is not None for _, c in topo[k]) for k in ("genel", "mekanik")}
+        cikti.append({"gun": ad, "deger": lambda c, row=row: _ed_val(row, c), "toplam": {
+            # Şebekesi okunmamış günün toplamı yalnız kojendir: eğride düşüş gibi görünmesin, boş kalsın
+            "hastane": None if t["not"] or not t["hastane"] else t["hastane"],
+            "sebeke": None if t["not"] else t["sebeke"], "kojen": _ed_val(row, "Kojen_Uretim_kWh"),
+            "genel": t["genel"] if olc["genel"] else None, "mekanik": t["mekanik"] if olc["mekanik"] else None,
+            "trafo": t["genel"] + t["mekanik"] if olc["genel"] or olc["mekanik"] else None,
+            "fark": t["fark"][0] if t["fark"] else None}})
+    return cikti
 
 
 def _enerji_diyagrami_render(df_kaynak, lok_id):
@@ -3034,275 +3094,29 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         return
 
     # Selectbox — sadece veri olan günler (date_input min==max RangeError'ından kaçınır)
-    _sec = st.selectbox(
-        "📅 Gün", options=_tarihler, index=0,
-        format_func=lambda d: d.strftime("%d.%m.%Y"), key="ed_tarih",
-    )
+    with _ed_gun_yer.container(key="ed_gun"):      # üst başlığın sağında
+        _sec = st.selectbox(
+            "📅 Gün", options=_tarihler, index=0,
+            format_func=lambda d: d.strftime("%d.%m.%Y"), key="ed_tarih",
+        )
     _gun_df = df_kaynak[df_kaynak["Tarih"].dt.date == _sec]
     if _gun_df.empty:
         st.warning(f"{_sec} için veri yok.")
         return
     row = _gun_df.iloc[-1]
+    _t = _ed_toplamlar(row, _sec, topo)
 
-    # ── Toplamlar ──
-    bina_genel = sum((_ed_val(row, c) or 0) for _, c in topo["genel"])
-    # Mekanik taraf YALNIZCA kendi trafolarından okunur. Alt sayaç (MCC/Chiller)
-    # toplamı yedek olarak KULLANILMAZ: o sayaçlar kaynağa bakmadan tüketimi
-    # ölçer, kojen çalışırken yükü kojen besler; şebekeye eklenip üstüne kojen
-    # de toplanınca aynı enerji iki kez sayılıyordu (recalc() açıklaması).
-    bina_mekanik = sum((_ed_val(row, c) or 0) for _, c in topo["mekanik"])
-    trafo_toplam = bina_genel + bina_mekanik
-    # Kojen = Kojen-1..4 toplamı (recalc / enerji_hesap, 27.10.2026). Kojen OG
-    # baradan trafolara karışık beslenir: dört trafo ölçülmüşse trafo toplamı
-    # hastane geneli, şebeke = trafo − kojen. Eksik trafoda eski kural.
-    kojen = _ed_val(row, "Kojen_Uretim_kWh") or 0
-    _sebeke_not = ""
-    if _enerji_hesap.yeni_kural_mi(_sec):
-        # 29.10.2026 kuralı: Hastane Genel = Şebeke + Kojen. 02.11.2026'dan beri
-        # şebeke EDAŞ sayacından otomatik (net; eksi = şebekeye verildi).
-        # Şebeke yoksa toplam yalnız kojendir ve not düşülür.
-        _sb = _ed_val(row, "Sebeke_Tuketim_kWh")
-        sebeke = _sb or 0
-        hastane_genel = sebeke + kojen
-        _sebeke_lbl = "Şebeke (sayaç)"
-        if not sebeke:
-            _sebeke_not = "şebeke verisi eksik — toplam yalnız kojen"
-    elif all((_ed_val(row, k) or 0) > 0 for k in _enerji_hesap.TRDP_KOLONLARI):
-        hastane_genel = trafo_toplam
-        sebeke = trafo_toplam - kojen
-        _sebeke_lbl = "Şebeke (trafo − kojen)"
-    else:
-        sebeke = trafo_toplam
-        hastane_genel = sebeke + kojen
-        _sebeke_lbl = "Şebeke (TRDP 1-4)"
-    # Kojen kırılımı: yalnız değeri olan kojenler (okunmayan uydurulmaz)
-    _kojen_kirilim = " · ".join(
-        f"{_html_kac(_a)} {_ed_num(_ed_val(row, _c))}"
-        for _a, _c in topo["uretim"] if (_ed_val(row, _c) or 0) > 0)
-
-    def _pct(x):
-        return f"%{(x / hastane_genel * 100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
-
-    # Hastane Genel Toplam ile trafo toplamı arasındaki fark (15.12.2026). Yalnız şebeke ayrı sayaçtan
-    # geldiği günlerde anlamlı: eski kuralda toplam zaten trafodan hesaplanır.
-    _fark_html = ""
-    if _enerji_hesap.yeni_kural_mi(_sec) and not _sebeke_not:
-        _fark = _ed_yer.trafo_farki(hastane_genel, [_ed_val(row, c) for _, c in topo["genel"] + topo["mekanik"]])
-        if _fark:
-            _fark_html = (
-                f"<div class='tfark' title='Hastane Genel Toplam − trafo toplamı: {_ed_num(_fark[0])} kWh'>"
-                f"<div class='tfl'>Trafo farkı</div><div class='tfv'>{_pct(_fark[0])}</div></div>")
-
+    # ── Çizim: küre → ana düğümler → sayaçlar + ayrıntı ve 7 günlük trend (enerji_diyagrami_gorunum.py) ──
     _dis_hava = _ed_val(row, "Dis_Hava_Sicakligi_C")
-    _hava_html = (
-        f"<span style='background:rgba(250,178,25,0.10);border:1px solid rgba(250,178,25,0.4);"
-        f"border-radius:13px;padding:4px 12px;font-size:11px;color:#8a5a00;font-weight:600;'>"
-        f"🌡 {_dis_hava:.1f}°C</span>" if _dis_hava is not None else ""
-    )
-
-    # ── Stil: Synapse kart dili (portal_tasarim / lokasyon Dashboard'u) ──
-    # ID-kapsamlı sınıflar global 'p,span,div{color:!important}' kuralını yener.
-    _ik = (lambda ad, b=18: _pt.ikon(ad, b)) if _pt else (lambda ad, b=18: "")
-    _style = (
-        "<style>"
-        "#ed-root{position:relative;padding:2px 0 0;}"
-        "#ed-root .layer{position:relative;z-index:1;}"
-        "#ed-root .gcard{background:#ffffff;border:1px solid rgba(24,26,30,.10);border-radius:16px;"
-        "box-shadow:0 1px 1px rgba(20,22,26,.05),0 10px 22px -12px rgba(20,22,26,.22);padding:16px 18px;}"
-        "#ed-root .hbrand{display:flex;align-items:center;gap:8px;color:#133273!important;font-weight:700;"
-        "letter-spacing:1.4px;font-size:12px;text-transform:uppercase;padding:4px 0 8px;"
-        "border-bottom:1px solid rgba(24,26,30,.10);}"
-        "#ed-root .hsub{color:#46536b!important;font-weight:500;letter-spacing:.3px;text-transform:none;font-size:10px;}"
-        "#ed-root .hbrand .hsub{margin-left:auto;}"
-        "#ed-root .chead{display:flex;align-items:center;justify-content:center;gap:7px;color:#46536b!important;"
-        "font-size:10px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;}"
-        "#ed-root .mainv{color:#133273!important;font-weight:800;font-size:40px;line-height:1.1;letter-spacing:-0.02em;}"
-        "#ed-root .mainv .u{color:#46536b!important;font-size:13px;font-weight:500;letter-spacing:0;}"
-        "#ed-root .bdlbl{display:flex;align-items:center;gap:6px;color:#46536b!important;font-size:10px;"
-        "font-weight:600;letter-spacing:1px;text-transform:uppercase;}"
-        "#ed-root .vblue{color:#4a3aa7!important;}"
-        "#ed-root .vemr{color:#0ca30c!important;}"
-        "#ed-root .sectitle{display:flex;align-items:center;gap:8px;color:#133273!important;font-size:12px;"
-        "font-weight:700;letter-spacing:1.4px;text-transform:uppercase;}"
-        "#ed-root .secval{color:#133273!important;font-size:24px;font-weight:700;letter-spacing:-0.02em;}"
-        "#ed-root .secval .u{color:#46536b!important;font-size:10px;font-weight:500;}"
-        "#ed-root .pcblue{color:#2a78d6!important;font-weight:700;}"
-        "#ed-root .pcamber{color:#c98500!important;font-weight:700;}"
-        "#ed-root .trdplbl{display:flex;align-items:center;gap:6px;color:#46536b!important;font-size:10px;"
-        "font-weight:600;letter-spacing:1.2px;text-transform:uppercase;}"
-        "#ed-root .trdpval{color:#133273!important;font-size:22px;font-weight:700;letter-spacing:-0.02em;}"
-        "#ed-root .ptitle{display:flex;align-items:center;gap:7px;color:#133273!important;font-size:11px;"
-        "font-weight:700;letter-spacing:1.3px;text-transform:uppercase;}"
-        "#ed-root .bar{display:inline-block;width:4px;height:12px;border-radius:2px;vertical-align:middle;}"
-        "#ed-root .bblue{background:#2a78d6;}#ed-root .bamber{background:#c98500;}"
-        "#ed-root .cel{background:#fafaf8;border:1px solid rgba(24,26,30,.10);border-radius:12px;padding:9px 11px;"
-        "transition:transform .2s,box-shadow .2s;}"
-        "#ed-root .cel:hover{transform:translateY(-2px);box-shadow:0 10px 20px -14px rgba(19,50,115,.35);}"
-        "#ed-root .cid{color:#46536b!important;font-size:10px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;}"
-        "#ed-root .cval{color:#133273!important;font-size:16px;font-weight:700;margin-top:1px;}"
-        "#ed-root .cval .u{color:#46536b!important;font-size:9px;font-weight:500;}"
-        "#ed-root .cpct{color:#c98500!important;font-weight:700;}"
-        "#ed-root .cempty{opacity:0.55;}"
-        "#ed-root .cempty .cval{color:#46536b!important;font-style:italic;font-size:11px;font-weight:400;}"
-        "#ed-root .trdp{flex:1;background:#fafaf8;border:1px solid rgba(24,26,30,.10);border-left:3px solid var(--k);"
-        "border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;"
-        "transition:transform .2s,box-shadow .2s;}"
-        "#ed-root .trdp:hover{transform:translateY(-2px);box-shadow:0 10px 20px -14px rgba(19,50,115,.35);}"
-        # Trafo farkı rozeti: Mekanik Zeka'nın Kritik rengi (index.html --danger), nabız gibi atar
-        "@keyframes edFarkHalka{0%{box-shadow:0 0 0 0 rgba(208,59,59,.45);}70%,100%{box-shadow:0 0 0 11px rgba(208,59,59,0);}}"
-        "@keyframes edFarkNabiz{0%,100%{transform:scale(1);}50%{transform:scale(1.1);}}"
-        "#ed-root .tfark{position:absolute;top:14px;right:14px;min-width:78px;box-sizing:border-box;padding:7px 8px 8px;"
-        "text-align:center;background:rgba(208,59,59,.08);border:1px solid rgba(208,59,59,.45);border-radius:12px;"
-        "animation:edFarkHalka 1.8s ease-out infinite;}"
-        "#ed-root .tfark .tfl{color:#d03b3b!important;font-size:9px;font-weight:700;letter-spacing:.3px;white-space:nowrap;}"
-        "#ed-root .tfark .tfv{color:#d03b3b!important;font-size:20px;font-weight:800;line-height:1.15;margin-top:2px;"
-        "letter-spacing:-0.02em;white-space:nowrap;animation:edFarkNabiz 1.8s ease-in-out infinite;}"
-        "@media (prefers-reduced-motion:reduce){#ed-root .tfark,#ed-root .tfark .tfv{animation:none;}}"
-        "</style>"
-    )
-
-    # ── Cam-kart yardımcıları (row / hastane_genel / _pct kapsamından okur) ──
-    def _cell(ad, col):
-        d = _ed_val(row, col)
-        if d is None:
-            return (f"<div class='cel cempty'><div class='cid'>{ad}</div>"
-                    "<div class='cval'>veri yok</div></div>")
-        if col in _elektriksiz:
-            return (f"<div class='cel'><div class='cid'>{ad}</div>"
-                    f"<div class='cval'>{_ed_num(d)} <span class='u'>{_elektriksiz[col]}</span></div></div>")
-        pct_txt = "%0" if d <= 0 else f"%{(d/hastane_genel*100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
-        return (f"<div class='cel'><div class='cid'>{ad}</div>"
-                f"<div class='cval'>{_ed_num(d)} <span class='u'>kWh</span></div>"
-                f"<div class='cpct' style='font-size:11px;margin-top:2px;'>{pct_txt}</div></div>")
-
-    def _trdp(ad, col, accent):
-        pccls = "pcblue" if accent == "blue" else "pcamber"
-        d = _ed_val(row, col)
-        if d is None:
-            val_txt, pct_txt = "veri yok", ""
-        elif d <= 0:
-            val_txt, pct_txt = "0", "%0"
-        else:
-            val_txt = _ed_num(d)
-            pct_txt = f"%{(d/hastane_genel*100):.1f}".replace(".", ",") if hastane_genel > 0 else "—"
-        _k = "#2a78d6" if accent == "blue" else "#c98500"
-        return (f"<div class='trdp' style='--k:{_k};'>"
-                f"<div><div class='trdplbl'>{_ik('trdp', 15)}{ad}</div>"
-                f"<div class='{pccls}' style='font-size:11px;margin-top:4px;'>{pct_txt}</div></div>"
-                f"<div class='trdpval'>{val_txt}</div></div>")
-
-    def _panel(kume, barcls):
-        if not kume:
-            return ""
-        ad, _simge, _taraf, chips = kume
-        _oz = _ed_yer.grup_ozeti([(_ed_val(row, c), _elektriksiz.get(c, "kWh"), c not in _elektriksiz)
-                                  for _, c in chips])
-        _bas = " · ".join(([_pct(_oz["elektrik"])] if _oz["elektrik"] is not None else [])
-                          + [f"{_ed_num(v)} {b}" for b, v in _oz["diger"]])
-        cells = "".join(_cell(_html_kac(a), c) for a, c in chips)
-        return ("<div class='gcard' style='margin-top:18px;'>"
-                f"<div class='ptitle'><span class='bar {barcls}'></span>{_ik(_simge, 16)}{_html_kac(ad)} — "
-                f"<span class='cpct' style='text-transform:none;'>{_bas}</span></div>"
-                "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));"
-                f"gap:10px;margin-top:14px;'>{cells}</div></div>")
-
-    def _section(title, total, accent, trdp_list, note="", simge=""):
-        pccls = "pcblue" if accent == "blue" else "pcamber"
-        cards = "".join(_trdp(_html_kac(a), c, accent) for a, c in trdp_list) or (
-            "<div class='hsub' style='font-size:11px;letter-spacing:0;padding:6px 0;'>Bu tarafta henüz trafo yok — "
-            "Lokasyon Donanımı'ndan trafo ekleyip DİYAGRAM sütununda yerini seçin.</div>")
-        return ("<div class='gcard'>"
-                "<div style='display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:18px;'>"
-                f"<div class='sectitle'>{_ik(simge, 18) if simge else ''}{title}{note}</div>"
-                "<div style='text-align:right;'>"
-                f"<div class='secval'>{_ed_num(total)} <span class='u'>kWh</span></div>"
-                f"<div class='{pccls}' style='font-size:12px;'>{_pct(total)}</div></div></div>"
-                f"<div style='display:flex;gap:14px;'>{cards}</div></div>")
-    # ── Küme eşlemesi (sol sütun: Siemens MCC + Kuleler · sağ sütun: Janitza MCC + Chiller) ──
-    _mek_kaynak = _ed_yer.trafo_notu([a for a, _ in topo["mekanik"]],
-                                     [_ed_val(row, c) for _, c in topo["mekanik"]])
-    _sol_kume = "".join(_panel(k, "bblue") for k in topo["kumeler"] if k[2] == _ed_yer.GENEL)
-    _sag_kume = "".join(_panel(k, "bamber") for k in topo["kumeler"] if k[2] == _ed_yer.MEKANIK)
-    _date_txt = _sec.strftime("%d.%m.%Y")
-    _hava_txt = f" · 🌡 {_dis_hava:.1f}°C" if _dis_hava is not None else ""
-
-    html = _style + (
-        "<div id='ed-root'>"
-        "<div class='layer'>"
-        # ── Üst bar ──
-        "<div style='margin-bottom:18px;'>"
-        f"<div class='hbrand'>{_ik('trdp', 16)}Enerji Diyagramı"
-        f"<span class='hsub'>{_date_txt}{_hava_txt} · kWh/gün</span></div>"
-        "</div>"
-        # ── 1. Seviye: Hastane Genel Toplam çekirdeği ──
-        "<div style='display:flex;justify-content:center;margin-bottom:22px;'>"
-        "<div class='gcard' style='width:460px;text-align:center;position:relative;'>"
-        f"{_fark_html}"
-        f"<div class='chead'>{_ik('enerji', 18)}Hastane Genel Toplam · Günlük</div>"
-        f"<div class='mainv' style='margin:8px 0 14px;'>{_ed_num(hastane_genel)} <span class='u'>kWh</span></div>"
-        "<div style='display:flex;justify-content:space-between;border-top:1px solid rgba(24,26,30,0.10);padding-top:16px;'>"
-        f"<div style='text-align:left;'><div class='bdlbl'>{_ik('sebeke', 15)}{_sebeke_lbl}</div>"
-        + (f"<div class='vblue' style='font-size:17px;font-weight:600;margin-top:3px;'>—</div>"
-           f"<div style='font-size:10px;font-weight:700;color:#c98500;margin-top:2px;'>⚠ {_sebeke_not}</div></div>"
-           if _sebeke_not else
-           f"<div class='vblue' style='font-size:17px;font-weight:600;margin-top:3px;'>{_ed_num(sebeke)} "
-           f"<span style='font-size:11px;'>{_pct(sebeke)}</span></div></div>")
-        +
-        f"<div style='text-align:right;'><div class='bdlbl' style='justify-content:flex-end;'>{_ik('kojen', 15)}Kojen Üretim</div>"
-        f"<div class='vemr' style='font-size:17px;font-weight:600;margin-top:3px;'>{_ed_num(kojen)} "
-        f"<span style='font-size:11px;'>{_pct(kojen)}</span></div>"
-        + (f"<div class='bdlbl' style='margin-top:3px;'>{_kojen_kirilim}</div>" if _kojen_kirilim else "")
-        + "</div>"
-        "</div></div></div>"
-        # ── 2. Seviye: iki sütun ──
-        "<div style='display:flex;gap:22px;align-items:flex-start;'>"
-        # Sol sütun
-        "<div style='flex:1;'>"
-        + _section("Bina Genel Tüketim", bina_genel, "blue", topo["genel"], simge="trdp")
-        + _sol_kume
-        + "</div>"
-        # Sağ sütun
-        "<div style='flex:1;'>"
-        + _section(
-            "Bina Mekanik Tüketim", bina_mekanik, "amber", topo["mekanik"],
-            note=(f" <span class='hsub'>({_mek_kaynak})</span>" if _mek_kaynak else ""), simge="mcc",
-        )
-        + _sag_kume
-        + "</div>"
-        "</div>"
-        # ── Açıklama ──
-        "<div class='hsub' style='font-size:9px;margin-top:18px;letter-spacing:0;'>"
-        "Mor = Şebeke · Yeşil = Kojen · Sarı = Hastane Genel Toplam'a oran · "
-        "Kırmızı = Hastane Genel Toplam ile trafo toplamı arasındaki fark · "
-        "Birim: kWh/gün (su ve doğalgaz m³/gün) · Sayaçların yeri Lokasyon Donanımı'ndaki DİYAGRAM / GRUP "
-        "sütunlarından gelir; yeni bir GRUP yazıldığında kartı kendiliğinden çizilir "
-        "(boş = otomatik: trafo → Bina Genel, chiller → Bina Mekanik)."
-        "</div>"
-        "</div></div>"
-    )
-    st.markdown(html, unsafe_allow_html=True)
-
-    # ── Diyagramda yeri olmayan sayaçlar (panelden eklenen; ör. kontrol sayacı) ──
-    _digerleri = topo["yersiz"]
-    if _digerleri:
-        _cipler = "".join(
-            "<div style='background:#fff;border:1px solid rgba(19,50,115,.14);border-radius:10px;padding:8px 12px;"
-            "min-width:150px;'><div class='bdlbl'>%s</div><div style='font-size:18px;font-weight:700;"
-            "color:#133273;'>%s <span style='font-size:11px;font-weight:500;'>%s</span></div>"
-            "<div class='hsub' style='font-size:10px;letter-spacing:0;'>%s</div></div>"
-            % (_html_kac(s["ad"]), _ed_num(_ed_val(row, s["sutun"])), _html_kac(_sayac_birim(s)),
-               _html_kac(_TUR_ETIKET.get(s.get("tur"), s.get("tur") or "")))
-            for s in _digerleri)
-        st.markdown(
-            "<div style='margin-top:14px;'><div class='bdlbl' style='margin-bottom:6px;'>Diğer sayaçlar "
-            "<span class='hsub' style='font-size:10px;letter-spacing:0;'>(diyagramda yeri seçilmemiş — Lokasyon "
-            "Donanımı'nda GRUP yazın ya da DİYAGRAM sütunundan yer seçin)</span></div><div style='display:flex;flex-wrap:wrap;gap:10px;'>"
-            + _cipler + "</div></div>", unsafe_allow_html=True)
-
-
-def _html_kac(v) -> str:
-    import html as _h
-    return _h.escape(str(v))
+    _veri = _ed_gor.hazirla(
+        topo, lambda c: _ed_val(row, c), _elektriksiz, _t,
+        _sec.strftime("%d.%m.%Y"), f"{_dis_hava:.1f}°C" if _dis_hava is not None else "",
+        _t["etiket"], _t["not"],
+        _ed_yer.trafo_notu([a for a, _ in topo["mekanik"]], [_ed_val(row, c) for _, c in topo["mekanik"]]),
+        _t["fark"], _TUR_ETIKET, _ed_son_gunler(df_kaynak, _sec, topo))
+    with _ed_arac_yer.container(key="ed_arac"):    # arama + sıralama üst başlıkta
+        components.html(_ed_gor.arac_html(_veri["sayac"]), height=34)
+    components.html(_ed_gor.html(_veri), height=780)   # gerçek yüksekliği içerik kendisi ayarlar
 
 
 with tab_diyagram:
@@ -3311,10 +3125,15 @@ with tab_diyagram:
 
 # ---------------- TAB 1 ----------------
 with tab1:
-    st.subheader("Günlük Veri Girişi (Tarih bazlı güncelle/ekle)")
+    # Tarih satırı ile formun ilk bölümü tek kart gibi durur (vg_ust + vg_gunluk)
+    _vg_ust = st.container(key="vg_ust")
+    _vg_a, _vg_b, _vg_c = _vg_ust.columns([5, 1.3, 1], vertical_alignment="center")
+    _vg_a.markdown(_pt.kart_basi("kayit", "Günlük Veri Girişi", "Tarih bazlı güncelle / ekle", cizgi=False),
+                   unsafe_allow_html=True)
 
     # ── Tarih seçici FORM DIŞINDA — değişince mevcut değerleri önyükler ──
-    tarih = st.date_input("Tarih", value=date.today(), key="entry_tarih")
+    tarih = _vg_b.date_input("Tarih", value=date.today(), key="entry_tarih", format="DD.MM.YYYY",
+                             label_visibility="collapsed")
 
     # Tarih değişince: yeni tarihe ait verileri session_state'e açıkça yaz → rerun
     # NOT: Streamlit form widget'ları session_state'deki değeri value= parametresine
@@ -3397,13 +3216,9 @@ with tab1:
         _match = _df_all[_df_all["Tarih"] == tarih]
         if not _match.empty:
             _ex = _match.iloc[-1]
-            _info_col, _del_col = st.columns([5, 1])
-            with _info_col:
-                st.info(
-                    f"📋 **{tarih}** için kayıtlı veri bulundu — mevcut değerler önyüklendi. "
-                    "Sadece değiştirmek istediğiniz alanları düzenleyip kaydedin."
-                )
-            with _del_col:
+            _vg_ust.caption(f"📋 **{tarih:%d.%m.%Y}** için kayıtlı veri bulundu — mevcut değerler önyüklendi. "
+                            "Sadece değiştirmek istediğiniz alanları düzenleyip kaydedin.")
+            with (_vg_c if not st.session_state.get(f"_sil_onay_{tarih}") else _vg_ust):
                 if not st.session_state.get(f"_sil_onay_{tarih}"):
                     if st.button("🗑️ Sil", key=f"_sil_btn_{tarih}", help=f"{tarih} tarihli veriyi sil", use_container_width=True):
                         st.session_state[f"_sil_onay_{tarih}"] = True
@@ -3439,37 +3254,38 @@ with tab1:
             return default
 
     with st.form("daily_entry_form", clear_on_submit=False):
-        c1, c2, c3 = st.columns(3)
+        _vg_gunluk = st.container(key="vg_gunluk")
+        _vg_hava = st.container(key="vg_hava")
+        _vg_tuketim = st.container(key="vg_tuketim")
+        c1, c2, c3 = _vg_gunluk.columns(3)
 
         with c1:
+            st.markdown(_pt.alt_baslik("termometre", "Dış Ortam & Kapasite"), unsafe_allow_html=True)
             dis_hava = st.number_input("Dış Hava Sıcaklığı (°C)", step=0.5, key="entry_dis_hava")
             chiller_load_pct = st.number_input("Chiller Çalışma Kapasitesi Yüzdesi (%)", step=1.0, min_value=0.0, max_value=100.0, key="entry_chiller_load_pct", help="Chiller kapasite yüzdesini girin; COP otomatik hesaplanır.")
             kar_eritme = st.checkbox("Kar Eritme Aktif (On/Off)", key="entry_kar")
 
         with c2:
-            st.markdown("**Chiller / Kazan**")
+            st.markdown(_pt.alt_baslik("kazan", "Chiller / Kazan"), unsafe_allow_html=True)
             ch_set = st.number_input("Chiller Set Temp (°C)", step=0.5, key="entry_ch_set")
-            st.caption(
-                "💡 **Chiller Set Önerisi:** "
-                "0–7°C → **8.0°C** | 7–23°C → **7.5°C** | 23–26°C → **7.0°C** | 26°C+ → **6.5°C**"
-            )
             # Üst sınır tesis yapısından (tanımlıysa); kayıtlı değer sınırı aşıyorsa sınır kaldırılır
             # (eski kayıt açılırken StreamlitValueAboveMaxError olmasın)
             def _ust(n, anahtar):
                 if not _TESIS.get("tanimli") or not n:          # 0 / tanımsız: sınır yok
                     return None
                 return None if (st.session_state.get(anahtar) or 0) > n else n
-            ch_count = st.number_input("Chiller Adet (Çalışan)", step=1, min_value=0, key="entry_ch_count",
-                                       max_value=_ust(_TESIS["chiller"], "entry_ch_count"))
-            abs_count = st.number_input("Absorption Chiller Adet", step=1, min_value=0, key="entry_abs_count")
-            kazan_count = st.number_input("Kazan Adet", step=1, min_value=0, key="entry_kazan_count",
-                                          max_value=_ust(_TESIS["kazan"], "entry_kazan_count"))
+            _ad1, _ad2 = st.columns(2)
+            ch_count = _ad1.number_input("Chiller Adet (Çalışan)", step=1, min_value=0, key="entry_ch_count",
+                                         max_value=_ust(_TESIS["chiller"], "entry_ch_count"))
+            abs_count = _ad2.number_input("Absorption Chiller Adet", step=1, min_value=0, key="entry_abs_count")
+            kazan_count = _ad1.number_input("Kazan Adet", step=1, min_value=0, key="entry_kazan_count",
+                                            max_value=_ust(_TESIS["kazan"], "entry_kazan_count"))
             if _N_KOJEN > 0:
-                kojen_count = st.number_input("Kojen Adet (Çalışan)", step=1, min_value=0,
-                                              max_value=_ust(_N_KOJEN, "entry_kojen_count") or 4,
-                                              key="entry_kojen_count",
-                                              help="BACnet KOJEN-1..%d durumundan her sabah otomatik yazılır."
-                                                   % _N_KOJEN)
+                kojen_count = _ad2.number_input("Kojen Adet (Çalışan)", step=1, min_value=0,
+                                                max_value=_ust(_N_KOJEN, "entry_kojen_count") or 4,
+                                                key="entry_kojen_count",
+                                                help="BACnet KOJEN-1..%d durumundan her sabah otomatik yazılır."
+                                                     % _N_KOJEN)
             else:
                 kojen_count = _fv("Kojen_Adet", 0)
 
@@ -3478,26 +3294,28 @@ with tab1:
             _hat_degerleri = {}
             if _has_dual_lines:
                 # Isıtma hatları (ayar/bacnet_esleme.json; Maslak: Mas-1 / Mas-2)
-                st.markdown("**%s Sıcaklıkları**" % " / ".join(str(h.get("etiket") or h["ad"]) for h in _HATLAR))
-                for _h in _HATLAR:
+                st.markdown(_pt.alt_baslik("kollektor", "%s Sıcaklıkları (°C)" % " / ".join(
+                    str(h.get("etiket") or h["ad"]) for h in _HATLAR)), unsafe_allow_html=True)
+                _hat_kol = st.columns(min(2, len(_HATLAR)))      # her hat kendi sütununda
+                for _hi, _h in enumerate(_HATLAR):
                     _et = str(_h.get("etiket") or _h["ad"])
                     for _ek, _alan, _yazi in (("h", "isitma", "Isıtma"), ("k", "kazan", "Kazan"), ("c", "sogutma", "Soğutma")):
                         if _h.get(_alan):
-                            _hat_degerleri[_h[_alan]] = st.number_input(
+                            _hat_degerleri[_h[_alan]] = _hat_kol[_hi % len(_hat_kol)].number_input(
                                 "%s %s Temp" % (_et, _yazi), step=0.5, key="entry_%s_%s" % (_hat_anahtar(_h), _ek))
             else:
                 # Altunizade vb.: tek hat
                 _single_labels = _energy_schema.get("single_labels", {})
-                st.markdown("**Sıcaklık Değerleri**")
+                st.markdown(_pt.alt_baslik("kollektor", "Sıcaklık Değerleri"), unsafe_allow_html=True)
                 single_h = st.number_input(_single_labels.get("heating_temp", "Isıtma Temp"), step=0.5, key="entry_single_h")
                 single_k = st.number_input(_single_labels.get("boiler_temp", "Kazan Temp"), step=0.5, key="entry_single_k")
                 single_c = st.number_input(_single_labels.get("cooling_temp", "Soğutma Temp"), step=0.5, key="entry_single_c")
 
-        st.divider()
-        st.subheader("Hava Durumu")
-        st.caption("Lokasyon bu alanları her sabah kendi konumunun internetteki günlük hava verisinden "
-                   "doldurur; nem sensörü BACnet'ten gelir. Boş bırakılan alan kaydedilmez.")
-        h1, h2, h3 = st.columns(3)
+        _vg_hava.markdown(_pt.kart_basi(
+            "gunduz", "Hava Durumu",
+            "Lokasyon bu alanları her sabah kendi konumunun internetteki günlük hava verisinden doldurur; "
+            "nem sensörü BACnet'ten gelir. Boş bırakılan alan kaydedilmez."), unsafe_allow_html=True)
+        h1, h2, h3 = _vg_hava.columns(3)
         with h1:
             hava_ort = st.number_input("Ortalama Sıcaklık (°C)", step=0.5, value=None, key="entry_hava_ort")
             hava_max = st.number_input("En Yüksek Sıcaklık (°C)", step=0.5, value=None, key="entry_hava_max")
@@ -3509,28 +3327,30 @@ with tab1:
                                          value=None, key="entry_nem_sensor")
             hava_yagis = st.number_input("Yağış (mm)", step=0.5, min_value=0.0, value=None, key="entry_hava_yagis")
         with h3:
-            hava_bulut = st.number_input("Bulutluluk (%)", step=5.0, min_value=0.0, max_value=100.0,
-                                         value=None, key="entry_hava_bulut")
+            _hb1, _hb2 = st.columns(2)
+            hava_bulut = _hb1.number_input("Bulutluluk (%)", step=5.0, min_value=0.0, max_value=100.0,
+                                           value=None, key="entry_hava_bulut")
+            hava_ruzgar = _hb2.number_input("Rüzgâr (km/sa)", step=0.5, min_value=0.0, value=None,
+                                            key="entry_hava_ruzgar", help="Günün ortalama rüzgâr hızı")
             hava_rad = st.number_input("Güneş Radyasyonu (kWh/m²)", step=0.1, min_value=0.0, value=None,
                                        key="entry_hava_rad")
-            hava_ruzgar = st.number_input("Ortalama Rüzgâr (km/sa)", step=0.5, min_value=0.0, value=None,
-                                          key="entry_hava_ruzgar")
             hava_durumu = st.selectbox("Hava Durumu", _HAVA_DURUMLARI, key="entry_hava_durumu",
                                        format_func=lambda v: v.capitalize() if v else "—")
 
-        st.divider()
-        st.subheader("Tüketim / Üretim")
+        _vg_tuketim.markdown(_pt.kart_basi(
+            "enerji", "Tüketim / Üretim", "Sayaçtan gelen değerler her gece otomatik yazılır; okunamayan elle girilir."),
+            unsafe_allow_html=True)
 
         # Tesis yapısında olmayan trafo / kojen gösterilmez (sütunu da açılmaz); değeri o günün kayıtlı
         # değeridir (yoksa 0). Maslak: 4 sütun, bugünkü düzen.
         _bolum = [b for b, n in (("trafo", _N_TRAFO), ("kojen", _N_KOJEN)) if n > 0] + ["kaynak", "alt"]
-        _kol = dict(zip(_bolum, st.columns(len(_bolum))))
+        _kol = dict(zip(_bolum, _vg_tuketim.container(key="veri_tuketim").columns(len(_bolum))))
         a1, a2 = _kol.get("trafo", _kol["kaynak"]), _kol.get("kojen", _kol["kaynak"])
         a3, a4 = _kol["kaynak"], _kol["alt"]
         _trdp, _koj = [], []
         with a1:
             if _N_TRAFO > 0:
-                st.markdown("**Trafo Tüketimleri (TRDP)**")
+                st.markdown(_pt.alt_baslik("trdp", "Trafo Tüketimleri (TRDP)"), unsafe_allow_html=True)
             for _i in range(1, 5):
                 _trdp.append(st.number_input("TRDP-%d (kWh)" % _i, step=50.0, min_value=0.0, key="entry_trdp%d" % _i)
                              if _i <= _N_TRAFO else _fv("TRDP%d_kWh" % _i, 0.0))
@@ -3539,7 +3359,7 @@ with tab1:
             # KOJEN-3/4 her sabah sayaçtan otomatik yazılır (data_bridge);
             # henüz bağlı olmayan kojenler buradan elle girilir.
             if _N_KOJEN > 0:
-                st.markdown("**Kojen Üretimleri**")
+                st.markdown(_pt.alt_baslik("kojen", "Kojen Üretimleri"), unsafe_allow_html=True)
             for _i in range(1, 5):
                 _koj.append(st.number_input("Kojen-%d Üretim (kWh)" % _i, step=50.0, min_value=0.0,
                                             key="entry_kojen%d" % _i,
@@ -3547,7 +3367,7 @@ with tab1:
                             if _i <= _N_KOJEN else _fv("Kojen%d_kWh" % _i, 0.0))
         koj1, koj2, koj3, koj4 = _koj
         with a3:
-            st.markdown("**Kaynak Tüketim**")
+            st.markdown(_pt.alt_baslik("sebeke", "Kaynak Tüketim"), unsafe_allow_html=True)
             # 29.10.2026: Toplam = Şebeke + Kojen. 02.11.2026: şebeke EDAŞ giriş
             # sayacından (PAC3200) her gece otomatik yazılır — NET değer, kojen
             # şebekeye enerji verdiği gün EKSİ olabilir. Bu yüzden min_value YOK:
@@ -3568,7 +3388,7 @@ with tab1:
             su = st.number_input("Su Tüketimi (m³)" + (" · otomatik" if _ot_su else ""), step=1.0, min_value=0.0,
                                  key="entry_su", help=_ot_su)
         with a4:
-            st.markdown("**Alt Sayaçlar**")
+            st.markdown(_pt.alt_baslik("mcc", "Alt Sayaçlar"), unsafe_allow_html=True)
             ch_kwh = st.number_input("Chiller Tüketim (kWh)", step=50.0, min_value=0.0, key="entry_ch_kwh")
             mcc_kwh = st.number_input("MCC Tüketim (kWh)", step=50.0, min_value=0.0, key="entry_mcc_kwh")
             vrf_kwh = st.number_input("VRF/Split Tüketim (kWh) (varsa)", step=25.0, min_value=0.0, key="entry_vrf_kwh")
@@ -3576,10 +3396,10 @@ with tab1:
         # Panelden eklenen sayaçlar (Lokasyon Donanımı): her gece sayaçtan otomatik yazılır; okunamadıysa elle
         _ek_degerler = {}
         if _EK_SAYACLAR:
-            st.markdown("**Diğer sayaçlar** <span style='font-size:12px;color:#5b6b85;'>(Lokasyon Donanımı'ndan "
-                        "eklenen; her gece sayaçtan otomatik yazılır — boş / 0 bırakılırsa kaydedilmez)</span>",
-                        unsafe_allow_html=True)
-            _ek_kol = st.columns(4)
+            _vg_tuketim.markdown(_pt.alt_baslik(
+                "verim", "Diğer sayaçlar", "Lokasyon Donanımı'ndan eklenen; her gece sayaçtan otomatik yazılır — "
+                "boş / 0 bırakılırsa kaydedilmez"), unsafe_allow_html=True)
+            _ek_kol = _vg_tuketim.columns(4)
             for _i, _ek in enumerate(_EK_SAYACLAR):
                 with _ek_kol[_i % 4]:
                     _ek_degerler[_ek["sutun"]] = st.number_input(
@@ -3614,32 +3434,28 @@ with tab1:
         _eksik = [a for a, v in (("TRDP-1", trdp1), ("TRDP-2", trdp2),
                                  ("TRDP-3", trdp3), ("TRDP-4", trdp4))[:_N_TRAFO] if v <= 0]
         _koj_ar = "1-%d" % _N_KOJEN if _N_KOJEN > 1 else str(_N_KOJEN)
-        mekanik_not = (" ⚠️ %s girilmedi — şebeke eksik ölçülüyor" % ", ".join(_eksik)) \
-            if _eksik else ""
-        _ihrac_not = " (eksi: şebekeye verildi)" if sebeke < 0 else ""
+        mekanik_not = "%s girilmedi — şebeke eksik ölçülüyor" % ", ".join(_eksik) if _eksik else ""
+        _ihrac_not = "eksi şebeke: şebekeye verildi" if sebeke < 0 else ""
         preview_other = max(0.0, preview_mekanik - (ch_kwh + mcc_kwh))
-        if _yeni_kural:
-            # Şebeke sayaçtan / elle; yoksa toplam yalnız kojendir (uyarılır)
-            _sebeke_txt = (f"Şebeke = **{sebeke:,.0f} kWh**{_ihrac_not}" if sebeke != 0
-                           else "Şebeke = **—** ⚠️ şebeke verisi eksik, toplam yalnız kojen")
-            _kaynak_txt = (f"{_sebeke_txt} | "
-                           + (f"Kojen Üretim ({_koj_ar}) = **{koj:,.0f} kWh** | " if _N_KOJEN else "")
-                           + f"Hastane Genel Toplam (şebeke + kojen) = **{preview_total_h:,.0f} kWh** | "
-                           + (f"Trafo Toplamı = **{trafo_toplam:,.0f} kWh** | " if _N_TRAFO else ""))
-        else:
-            _kaynak_txt = (f"Trafo Toplamı = **{trafo_toplam:,.0f} kWh**{mekanik_not} | "
-                           f"Kojen Üretim ({_koj_ar}) = **{koj:,.0f} kWh** | "
-                           f"Şebeke (trafo − kojen) = **{sebeke:,.0f} kWh**{_ihrac_not} | "
-                           f"Toplam Hastane (şebeke + kojen) = **{preview_total_h:,.0f} kWh** | ")
-        # Bina (1+3) / Mekanik (2+4) ayrımı Maslak'ın 4 trafo düzenine aittir
-        st.info(
-            f"**Otomatik Hesap Önizleme:** " + _kaynak_txt +
-            (f"Bina Yükü (1+3) = **{preview_bina_yuk:,.0f} kWh** | "
-             f"Mekanik (2+4) = **{preview_mekanik:,.0f} kWh** | " if _N_TRAFO == 4 else "") +
-            f"Toplam Soğutma = **{preview_total_cool:,.0f} kWh**"
-        )
+        _kwh = lambda v: f"{v:,.0f} kWh".replace(",", ".")
+        # Yeni kural: şebeke sayaçtan / elle; yoksa toplam yalnız kojendir (uyarılır).
+        # Bina (1+3) / Mekanik (2+4) ayrımı Maslak'ın 4 trafo düzenine aittir.
+        _on_kalem = [("Şebeke" if _yeni_kural else "Şebeke (trafo − kojen)",
+                      "—" if _yeni_kural and sebeke == 0 else _kwh(sebeke), "#6d28d9")]
+        if _N_KOJEN:
+            _on_kalem.append((f"Kojen Üretim ({_koj_ar})", _kwh(koj), "#047857"))
+        _on_kalem.append(("Hastane Genel Toplam", _kwh(preview_total_h), "#0f172a"))
+        if _N_TRAFO:
+            _on_kalem.append(("Trafo Toplamı", _kwh(trafo_toplam), "#0f172a"))
+        if _N_TRAFO == 4:
+            _on_kalem += [("Bina Yükü (1+3)", _kwh(preview_bina_yuk), "#0369a1"),
+                          ("Mekanik (2+4)", _kwh(preview_mekanik), "#b45309")]
+        _on_kalem.append(("Toplam Soğutma", _kwh(preview_total_cool), "#0369a1"))
+        _vg_tuketim.markdown(_pt.onizleme(_on_kalem, " · ".join(x for x in (
+            "şebeke verisi eksik, toplam yalnız kojen" if _yeni_kural and sebeke == 0 else "",
+            "" if _yeni_kural else mekanik_not, _ihrac_not) if x)), unsafe_allow_html=True)
 
-        _btn_col1, _btn_col2 = st.columns([1, 1])
+        _btn_col1, _btn_col2 = _vg_tuketim.columns([1, 1])
         with _btn_col1:
             ok = st.form_submit_button("💾 Kaydet", use_container_width=True)
         with _btn_col2:
@@ -3772,21 +3588,22 @@ with tab1:
                 st.rerun()
     # --------------------------------------------------------
 
-    st.divider()
-    st.subheader("Toplu Excel Yükleme — Tarih Bazlı UPSERT")
-
-    left, right = st.columns([2, 1])
+    _excel_kart = st.container(key="kart_excel_yukleme")
+    left, right = _excel_kart.columns([4, 1], vertical_alignment="center")
+    left.markdown(_pt.kart_basi(
+        "yonetim", "Toplu Excel Yükleme — Tarih Bazlı UPSERT",
+        "Mevcut tarihleri günceller, yeni tarihleri ekler. Tarih sütunu bulunamazsa başlık satırını düzeltin.", cizgi=False),
+        unsafe_allow_html=True)
     with right:
         st.download_button(
             "⬇️ Excel Şablonu İndir",
             data=build_excel_template(),
             file_name="enerji_veri_sablonu.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            key="btn_template_download",
+            key="btn_template_download", use_container_width=True,
         )
-        st.caption("Header satırı yanlışsa Tarih sütunu var olsa bile 'yok' sanır. Buradan düzelt.")
 
-    with left:
+    with _excel_kart:
         uploaded = st.file_uploader("Excel dosyası seç (xlsx/xls)", type=["xlsx", "xls"], key="bulk_excel_uploader")
         if uploaded is not None:
             try:
@@ -3852,38 +3669,38 @@ with tab1:
             except Exception as e:
                 st.error(f"Excel içe aktarım hatası: {e}")
 
-    st.divider()
-    st.subheader("Mevcut Veri (CSV)")
-    df_now = load_data()
-    if df_now.empty:
-        st.warning("Henüz veri yok.")
-    else:
-        render_styled_table(df_now, table_key="mevcut_veri")
-        exp = df_now.copy()
-        exp["Tarih"] = exp["Tarih"].astype(str)
-        _dl_col1, _dl_col2 = st.columns(2)
-        with _dl_col1:
-            st.download_button(
-                "⬇️ CSV İndir",
-                data=exp.to_csv(index=False).encode("utf-8"),
-                file_name="energy_data_export.csv",
-                mime="text/plain",
-                key="btn_csv_export",
-            )
-        with _dl_col2:
-            try:
-                _xlsx_buf = io.BytesIO()
-                with pd.ExcelWriter(_xlsx_buf, engine="xlsxwriter") as _writer:
-                    exp.to_excel(_writer, index=False, sheet_name="Enerji Verisi")
+    with st.container(key="kart_mevcut_veri"):
+        st.markdown(_pt.kart_basi("kayit", "Mevcut Veri (CSV)"), unsafe_allow_html=True)
+        df_now = load_data()
+        if df_now.empty:
+            st.warning("Henüz veri yok.")
+        else:
+            render_styled_table(df_now, table_key="mevcut_veri")
+            exp = df_now.copy()
+            exp["Tarih"] = exp["Tarih"].astype(str)
+            _dl_col1, _dl_col2 = st.columns(2)
+            with _dl_col1:
                 st.download_button(
-                    "⬇️ Excel İndir (.xlsx)",
-                    data=_xlsx_buf.getvalue(),
-                    file_name="energy_data_export.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    key="btn_xlsx_export",
+                    "⬇️ CSV İndir",
+                    data=exp.to_csv(index=False).encode("utf-8"),
+                    file_name="energy_data_export.csv",
+                    mime="text/plain",
+                    key="btn_csv_export",
                 )
-            except Exception as _xe:
-                st.warning(f"Excel butonu oluşturulamadı: {_xe}")
+            with _dl_col2:
+                try:
+                    _xlsx_buf = io.BytesIO()
+                    with pd.ExcelWriter(_xlsx_buf, engine="xlsxwriter") as _writer:
+                        exp.to_excel(_writer, index=False, sheet_name="Enerji Verisi")
+                    st.download_button(
+                        "⬇️ Excel İndir (.xlsx)",
+                        data=_xlsx_buf.getvalue(),
+                        file_name="energy_data_export.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key="btn_xlsx_export",
+                    )
+                except Exception as _xe:
+                    st.warning(f"Excel butonu oluşturulamadı: {_xe}")
 
 # ---------------- TAB 2 ----------------
 with tab2:
@@ -4037,17 +3854,17 @@ with tab2:
                     _pt.kart("dogalgaz", "Doğalgaz", _tr_sayi(rep_gas), "m³"),
                     _pt.kart("alarm", "Aktif Uyarılar", _uy_txt, "", _uy_alt),
                     _pt.kart("saglik", "Sistem Sağlığı", _sg_txt, "", _sg_alt),
-                ]), unsafe_allow_html=True)
+                ], sinif="syn-bes"), unsafe_allow_html=True)
 
                 # ═══ KOJEN & KAYNAK (aynı gün; ölçülmeyen kalem "—") ═══
                 def _kk(simge, etiket, col, birim="kWh"):
                     _v = _gun_deger(col)
-                    return _pt.kart(simge, etiket, _tr_sayi(_v) if _v is not None else "—",
-                                    birim if _v is not None else "")
-                st.markdown(_pt.bolum("Kojen & Kaynak", "kojen"), unsafe_allow_html=True)
+                    return _pt.mini_kart(simge, etiket, _tr_sayi(_v) if _v is not None else "—",
+                                         birim if _v is not None else "")
+                st.markdown(_pt.bolum("Kojen & Kaynak", "kojen", tur="ara"), unsafe_allow_html=True)
                 st.markdown(_pt.izgara([
                     # Yeni kuralda şebeke sayaçtan/elle; yoksa kart bunu söyler
-                    (_pt.kart("sebeke", "Şebeke Tüketim", "—", "", "şebeke verisi eksik", "syn-kotu")
+                    (_pt.mini_kart("sebeke", "Şebeke Tüketim", "—", "", "şebeke verisi eksik", "syn-kotu")
                      if _enerji_hesap.yeni_kural_mi(report_date) and not (_gun_deger("Sebeke_Tuketim_kWh") or 0)
                      else _kk("sebeke", "Şebeke Tüketim", "Sebeke_Tuketim_kWh")),
                     _kk("kojen", "Kojen Üretim", "Kojen_Uretim_kWh"),
@@ -4059,7 +3876,7 @@ with tab2:
                     _kk("kazan", "Kazan Doğalgaz", "Kazan_Dogalgaz_m3", "m³"),
                     _kk("dogalgaz", "Kojen Doğalgaz", "Kojen_Dogalgaz_m3", "m³"),
                     _kk("su", "Su Tüketimi", "Su_Tuketimi_m3", "m³"),
-                ], 200), unsafe_allow_html=True)
+                ], 180, "syn-bes"), unsafe_allow_html=True)
 
         # m² yalnız Grafik & Trend'deki kWh/m² metrikleri için (31.10.2026: m² başına
         # tüketim kartları kaldırıldı — kullanıcı kararı)
@@ -4074,23 +3891,28 @@ with tab2:
         _AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
                   "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
         _son_dt = pd.to_datetime(max(df["Tarih"]))
-        st.markdown(_pt.bolum("Dönem ve Karşılaştırma", "takvim", "seçilen ay ↔ karşılaştırılan ay"),
-                    unsafe_allow_html=True)
-        c1, c2, c3, c4 = st.columns(4)
+        _donem_kart = st.container(key="kart_donem")      # başlık + seçiciler tek satırda, altında dönem kartları
+        _do, _ds1, c1, c2, _ds2, c3, c4 = _donem_kart.container(key="donem_ust").columns(
+            [3.7, .8, 1.1, 1.2, 1.5, 1.1, 1.2], vertical_alignment="center")
+        _ds1.markdown("<div class='syn-sc'>SEÇİLEN</div>", unsafe_allow_html=True)
+        _ds2.markdown("<div class='syn-sc'>↔ KARŞILAŞTIRILAN</div>", unsafe_allow_html=True)
         with c1:
-            sel_year = st.selectbox("Yıl", options=years, index=len(years) - 1, key="dash_year_select")
+            sel_year = st.selectbox("Yıl", options=years, index=len(years) - 1, key="dash_year_select",
+                                    label_visibility="collapsed")
         with c2:
             sel_month = st.selectbox("Ay", options=list(range(1, 13)), index=_son_dt.month - 1,
-                                     format_func=lambda m: _AYLAR[m - 1], key="dash_month_select")
+                                     format_func=lambda m: _AYLAR[m - 1], key="dash_month_select",
+                                     label_visibility="collapsed")
         # Varsayılan karşılaştırma: geçen yılın aynı ayı
         _kyil = [y for y in years if y != int(sel_year)] or years
         _kvars = int(sel_year) - 1 if (int(sel_year) - 1) in years else _kyil[-1]
         with c3:
             cmp_year = st.selectbox("Karşılaştırılacak Yıl", options=years, index=years.index(_kvars),
-                                    key="dash_cmp_year_select")
+                                    key="dash_cmp_year_select", label_visibility="collapsed")
         with c4:
             cmp_month = st.selectbox("Karşılaştırılacak Ay", options=list(range(1, 13)), index=int(sel_month) - 1,
-                                     format_func=lambda m: _AYLAR[m - 1], key="dash_cmp_month_select")
+                                     format_func=lambda m: _AYLAR[m - 1], key="dash_cmp_month_select",
+                                     label_visibility="collapsed")
 
         start, end = month_range(int(sel_year), int(sel_month))
         df_period = filter_range(df, start, end)
@@ -4107,7 +3929,7 @@ with tab2:
         total_gas = sumcol(df_period, "Kazan_Dogalgaz_m3") + sumcol(df_period, "Kojen_Dogalgaz_m3")
         avg_temp = float(df_period["Dis_Hava_Sicakligi_C"].astype(float).mean()) if not df_period.empty else 0.0
 
-        st.markdown(_pt.bolum("Dönem Özeti", "takvim", _kiyas_txt), unsafe_allow_html=True)
+        _do.markdown(_pt.bolum("Dönem Özeti & Karşılaştırma", "takvim", _kiyas_txt, "duz"), unsafe_allow_html=True)
 
         def metric_yoy(col_key, simge, label, val, unit):
             # Hepsi tüketim kalemi: artış kırmızı ▲, azalış yeşil ▼ (ters=True)
@@ -4117,7 +3939,7 @@ with tab2:
                 _txt, _cls = _pt.degisim(safe_pct_change(cur_v, prev_v), ters=True)
             return _pt.kart(simge, label, _tr_sayi(val), unit, _txt, _cls)
 
-        st.markdown(_pt.izgara([
+        _donem_kart.markdown(_pt.izgara([
             metric_yoy("Toplam_Hastane_Tuketim_kWh", "enerji", "Toplam Hastane", total_h, "kWh"),
             metric_yoy("Sebeke_Tuketim_kWh", "sebeke", "Şebeke", total_grid, "kWh"),
             metric_yoy("Toplam_Sogutma_Tuketim_kWh", "sogutma", "Toplam Soğutma", total_cool, "kWh"),
@@ -4126,14 +3948,15 @@ with tab2:
             _pt.kart("termometre", "Ortalama Dış Hava",
                      _tr_sayi(avg_temp, 1) if avg_temp == avg_temp else "—",
                      "°C" if avg_temp == avg_temp else ""),
-        ]), unsafe_allow_html=True)
+        ], sinif="syn-bes"), unsafe_allow_html=True)
 
         # ═══ GRAFİK & TREND — Synapse lokasyon Dashboard'u (portal_grafik.py) ═══
         # Açılır listeden tüm metrikler; dönem = yukarıdaki Yıl/Ay seçimi,
         # rozet = karşılaştırılan aya göre değişim.
         import portal_grafik as _pg
-        st.markdown(_pt.bolum("Grafik & Trend", "grafik"), unsafe_allow_html=True)
-        _gc1, _gc2 = st.columns([2, 3])
+        _grafik_kart = st.container(key="kart_grafik")
+        _gc0, _gc1, _gc2 = _grafik_kart.columns([4, 2.2, 3], vertical_alignment="center")
+        _gc0.markdown(_pt.bolum("Grafik & Trend", "grafik", tur="duz"), unsafe_allow_html=True)
         with _gc1:
             # Kategorili açılır panel (31.10.2026): ENERJİ & KAYNAK / GAZ & SU / ...
             _g_tip = _pg.secici(st)
@@ -4141,34 +3964,38 @@ with tab2:
         _ay_adi = f"{_AYLAR[int(sel_month) - 1]} {sel_year}"
         _kiyas_adi = f"{_AYLAR[int(cmp_month) - 1]} {cmp_year}"
         with _gc2:
-            st.markdown("<div style='font-size:11px;color:#46536b;padding-top:10px;'>"
+            st.markdown("<div style='font-size:12px;color:#475569;text-align:right;'>"
                         f"{_ay_adi} {_pg.rozet(_g_tip, df_period, _df_kiyas, _kiyas_adi)}</div>",
                         unsafe_allow_html=True)
         _g_fig, _g_bilgi = _pg.ciz(_g_tip, df_period, _df_kiyas, _ay_adi, _kiyas_adi, building_area)
-        with st.container(key=_pg.ALAN):
+        with _grafik_kart.container(key=_pg.ALAN):
             if _g_fig is not None:
                 st.plotly_chart(_g_fig, use_container_width=True, config={"displayModeBar": False})
             else:
                 st.info(_g_bilgi or "Grafik için veri yok.")
 
-        st.markdown(_pt.bolum("Seçilen Dönem Verisi", "kayit"), unsafe_allow_html=True)
-        render_styled_table(df_period.sort_values("Tarih"), table_key="dashboard")
+        with st.container(key="kart_donem_veri"):
+            st.markdown(_pt.bolum("Seçilen Dönem Verisi", "kayit", f"{len(df_period)} kayıt · {_ay_adi}"),
+                        unsafe_allow_html=True)
+            render_styled_table(df_period.sort_values("Tarih"), table_key="dashboard")
 
 # ---------------- TAB 3 ----------------
 with tab3:
-    st.subheader("PDF Rapor Üretici")
+    _pk = st.container(key="kart_pdf_rapor")          # seçimler ve düğme kart içinde
+    _pk.markdown(_pt.kart_basi(
+        "takvim", "PDF Rapor Üretici", "Rapor, her ayın 1'inde otomatik üretilen aylık raporla aynı biçim ve içeriktedir; "
+        "karşılaştırma geçen yılın aynı dönemiyle yapılır.", "YoY Karşılaştırmalı"), unsafe_allow_html=True)
     df = load_data()
     if df.empty:
         st.warning("PDF rapor için veri gerekli.")
     else:
-        st.caption("Rapor, her ayın 1'inde otomatik üretilen aylık raporla aynı biçim ve içeriktedir; karşılaştırma geçen yılın aynı dönemiyle yapılır.")
-        mode = st.radio("Rapor dönemi", ["Ay/Yıl (YoY dahil)", "Özel Tarih Aralığı"], horizontal=True, key="pdf_mode_radio")
+        mode = _pk.radio("Rapor dönemi", ["Ay/Yıl (YoY dahil)", "Özel Tarih Aralığı"], horizontal=True, key="pdf_mode_radio")
 
         years = sorted({d.year for d in df["Tarih"].tolist()})
         yoy_info = None
 
         if mode == "Ay/Yıl (YoY dahil)":
-            c1, c2 = st.columns(2)
+            c1, c2 = _pk.columns(2)
             with c1:
                 ry = st.selectbox("Yıl", options=years, index=len(years) - 1, key="pdf_year_select")
             with c2:
@@ -4178,15 +4005,15 @@ with tab3:
             df_period = filter_range(df, start, end)
             yoy_info = yoy_month_compare(df, int(ry), int(rm))
         else:
-            c1, c2 = st.columns(2)
+            c1, c2 = _pk.columns(2)
             with c1:
-                start = st.date_input("Başlangıç", value=min(df["Tarih"]), key="pdf_start_date")
+                start = st.date_input("Başlangıç", value=min(df["Tarih"]), key="pdf_start_date", format="DD.MM.YYYY")
             with c2:
-                end_incl = st.date_input("Bitiş", value=max(df["Tarih"]), key="pdf_end_date")
+                end_incl = st.date_input("Bitiş", value=max(df["Tarih"]), key="pdf_end_date", format="DD.MM.YYYY")
             end = (pd.to_datetime(end_incl) + pd.Timedelta(days=1)).date()
             df_period = filter_range(df, start, end)
 
-        if st.button("🧾 PDF Oluştur", key="pdf_generate_btn"):
+        if _pk.button("🧾 PDF Oluştur", key="pdf_generate_btn"):
             if df_period.empty:
                 st.error("Seçilen aralıkta veri yok.")
             else:
@@ -4195,26 +4022,28 @@ with tab3:
                     from monthly_summary_report import donem_bytes as _donem_bytes
                     pdf_bytes = _donem_bytes(start, end)
                     fname = f"enerji_raporu_{start.strftime('%Y%m%d')}_{(pd.to_datetime(end)-pd.Timedelta(days=1)).date().strftime('%Y%m%d')}.pdf"
-                    st.download_button("⬇️ PDF’i indir", data=pdf_bytes, file_name=fname, mime="application/pdf", key="pdf_download_btn")
+                    _pk.download_button("⬇️ PDF’i indir", data=pdf_bytes, file_name=fname, mime="application/pdf", key="pdf_download_btn")
                 except Exception as e:
                     st.error(f"PDF üretim hatası: {e}")
 
-        st.divider()
-        st.subheader("Rapor Verisi")
-        render_styled_table(df_period.sort_values("Tarih"), table_key="pdf_rapor")
+        with st.container(key="kart_rapor_verisi"):
+            st.markdown(_pt.bolum("Rapor Verisi", "kayit", f"{len(df_period)} kayıt"), unsafe_allow_html=True)
+            render_styled_table(df_period.sort_values("Tarih"), table_key="pdf_rapor")
 
 # ---------------- TAB 4 ----------------
 with tab4:
-    st.subheader("Veri Görüntüleme (Tüm geçmiş + filtre)")
+    _vk = st.container(key="kart_veri_filtre")        # filtreler kart içinde
+    _vk_bas = _vk.empty()                              # rozetteki satır sayısı filtreden sonra yazılır
+    _vk_bas.markdown(_pt.kart_basi("saat", "Veri Görüntüleme (Tüm geçmiş + filtre)"), unsafe_allow_html=True)
     df = load_data()
     if df.empty:
         st.warning("Görüntülenecek veri yok.")
     else:
-        f1, f2, f3, f4 = st.columns([1.2, 1.2, 1, 1])
+        f1, f2, f3, f4 = _vk.columns([1.2, 1.2, 1, 1])
         with f1:
-            start = st.date_input("Başlangıç Tarihi", value=min(df["Tarih"]), key="view_start_date")
+            start = st.date_input("Başlangıç Tarihi", value=min(df["Tarih"]), key="view_start_date", format="DD.MM.YYYY")
         with f2:
-            end_incl = st.date_input("Bitiş Tarihi", value=max(df["Tarih"]), key="view_end_date")
+            end_incl = st.date_input("Bitiş Tarihi", value=max(df["Tarih"]), key="view_end_date", format="DD.MM.YYYY")
         with f3:
             kar = st.selectbox("Kar Eritme", ["Hepsi", "Aktif", "Pasif"], index=0, key="view_kar_select")
         with f4:
@@ -4236,11 +4065,14 @@ with tab4:
 
         # Sadece DataFrame'de mevcut olan sütunları göster
         available_cols = [c for c in SCHEMA if c in dff.columns]
-        cols = st.multiselect("Gösterilecek kolonlar", options=available_cols, default=available_cols, key="view_cols_multiselect")
+        cols = _vk.multiselect("Gösterilecek kolonlar", options=available_cols, default=available_cols, key="view_cols_multiselect")
         show = dff[cols].copy() if cols else dff.copy()
 
-        st.caption(f"Filtrelenmiş satır sayısı: **{len(show)}**")
-        render_styled_table(show.sort_values("Tarih"), max_height=520, table_key="veri_goruntuleme")
+        _vk_bas.markdown(_pt.kart_basi(
+            "saat", "Veri Görüntüleme (Tüm geçmiş + filtre)", "Tarih aralığı, kar eritme durumu, hızlı arama ve kolon seçimi",
+            f"Filtrelenmiş satır sayısı: {len(show)}"), unsafe_allow_html=True)
+        with _vk:
+            render_styled_table(show.sort_values("Tarih"), max_height=520, table_key="veri_goruntuleme")
 
         exp = show.copy()
         exp["Tarih"] = exp["Tarih"].astype(str)
@@ -4268,18 +4100,15 @@ with tab4:
             except Exception as _fxe:
                 st.warning(f"Excel butonu oluşturulamadı: {_fxe}")
 
-st.caption("Veriler 'energy_data.csv' dosyasında tutulur. Excel içe aktarım Tarih bazlı UPSERT (güncelle/ekle) yapar.")
+st.container(key="alt_not").caption("Veriler 'energy_data.csv' dosyasında tutulur. Excel içe aktarım Tarih bazlı UPSERT (güncelle/ekle) yapar.")
 
 # ---------------- TAB 5 ----------------
 with tab5:
-    st.subheader("📈 Aylık Birleşik Tasarruf Raporu")
-    st.markdown("""
-    Bu modül, **HVAC + Enerji** verilerini birleştirerek aylık değerlendirme raporu üretir.
-    - Geçen yıl aynı aya göre karşılaştırma
-    - Otomatik tasarruf önerileri
-    - PDF formatında indirilebilir rapor
-    """)
-    
+    _rk = st.container(key="kart_rapor_secim")
+    _rk.markdown(_pt.kart_basi(
+        "yonetim", "Aylık Birleşik Tasarruf Raporu", "HVAC ve Enerji verilerini birleştirir: geçen yıl aynı aya göre "
+        "karşılaştırma, otomatik tasarruf önerileri, PDF rapor"), unsafe_allow_html=True)
+
     try:
         from monthly_report import (
             UnifiedDataMerger, 
@@ -4288,7 +4117,7 @@ with tab5:
             MonthlyReportPDFGenerator,
         )
         
-        col1, col2, col3 = st.columns([1, 1, 2])
+        col1, col2, col3 = _rk.columns([1, 1, 2])
         with col1:
             report_year = st.selectbox("Yıl", options=list(range(2024, 2027)), index=2, key="monthly_report_year")
         with col2:
@@ -4297,7 +4126,7 @@ with tab5:
                                                               "Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"][x-1],
                                         key="monthly_report_month")
         
-        if st.button("📊 Rapor Oluştur", key="monthly_report_generate_btn"):
+        if _rk.button("📊 Rapor Oluştur", key="monthly_report_generate_btn"):
             with st.spinner("Veriler analiz ediliyor..."):
                 # Veri birleştirme
                 merger = UnifiedDataMerger()
@@ -4992,14 +4821,16 @@ with tab5:
 # (monthly_report/forecast_engine: aylık tablo, ML durumu, senaryo) kaldırıldı.
 # Isıtma gazı tahmini portalda gösterilmez — yalnız toplam tüketim ve soğutma.
 with tab6:
-    st.subheader("🔮 Tüketim Tahmini ve Trend Analizi")
-    st.caption("Günlük model: hava (derece-gün) + hafta sonu/tatil + mevsim + kojen planı")
+    _tk = st.container(key="kart_trend_secim")
+    _tk.markdown(_pt.kart_basi("zeka", "Tüketim Tahmini ve Trend Analizi",
+                               "Günlük model: hava (derece-gün) + hafta sonu/tatil + mevsim + kojen planı"),
+                 unsafe_allow_html=True)
 
     _TH_HEDEF = {"toplam": "Toplam tüketim", "sogutma": "Soğutma (chiller)"}
     _sayi = lambda v: "-" if v is None else f"{v:,.0f}".replace(",", ".")
 
     try:
-        _th_c1, _th_c2 = st.columns([1, 3])
+        _th_c1, _th_c2 = _tk.columns([1, 3])
         with _th_c1:
             _fc_year = st.selectbox("Tahmin Yılı", options=list(range(2024, date.today().year + 2)),
                                     index=list(range(2024, date.today().year + 2)).index(date.today().year),

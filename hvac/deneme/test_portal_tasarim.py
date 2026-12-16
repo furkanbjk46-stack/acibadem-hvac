@@ -20,9 +20,10 @@ def c(ad, kosul, detay=""):
 
 
 # ── Başlık: Mekanik Zeka düzeni; yalnız Ana Sayfa (Ayarlar ve Bakım Kartları yok, 29.10.2026) ──
-b = PT.baslik_html("Enerji ve Verimlilik", "Enerji Yönetimi & Raporlama", "Sistem Hazır", "Maslak",
+b = PT.baslik_html("Enerji ve Verimlilik", "Enerji Yönetimi & Raporlama",
                    [("Ana Sayfa", "geri", "http://x/")])
 c("başlıkta Ana Sayfa var", "Ana Sayfa" in b)
+c("başlıkta lokasyon / son kayıt yazısı yok (16.12.2026)", "Son kayıt" not in PORTAL)
 c("düğme üst pencerede açılır (gömülü çerçeveden çıkar)", b.count('target="_top"') == 1)
 _cagri = PORTAL.split("_pt.baslik_html(")[1].split("unsafe_allow_html")[0]
 c("portal başlığında Ayarlar ve Bakım Kartları YOK", "Ayarlar" not in _cagri and "Bakım" not in _cagri, _cagri)
@@ -55,7 +56,7 @@ k = PT.kart("enerji", "Dünkü Tüketim", "55.454", "kWh", "▲ %7,1", "syn-kotu
 c("kart değeri olduğu gibi", ">55.454<" in k)
 c("kart metni kaçışlı (HTML enjekte edilmez)", "&lt;b&gt;" in PT.kart("enerji", "<b>", "1"))
 c("bölüm başlığı (Synapse .sec)", "syn-sec" in PT.bolum("Kojen & Kaynak", "kojen"))
-c("Dashboard Synapse kartlarını kullanır", PORTAL.count("_pt.kart(") >= 10)
+c("Dashboard Synapse kartlarını kullanır", PORTAL.count("_pt.kart(") + PORTAL.count("_pt.mini_kart(") >= 10)
 c("Dashboard'da ÖZET / KOJEN & KAYNAK bölümleri",
   '_pt.bolum(f"Özet — {_gun_txt}"' in PORTAL and '_pt.bolum("Kojen & Kaynak"' in PORTAL)
 c("sayma / JavaScript yok (değerler sabit)", "<script" not in open(os.path.join(BURASI, "portal_tasarim.py"),
@@ -75,7 +76,22 @@ c("diyagramda emoji başlık kalmadı", "🏢 Bina Genel" not in PORTAL and "⚙
 # 30.11.2026: yerleşim enerji_diyagrami.py'ye taşındı (grup simgesi orada, kartta _ik ile çizilir)
 import enerji_diyagrami as _ED  # noqa: E402
 c("diyagram Synapse simgeleri", _ED._ESKI_GRUP_SIMGE.get("CHILLER") == "sogutma"
-  and "_ik('trdp', 16)" in PORTAL and "_ed_yer.topoloji(" in PORTAL)
+  and "_ed_gor.hazirla(" in PORTAL and "_ed_gor.html(_veri)" in PORTAL and "_ed_yer.topoloji(" in PORTAL
+  and "IK.ikon(" in open(os.path.join(BURASI, "enerji_diyagrami_gorunum.py"), encoding="utf-8").read())
+
+# ── 16.12.2026 tasarımı: sabit başlık, kart başlıkları, dar ekran ──
+c("durum, rapor düğmeleri ve bildirimler başlık kartında", '_ust_baslik = st.container(key="ust_baslik")' in PORTAL
+  and "_ust_baslik.columns(" in PORTAL and "Sistem Hazır" in PT.durum_html("Sistem Hazır"))
+c("kritik bildirim sayfada açık kalır", 'if _en_agir == "acil":' in PORTAL and "expanded=True" in PORTAL)
+c("geniş ekranda sabit, dar ekranda akışta", PT.TEMA.index(".st-key-ust_baslik { position:fixed")
+  < PT.TEMA.index(".st-key-ust_baslik { position:relative"))
+c("yeni kart metinleri kaçışlı", all("<b>" not in x for x in (
+    PT.kart_basi("kayit", "<b>", "<b>", "<b>"), PT.mini_kart("trdp", "<b>", "<b>", "<b>", "<b>"),
+    PT.alt_baslik("trdp", "<b>", "<b>"), PT.onizleme([("<b>", "<b>", "#000")], "<b>"))))
+c("küçük kart değeri olduğu gibi", ">18.401<" in PT.mini_kart("sebeke", "Şebeke", "18.401", "kWh"))
+c("beş sütunlu ızgara", "syn-izgara syn-bes" in PT.izgara([k], sinif="syn-bes"))
+
+c("Veri Girişi'nde chiller set önerisi yok (16.12.2026)", "Chiller Set Önerisi" not in PORTAL)
 
 # ── Simge modülü: Synapse'tekinin AYNISI (ayrışmasın) ──
 _merkez = os.path.join(BURASI, "..", "..", "merkez", "ikonlar.py")

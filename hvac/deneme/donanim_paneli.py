@@ -125,11 +125,12 @@ def _sifre_kapisi(base) -> bool:
     ss = _ss()
     if ss.get(_ON + "acik"):
         return True
+    kart = st.container(key="kart_donanim_giris")       # portalın beyaz kartı (portal_tasarim)
     if not D.sifre_var(base):
-        st.info("Panel bu bilgisayarda ilk kez açılıyor — bir **panel şifresi** belirleyin. Şifre yalnız bu "
-                "bilgisayarda (özet olarak) durur, merkeze gönderilmez. Unutulursa `ayar/panel_sifresi.json` "
-                "silinip yeniden belirlenir.")
-        with st.form(_ON + "sifre_belirle"):
+        kart.info("Panel bu bilgisayarda ilk kez açılıyor — bir **panel şifresi** belirleyin. Şifre yalnız bu "
+                  "bilgisayarda (özet olarak) durur, merkeze gönderilmez. Unutulursa `ayar/panel_sifresi.json` "
+                  "silinip yeniden belirlenir.")
+        with kart.form(_ON + "sifre_belirle"):
             s1 = st.text_input("Yeni şifre (en az 6 karakter)", type="password")
             s2 = st.text_input("Şifre tekrar", type="password")
             if st.form_submit_button("Şifreyi belirle ve paneli aç"):
@@ -143,9 +144,9 @@ def _sifre_kapisi(base) -> bool:
                     except ValueError as e:
                         st.error(str(e))
         return False
-    st.caption("Analizör ve BMS (BACnet) listeleri bu panelden değiştirilir. Değişiklik programın okuduğu "
+    kart.caption("Analizör ve BMS (BACnet) listeleri bu panelden değiştirilir. Değişiklik programın okuduğu "
                "ayar dosyalarına yazılır; panel şifrelidir.")
-    with st.form(_ON + "giris"):
+    with kart.form(_ON + "giris"):
         s = st.text_input("Panel şifresi", type="password")
         if st.form_submit_button("Paneli aç"):
             if D.sifre_dogru(s, base):

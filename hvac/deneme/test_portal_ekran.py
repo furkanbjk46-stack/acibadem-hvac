@@ -383,8 +383,13 @@ else:
 _fh = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
 _filtre = _fh[_fh.index("function filterResults"):_fh.index("function showTekrarOzet")]
 c("Analiz filtresi satırın önem değerini kullanır (rozet yazısını değil)",
-  "row.dataset.severity" in _filtre and "textContent" not in _filtre
-  and "tr.dataset.severity = String(severity).toLowerCase()" in _fh)
+  "mzSuzgec(currentResults[" in _filtre and "textContent" not in _filtre
+  and "if (currentFilter === 'critical') return s === 'CRITICAL';" in _fh)
+
+# 16.12.2026: yeni görünüm (küre → gruplar → ekipmanlar + analiz kartı)
+c("yeni görünüm tek kaynaktan çizilir, kart metni kaçışlıdır, dış adres kullanmaz",
+  all(x in _fh for x in ('id="mzSahne"', 'id="mzKart"', 'id="mzTablo"', "function mzKart()", "mzKacir(mzVirgul(r.Reason"))
+  and 'src="http' not in _fh and 'href="http' not in _fh)
 
 # 15.12.2026: yeni Streamlit etiketi [data-tag] ile üretir; stil yoksa lacivert zeminde koyu yazı kalır
 c("çoklu seçim etiketi stili eski ve yeni Streamlit'i kapsar",

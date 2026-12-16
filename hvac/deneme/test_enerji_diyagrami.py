@@ -120,7 +120,7 @@ c("bir trafo okunmamışsa fark gösterilmez", ED.trafo_farki(56311, [19023, Non
   and ED.trafo_farki(56311, [19023, 0, 13022, 11614]) is None)
 c("trafo ya da hastane toplamı yoksa fark yok", ED.trafo_farki(56311, []) is None and ED.trafo_farki(0, [5]) is None)
 c("trafo toplamı büyükse fark eksi", ED.trafo_farki(100, [110]) == (-10, -10.0))
-_p = open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read()
+_p = open(os.path.join(BURASI, "enerji_diyagrami_gorunum.py"), encoding="utf-8").read()   # rozet burada çizilir
 _mz = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
 c("rozet rengi Mekanik Zeka'nın Kritik rengi", "--danger: #d03b3b" in _mz and ".tfark .tfv{color:#d03b3b!important" in _p)
 c("rozet hareketli; hareket azaltma tercihine uyar", "animation:edFarkNabiz" in _p and "animation:edFarkHalka" in _p

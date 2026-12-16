@@ -412,6 +412,11 @@ def kum_havuzu(izinli_kokler):
 def _oku(at):
     metin = [m.value for m in at.markdown] + [c.value for c in at.caption]
     metin += ["%s %s" % (getattr(m, "label", ""), getattr(m, "value", "")) for m in at.metric]
+    try:     # Enerji Diyagramı çerçeve içinde çizilir; metinleri belgesinden alınır
+        import enerji_diyagrami_gorunum as _dg
+        metin += [x for c in at.get("iframe") for x in _dg.metinler(getattr(c.proto, "srcdoc", ""))]
+    except Exception:
+        pass
     return {"istisnalar": [getattr(e, "value", e) for e in at.exception],
             "hata_kutulari": [e.value for e in at.error], "metinler": metin,
             "sekmeler": [t.label for t in at.tabs]}
