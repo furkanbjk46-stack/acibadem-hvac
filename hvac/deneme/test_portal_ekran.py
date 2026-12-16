@@ -322,6 +322,43 @@ c("uyum katmanı bir kez uygulanır; yeniden çizim çalışır, seçim değişi
   "YAMA True False" in _c4 and "SONUC ['SECILEN Şubat'] 0" in _c4, _c4[-400:])
 
 
+# 5d) Eski AppTest ham değer ister: görünen yazı verilince format_func düşer (Maslak 08-16.12.2026, 9 ekran)
+with open(os.path.join(_uy, "app2.py"), "w", encoding="utf-8") as _f:
+    _f.write("import streamlit as st\nfrom datetime import date\nAY = ['Ocak', 'Şubat', 'Mart']\n"
+             "g = st.selectbox('Gün', [date(2026, 12, 15), date(2026, 12, 14)], "
+             "format_func=lambda d: d.strftime('%d.%m.%Y'), key='ed_tarih')\n"
+             "m = st.selectbox('Ay', [1, 2, 3], index=1, format_func=lambda m: AY[m - 1], key='dash_month_select')\n"
+             "y = st.selectbox('Yıl', [2025, 2026], index=1, key='forecast_year_select')\n"
+             "st.markdown('SECILEN %s %s %s' % (g, m, y))\n")
+_kod5 = r'''
+import sys; sys.path.insert(0, %r)
+import portal_ekran as P
+from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1 import element_tree as et
+et._format_value_for_widget = lambda f, v: f(v)          # eski sürüm: yazıya geri düşmez
+P.apptest_uyum()
+at = AppTest.from_file(%r, default_timeout=60).run()
+cik = []
+def dene(kod, anahtar, deger):
+    P._degistir(cik, {"sorunlar": []}, at, "x", kod, kod, "selectbox", anahtar, deger)
+    print(kod, cik[-1]["durum"], [x["bulunan"] for x in cik[-1]["sorunlar"]], at.markdown[-1].value)
+dene("YAZI", "dash_month_select", "Mart")
+for a in ("ed_tarih", "dash_month_select", "forecast_year_select"):
+    dene("HAM-" + a, a, P.baska_secenekler(at.selectbox(key=a), a)[-1][1])
+dene("GUNYAZI", "ed_tarih", "15.12.2026")
+''' % (BURASI, os.path.join(_uy, "app2.py"))
+_c5 = subprocess.run([sys.executable, "-c", _kod5], capture_output=True, text=True, encoding="utf-8",
+                     timeout=180)
+_c5 = _c5.stdout + _c5.stderr[-600:]
+c("görünen yazı verilince Maslak'taki hata canlanır",
+  "YAZI sorun [\"TypeError: unsupported operand type(s) for -: 'str' and 'int'\"]" in _c5, _c5)
+c("ham değerle gün, ay ve yıl gerçekten değişir; önceki hatalı seçim sonrakileri düşürmez",
+  "HAM-ed_tarih gecti [] SECILEN 2026-12-14 2 2026" in _c5
+  and "HAM-dash_month_select gecti [] SECILEN 2026-12-14 3 2026" in _c5
+  and "HAM-forecast_year_select gecti [] SECILEN 2026-12-14 3 2025" in _c5, _c5)
+c("okunamayan seçim kutusu sessizce 'geçti' sayılmaz", "GUNYAZI " in _c5 and "GUNYAZI gecti" not in _c5, _c5)
+
+
 def _firlat(dosya, ileti):
     try:
         exec(compile("raise AttributeError(%r)" % ileti, dosya, "exec"))

@@ -555,8 +555,10 @@ def apptest_uyum():
             for node in self:
                 try:
                     w = node._widget_state
-                except AttributeError:               # tanınmayan öğe: atlanır
-                    continue
+                except AttributeError:
+                    if isinstance(node, et.Widget):  # gerçek seçim kutusu okunamadı: sessizce atlanırsa seçim
+                        raise                        # uygulanmadan "geçti" görünür (diyagram, 08-16.12.2026)
+                    continue                         # tanınmayan öğe: atlanır
                 if w is not None:
                     ws.widgets.append(w)
             return ws
@@ -620,8 +622,14 @@ def _ekran(cikti, grup, kod, ad, is_, sekmeler=False):
 def _degistir(cikti, temel, at, grup, kod, ad, tur, anahtar, deger):
     """Yalnız okuyan bir seçimi değiştirip yeniden çizer (düğmeye basılmaz)."""
     def _is():
-        getattr(at, tur)(key=anahtar).set_value(deger)
-        return at.run()
+        w = getattr(at, tur)(key=anahtar)
+        eski = w.value
+        w.set_value(deger)
+        try:
+            return at.run()
+        except Exception:
+            w.set_value(eski)                        # kalan değer sonraki ekranları da düşürmesin
+            raise
     _ekran(cikti, grup, kod, ad, _is)
     tekrarsiz(temel, cikti[-1])
 
@@ -631,6 +639,28 @@ def _secenek(at, tur, anahtar):
         return getattr(at, tur)(key=anahtar)
     except KeyError:
         return None
+
+
+# Seçim kutusunun görünen yazısından ham değeri. Eski Streamlit test aracı ham değer ister: yazı verilince portalın
+# format_func'ı "str - int" ile düşüyordu (Maslak 08-16.12.2026, 9 ekran); yenisi ikisini de kabul eder.
+def _gun(s, i):
+    from datetime import date
+    g, a, y = s.options[i].split(".")
+    return date(int(y), int(a), int(g))
+
+
+_AY = lambda s, i: i + 1
+_YIL = lambda s, i: int(s.options[i])
+HAM_DEGER = {
+    "ed_tarih": _gun,
+    "dash_month_select": _AY, "pdf_month_select": _AY, "monthly_report_month": _AY,
+    "dash_cmp_year_select": _YIL, "forecast_year_select": _YIL,
+}
+
+
+def baska_secenekler(s, anahtar):
+    """Seçili olan dışındaki seçenekler: [(görünen yazı, ham değer), ...] (listedeki sırayla)."""
+    return [(x, HAM_DEGER[anahtar](s, i)) for i, x in enumerate(s.options) if i != s.index]
 
 
 def tur_cocuk(dizin):
@@ -701,17 +731,17 @@ def tur_cocuk(dizin):
     s = _secenek(at, "selectbox", "ed_tarih")
     if s is not None and len(s.options) > 1:
         _degistir(cikti, temel, at, "diyagram", "diyagram:onceki", "Enerji diyagramı (önceki gün)",
-                  "selectbox", "ed_tarih", s.options[1])
+                  "selectbox", "ed_tarih", HAM_DEGER["ed_tarih"](s, 1))
 
     # ── dashboard: önceki ay, karşılaştırma yılı ──
     for anahtar, ad in (("dash_month_select", "Dashboard (önceki ay)"),
                         ("dash_cmp_year_select", "Karşılaştırma (başka yıl)")):
         s = _secenek(at, "selectbox", anahtar)
         if s is not None:
-            digerleri = [x for x in s.options if x != s.value]
+            digerleri = baska_secenekler(s, anahtar)
             if digerleri:
                 _degistir(cikti, temel, at, "dashboard", "dashboard:" + anahtar, ad, "selectbox", anahtar,
-                          digerleri[-1] if anahtar == "dash_month_select" else digerleri[0])
+                          digerleri[-1 if anahtar == "dash_month_select" else 0][1])
 
     # ── raporlar ──
     for tur, anahtar, ad, sec in (
@@ -721,7 +751,10 @@ def tur_cocuk(dizin):
         s = _secenek(at, tur, anahtar)
         if s is None:
             continue
-        deger = sec if sec in (s.options or []) else next((x for x in s.options if x != s.value), None)
+        if tur == "radio":
+            deger = sec if sec in (s.options or []) else next((x for x in s.options if x != s.value), None)
+        else:
+            deger = next((h for _, h in baska_secenekler(s, anahtar)), None)
         if deger is not None and deger != s.value:
             _degistir(cikti, temel, at, "rapor", "rapor:" + anahtar, ad, tur, anahtar, deger)
     if _secenek(at, "date_input", "view_start_date") is not None:
@@ -731,9 +764,9 @@ def tur_cocuk(dizin):
     # ── tahmin ──
     s = _secenek(at, "selectbox", "forecast_year_select")
     if s is not None:
-        for y in [x for x in s.options if x != s.value][:2]:
+        for y, ham in baska_secenekler(s, "forecast_year_select")[:2]:
             _degistir(cikti, temel, at, "tahmin", "tahmin:yil=%s" % y, "Tahmin ve trend (%s)" % y,
-                      "selectbox", "forecast_year_select", y)
+                      "selectbox", "forecast_year_select", ham)
     s = _secenek(at, "radio", "gm_hedef")
     if s is not None:                                # seçenekler biçimli; değer ham anahtar
         for h in [x for x in GM_HEDEFLERI if x != s.value]:
