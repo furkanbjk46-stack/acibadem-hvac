@@ -11,6 +11,11 @@ Kullanıcının verdiği tasarım; kalemler bizim (enerji_diyagrami.topoloji), �
                  ölçümler Python'dan metin olarak gelir (tarayıcı yalnız trendin eksen bölmelerini yazar).
   arac_html(n) : üst başlıktaki arama + sıralama kutusu (ayrı çerçeve; diyagramla edAra / edArac ile konuşur).
 
+İki yüz (16.12.2026): küredeki şimşek kartı elektriği (kWh), arkasından gelen küçük kart m³ sayaçlarını (su,
+doğalgaz) gösterir. m³ sayacı Lokasyon Donanımı'na eklenince m³ yüzünde kendiliğinden çıkar, elektrik yüzünde yer
+almaz. Su ve doğalgaz birbirine toplanmaz. GRUP yazılmamış sayaç Su / Doğalgaz kartına girer; GRUP yazılan (ör. KOJEN
+DOĞALGAZ) kendi kartında çizilir. Küredeki Su ve Doğalgaz her zaman o türün bütün sayaçlarının toplamıdır.
+
 Lokasyonda internet yok: dışarıdan hiçbir dosya (CDN, yazı tipi, simge) çağrılmaz.
 """
 import html as _html
@@ -50,7 +55,73 @@ def _ana_deger(uyeler, deger, birimler):
     return ([(oz["elektrik"], "kWh")] if oz["elektrik"] is not None else []) + [(v, b) for b, v in oz["diger"]]
 
 
-def _egilim(topo, birimler, gunler) -> dict:
+# m³ yüzünün hazır kartları: (kimlik, ad, simge, ana türler, yan türler, sayaç yokken yazılan). Toplam ana türlerden
+# (data_bridge'deki Su_Tuketimi_m3 / doğalgaz sütunlarıyla aynı kural); ana sayaç yoksa yan sayaçlardan.
+_M3_EKLE = "Lokasyon Donanımı'ndan ekleyince burada kendiliğinden görünür."
+M3_DUGUM = (("su", "Su Tüketimi", "su", ("su_ana",), ("su_alt",), "Henüz su sayacı yok. " + _M3_EKLE),
+            ("gaz", "Doğalgaz Tüketimi", "dogalgaz", ("gaz_kazan", "gaz_kojen"), ("gaz_alt",),
+             "Henüz doğalgaz sayacı yok. " + _M3_EKLE))
+_M3_ANA = {t for d in M3_DUGUM for t in d[3]}
+# Bu adlar hazır kartlardır (boş GRUP'un varsayılan adları dahil); başka her ad ayrı kart olur
+_M3_HAZIR = {_yer._katla(x) for x in ("su", "su tüketimi", "doğalgaz", "doğalgaz tüketimi")
+             + tuple(v for k, v in _yer.VARSAYILAN_GRUP.items() if k.startswith(("su_", "gaz_")) or k == "kontrol")}
+
+
+def _m3_cins(tur):
+    """Sayaç türü → "su" | "gaz" | "m3diger"."""
+    return next((d[0] for d in M3_DUGUM if tur in d[3] + d[4]), "m3diger")
+
+
+def _m3_ayir(topo, birimler, turler):
+    """(m³ sayaçları çıkarılmış topoloji, m³ kartları).
+
+    Kart: {"id", "ad" (GRUP) | None (hazır kart), "cins", "uye": [(etiket, sütun, tür)]}. Sıra: su, doğalgaz, diğer."""
+    kartlar = {}
+
+    def koy(ad, sutun, tur, grup):
+        cins = _m3_cins(tur)
+        k = _yer._katla(grup)
+        if not k or k in _M3_HAZIR:
+            kartlar.setdefault(cins, {"id": cins, "ad": None, "cins": cins, "uye": []})["uye"].append((ad, sutun, tur))
+            return
+        kart = kartlar.setdefault("g:" + k, {"id": "", "ad": grup, "cins": cins, "uye": []})
+        kart["uye"].append((ad, sutun, tur))
+        if kart["cins"] != cins:
+            kart["cins"] = "m3diger"                 # su + doğalgaz aynı grupta: toplanmaz
+
+    kumeler = []
+    for ad, simge, taraf, uyeler in topo["kumeler"]:
+        kalan = []
+        for a, s in uyeler:
+            if birimler.get(s) == "m³":
+                koy(a, s, turler.get(s), ad)
+            else:
+                kalan.append((a, s))
+        if kalan:
+            kumeler.append((ad, simge, taraf, kalan))
+    yersiz = []
+    for x in topo["yersiz"]:
+        if birimler.get(x["sutun"]) == "m³":
+            koy(str(x.get("ad") or x["sutun"]), x["sutun"], x.get("tur"), x.get("grup"))
+        else:
+            yersiz.append(x)
+    sira = {"su": 0, "gaz": 1, "m3diger": 2}
+    liste = sorted(kartlar.values(), key=lambda k: (sira[k["cins"]], k["ad"] is None and k["cins"] == "m3diger"))
+    for i, k in enumerate(x for x in liste if x["ad"]):
+        k["id"] = "m3g%d" % i
+    return dict(topo, kumeler=kumeler, yersiz=yersiz), liste
+
+
+def _m3_toplam(uyeler, deger):
+    """Sayaçların m³ toplamı. Ana sayaç varsa yalnız onlar (alt sayaç iki kez sayılmaz); su ile doğalgaz toplanmaz.
+    Toplanan sayaçlardan biri okunmadıysa None: eksik toplam düşük tüketim gibi görünmesin."""
+    if len({_m3_cins(u[2]) for u in uyeler}) != 1:
+        return None
+    v = [deger(u[1]) for u in ([u for u in uyeler if u[2] in _M3_ANA] or uyeler)]
+    return None if any(x is None for x in v) else sum(v)
+
+
+def _egilim(topo, birimler, gunler, m3=None) -> dict:
     """Son günlerin eğrisi: {"gun": [...], "seri": {düğüm/sayaç: {"v": [sayı|None], "t": [metin], "d": değişim}}}.
 
     gunler: eskiden yeniye [{"gun": "08.12", "deger": f(sütun) | None, "toplam": {...} | None}]. Okunmayan gün
@@ -85,18 +156,25 @@ def _egilim(topo, birimler, gunler) -> dict:
                             ("kojen", "kojen"), ("genel", "genel"), ("mekanik", "mekanik"), ("trafo", "trafo"),
                             ("fark", "fark")):
         ekle(kimlik, lambda g, a=anahtar: (g.get("toplam") or {}).get(a))
+    for kart in m3 or []:
+        for u in kart["uye"]:
+            ekle(u[1], lambda g, s=u[1]: g["deger"](s))
+        if kart["id"] != "m3diger":
+            ekle(kart["id"], lambda g, u=kart["uye"]: _m3_toplam(u, g["deger"]))
     return {"gun": [g["gun"] for g in gunler], "seri": seri}
 
 
 def hazirla(topo, deger, birimler, toplamlar, tarih, hava="", sebeke_etiket="Şebeke", sebeke_not="",
-            mekanik_not="", fark=None, tur_etiket=None, gunler=None) -> dict:
+            mekanik_not="", fark=None, tur_etiket=None, gunler=None, turler=None) -> dict:
     """Diyagramın verisi.
 
     deger(sütun) → float | None · birimler: elektrik olmayan sütun → birim
     toplamlar: {"hastane", "sebeke", "kojen", "genel", "mekanik"} (app_portal hesaplar)
     fark: enerji_diyagrami.trafo_farki sonucu ya da None
     gunler: 7 günlük trend için son günler (_egilim açıklaması); verilmezse trend boş çizilir
+    turler: sütun → sayaç türü (m³ sayacının Su / Doğalgaz düğümünü seçer)
     """
+    topo, m3 = _m3_ayir(topo, birimler, turler or {})
     top = toplamlar["hastane"]
     GENEL, MEKANIK = _yer.GENEL, _yer.MEKANIK
 
@@ -165,7 +243,44 @@ def hazirla(topo, deger, birimler, toplamlar, tarih, hava="", sebeke_etiket="Şe
                          "deger": str(len(diger)), "birim": "sayaç", "pct": "", "ham": 0.0, "simge": "ayar",
                          "renk": "#475569", "cocuk": diger, "bos": "",
                          "not": "Lokasyon Donanımı'nda GRUP yazın ya da DİYAGRAM sütunundan yer seçin."})
-    for d in dugumler:
+    # ── m³ yüzü: hazır Su / Doğalgaz kartları + GRUP yazılan her sayaç grubu kendi kartında ──
+    m3_dugum, m3_cins = [], {}
+    adlar = {d[0]: d for d in M3_DUGUM}
+    for cins, d in adlar.items():                    # küre ve küçük kartlar: türün bütün sayaçları
+        uye = [u for k in m3 for u in k["uye"] if _m3_cins(u[2]) == cins]
+        v = _m3_toplam(uye, deger)
+        m3_cins[cins] = {"deger": "—" if v is None else sayi(v), "durum": "iyi" if v is not None else "yok" if uye else "bos"}
+        if not uye:                                  # sayacı olmayan türün yeri ve yönlendirmesi durur
+            m3 = m3 + [{"id": cins, "ad": None, "cins": cins, "uye": []}]
+    m3 = sorted(m3, key=lambda k: {"su": 0, "gaz": 1}.get(k["cins"], 2))
+    bolunmus = {k["cins"] for k in m3 if k["ad"]}
+    for k in m3:
+        uye, cins = k["uye"], k["cins"]
+        cocuk = [oge(s, a, k["ad"] or str((tur_etiket or {}).get(t, t or "")), deger(s), "m³") for a, s, t in uye]
+        eksik = sum(1 for x in cocuk if x["durum"] == "yok")
+        alt = ("%d sayaç%s" % (len(uye), " · %d veri yok" % eksik if eksik else "")) if uye else "sayaç eklenmemiş"
+        v = None if k["id"] == "m3diger" else _m3_toplam(uye, deger) if uye else None
+        hazir = adlar.get(cins)
+        ad = k["ad"] or (hazir[1] if hazir else "Diğer m³ sayaçları")
+        if not k["ad"] and hazir and cins in bolunmus:
+            ad = "Diğer " + hazir[1].split()[0]      # kalanlar: "Doğalgaz Tüketimi" toplam sanılmasın
+        simge = hazir[2] if hazir else "ayar"
+        x = dugum(k["id"], ad, alt, v, simge, _SIMGE_RENK.get(simge, "#475569"), cocuk,
+                  "ana sayaç toplamı" if v is not None and any(u[2] in _M3_ANA for u in uye) else "", hazir[5] if hazir else "")
+        x.update(birim="" if v is None else "m³", pct="")
+        if uye and (k["id"] == "m3diger" or len({_m3_cins(u[2]) for u in uye}) > 1):   # toplanamaz: sayaç adedi
+            x.update({"deger": str(len(uye)), "birim": "sayaç", "not": "birbirine toplanmaz"})
+        m3_dugum.append(x)
+    ozet = ["%s: %s" % (d[1].split()[0], {"iyi": m3_cins[c]["deger"] + " m³", "yok": "veri yok", "bos": "sayaç yok"}[
+        m3_cins[c]["durum"]]) for c, d in adlar.items()]
+    m3_tum = [x for d in m3_dugum for x in d["cocuk"]]
+    m3_bos = [x["ad"] for x in m3_tum if x["durum"] == "yok"]
+    m3_ilk = next((d["id"] for d in m3_dugum if d["cocuk"]), "su")
+    m3_dugum.insert(0, {"id": "m3", "ad": "Su ve Doğalgaz", "alt": "m³ sayaçları", "deger": str(len(m3_tum)),
+                        "birim": "sayaç", "pct": "", "ham": 0.0, "simge": "su", "renk": "#0ea5e9", "cocuk": m3_tum,
+                        "not": " · ".join(ozet), "bos": "Henüz m³ sayacı yok. " + _M3_EKLE})
+
+    for d in dugumler + m3_dugum:
         d["simge_html"] = _ikon(d["simge"], 18, d["renk"])
 
     trafo_hepsi = trafolar[GENEL] + trafolar[MEKANIK]
@@ -179,9 +294,11 @@ def hazirla(topo, deger, birimler, toplamlar, tarih, hava="", sebeke_etiket="Şe
         "tarih": tarih, "hava": hava, "toplam": sayi(top), "dugumler": dugumler, "ilk": ilk,
         "fark": {"deger": sayi(fark[0]), "pct": yuzde(fark[0], top), "trafo": sayi(trafo_top)} if fark else {},
         "aktif": len(tum) - len(bos), "bos": bos, "sifir": [x["ad"] for x in tum if x["durum"] == "sifir"],
-        "sayac": len(tum), "trafo": {"deger": sayi(trafo_top) if trafo_hepsi else "—",
+        "sayac": len(tum) + len(m3_tum),
+        "m3": {"dugumler": m3_dugum, "cins": m3_cins, "ilk": m3_ilk, "aktif": len(m3_tum) - len(m3_bos), "bos": m3_bos},
+        "trafo": {"deger": sayi(trafo_top) if trafo_hepsi else "—",
                                      "pct": yuzde(trafo_top, top) if trafo_hepsi else ""},
-        "egilim": _egilim(topo, birimler, gunler or []),
+        "egilim": _egilim(topo, birimler, gunler or [], m3),
     }
 
 
@@ -219,6 +336,34 @@ button.hap.acik{background:rgba(16,185,129,.14);border-color:rgba(5,150,105,.45)
 .kure-ic{width:208px;height:208px;border-radius:50%;background:rgba(255,255,255,.92);border:1px solid rgba(203,213,225,.72);
  box-shadow:inset 0 0 28px rgba(16,185,129,.24),0 0 36px rgba(16,185,129,.24);display:flex;flex-direction:column;
  align-items:center;justify-content:center;text-align:center}
+.kure{position:relative}.kure-ic{position:relative;pointer-events:none}
+.kure-dug{position:absolute;inset:0;border-radius:50%}
+.kure:hover .kure-dug{cursor:pointer}
+/* İki yüz: öndeki kart seçili birim, arkadaki küçük kart diğeri (tıklayınca arkadan öne gelir) */
+#ed-root[data-mod="kwh"] .y-m3,#ed-root[data-mod="m3"] .y-kwh{display:none!important}
+#ed-root[data-mod="m3"] .kure-ic{box-shadow:inset 0 0 28px rgba(14,165,233,.24),0 0 36px rgba(14,165,233,.24)}
+#ed-root[data-mod="m3"] .k2{color:#0369a1}
+.deste{position:relative;display:block;width:54px;height:54px;pointer-events:auto}
+.deste .amblem{position:absolute;inset:0;z-index:2}
+.deste .amblem.arka{z-index:1;transform:translate(36px,-7px) scale(.64) rotate(9deg);opacity:.92;transition:transform .22s,opacity .22s}
+.deste .amblem.arka:hover{transform:translate(43px,-9px) scale(.7) rotate(11deg);opacity:1}
+.deste .amblem.arka i{display:none}
+.amblem.su{background:linear-gradient(145deg,#075985 0%,#0284c7 55%,#0ea5e9 100%);
+ box-shadow:0 10px 24px -6px rgba(2,132,199,.5),0 0 0 5px rgba(14,165,233,.16)}
+.amblem.su i{border-color:rgba(14,165,233,.45)}
+.amblem.su b{position:absolute;right:6px;bottom:4px;font-size:10px;font-weight:800;color:#fff;line-height:1}
+.deste.gecis .amblem:not(.arka){animation:edOne .62s cubic-bezier(.3,.8,.3,1)}
+.deste.gecis .amblem.arka{animation:edArkaya .62s cubic-bezier(.3,.8,.3,1)}
+@keyframes edOne{0%{transform:translate(36px,-7px) scale(.64) rotate(9deg);z-index:1}
+ 45%{transform:translate(62px,-12px) scale(.86) rotate(13deg);z-index:1}46%{z-index:3}100%{transform:none;z-index:3}}
+@keyframes edArkaya{0%{transform:none;z-index:2}45%{transform:translate(-14px,3px) scale(.88) rotate(-5deg);z-index:2}
+ 46%{z-index:1}100%{transform:translate(36px,-7px) scale(.64) rotate(9deg);z-index:1}}
+.yeni .k2,.yeni .k3,.yeni .m3o,.yeni #ana .dg,.yeni #alt{animation:edGel .45s ease-out both}
+.yeni #ana .dg:nth-child(2){animation-delay:.06s}.yeni #ana .dg:nth-child(n+3){animation-delay:.12s}
+@keyframes edGel{from{opacity:0;transform:translateY(7px)}}
+.m3o{display:block;margin-top:11px}
+.m3o span{display:flex;justify-content:center;align-items:baseline;gap:6px;font-size:11px;font-weight:600;color:#64748b;line-height:1.55}
+.m3o b{font-size:16px;font-weight:800;color:#0f172a;letter-spacing:-.01em}.m3o em{font-style:normal;color:#94a3b8}
 .k1{font-size:10px;font-weight:700;letter-spacing:.14em;color:#475569}
 .k2{font-size:9px;font-weight:600;letter-spacing:.12em;color:#047857;margin:2px 0 11px}
 .amblem{position:relative;width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;
@@ -277,7 +422,7 @@ button.hap.acik{background:rgba(16,185,129,.14);border-color:rgba(5,150,105,.45)
 .buyuk{font-size:29px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin-top:6px}.buyuk span{font-size:13px;font-weight:600;color:#64748b;letter-spacing:0}
 .not{font-size:11px;color:#64748b;margin-top:3px}
 .cubuk{display:flex;align-items:flex-end;gap:4px;height:42px;flex-shrink:0}.cubuk i{width:8px;border-radius:3px 3px 0 0;background:rgba(148,163,184,.5)}.cubuk i.a{background:#10b981}
-.uc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.uc .ik{border-radius:12px;padding:9px 8px}
+.uc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.uc .ik{border-radius:12px;padding:9px 8px}.uc.y-m3{grid-template-columns:repeat(2,minmax(0,1fr))}
 button.ik:hover{border-color:#0d9488}
 .q1{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;white-space:nowrap}.q2{font-size:10px;color:#64748b;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 7 günlük trend */
@@ -297,26 +442,28 @@ button.ik:hover{border-color:#0d9488}
 .sik .sf{margin-top:4px}.sik .cubuk{height:34px}.sik .trend{min-height:170px;gap:4px}.sik #grafik{min-height:110px}
 @media (max-width:1180px){.genel{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.sahne{grid-template-columns:minmax(0,1fr);gap:22px;padding:14px 2px;min-height:0}#svg{display:none}#alt{max-height:none}}
-@media (prefers-reduced-motion:reduce){#ed-root .tfark,#ed-root .tfark .tfv,.amblem i{animation:none;}}
+@media (prefers-reduced-motion:reduce){#ed-root .tfark,#ed-root .tfark .tfv,.amblem i,.deste.gecis .amblem,.yeni *{animation:none!important;}}
 """
 
 _JS = """
 (function(){
 var V=JSON.parse(document.getElementById('ed-veri').textContent);
-var S={d:V.ilk,c:'',q:'',sira:true,fark:''};
+var S={m:'kwh',d:V.ilk,c:'',q:'',sira:true,fark:''},HEP=V.dugumler.concat(V.m3.dugumler);
+function liste(){return S.m==='m3'?V.m3.dugumler:V.dugumler;}
+function ozet(i){return i==='toplam'||i==='m3';}                     // genel özet düğümleri (sayaç sahibi değil)
 function $(i){return document.getElementById(i);}
 function k(s){return String(s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
 function kat(s){return String(s).toLocaleLowerCase('tr').replace(/[^a-z0-9ığüşöç]/g,'');}
-function dug(i){return V.dugumler.filter(function(d){return d.id===i;})[0]||V.dugumler[0];}
+function dug(i){return HEP.filter(function(d){return d.id===i;})[0]||V.dugumler[0];}
 function birim(b){return b?' <span>'+k(b)+'</span>':'';}
 function cocuklar(){
   if(!S.q)return dug(S.d).cocuk.slice();
   var c=[],q=kat(S.q);
-  V.dugumler.forEach(function(d){if(d.id!=='toplam')d.cocuk.forEach(function(x){
+  HEP.forEach(function(d){if(!ozet(d.id))d.cocuk.forEach(function(x){
     if(!x.git&&kat(x.ad+x.alt+d.ad).indexOf(q)>=0)c.push(x);});});
   return c;}
 function ana(){
-  $('ana').innerHTML=V.dugumler.filter(function(d){return d.id!=='toplam';}).map(function(d){
+  $('ana').innerHTML=liste().filter(function(d){return !ozet(d.id);}).map(function(d){
     return '<button type="button" class="dg'+(d.id===S.d&&!S.q?' a':'')+'" data-d="'+k(d.id)+'">'+
       '<span class="kutu" style="background:'+k(d.renk)+'1f">'+d.simge_html+'</span><span class="mt"><div class="bd">'+k(d.deger)+birim(d.birim)+
       '</div><div class="ad" title="'+k(d.ad)+'">'+k(d.ad)+'</div></span>'+(d.pct?'<span class="oran">'+k(d.pct)+'</span>':'')+'</button>';}).join('');}
@@ -330,8 +477,8 @@ function alt(){
       '<span class="mt"><div class="t" title="'+k(x.ad)+'">'+k(x.ad)+'</div><div class="n">'+k(x.alt)+'</div></span><span class="sg"><div class="d'+(x.durum==='yok'?' yok-y':'')+
       '">'+k(x.deger)+(x.birim?' '+k(x.birim):'')+'</div><div class="p">'+k(x.pct)+'</div></span></button>';}).join('')
     :'<div class="bos">'+k(S.q?'Eşleşen sayaç bulunamadı.':dug(S.d).bos)+'</div>';}
-function bul(i){var r=null;V.dugumler.forEach(function(d){d.cocuk.forEach(function(x){if(x.id===i&&!x.git&&!r)r=x;});});return r;}
-function sahip(i){var r=null;V.dugumler.forEach(function(d){if(d.id!=='toplam')d.cocuk.forEach(function(x){if(x.id===i&&!r)r=d;});});return r;}
+function bul(i){var r=null;HEP.forEach(function(d){d.cocuk.forEach(function(x){if(x.id===i&&!x.git&&!r)r=x;});});return r;}
+function sahip(i){var r=null;HEP.forEach(function(d){if(!ozet(d.id))d.cocuk.forEach(function(x){if(x.id===i&&!r)r=d;});});return r;}
 function panel(){
   var d=dug(S.d),c=S.c?bul(S.c):null,x=c||d,h=V.tarih+(V.hava?' · '+V.hava:''),s=c?sahip(c.id):null;
   if(S.fark){var tr=S.fark==='trafo';
@@ -357,7 +504,7 @@ function trend(){
   var g=$('grafik'),W=g.clientWidth,H=g.clientHeight,s=V.egilim.seri[S.fark||S.c||S.d],G=V.egilim.gun;
   var dolu=s?s.v.filter(function(x){return x!==null;}):[];
   $('trd').textContent=s&&s.d?s.d+' · '+G.length+' gün':'';$('trd').style.display=s&&s.d?'':'none';
-  if(!dolu.length){g.innerHTML='<div class="bos">Son 7 gün için ölçüm yok.</div>';return;}
+  if(!dolu.length){g.innerHTML='<div class="bos">'+(S.d==='m3'&&!S.c?'Su ve doğalgaz birbirine toplanmaz; eğri için birini seçin.':'Son 7 gün için ölçüm yok.')+'</div>';return;}
   if(W<60||H<60)return;
   var a=Math.min.apply(null,dolu),b=Math.max.apply(null,dolu),pay=(b-a)*.12||Math.abs(b)*.05||1;
   var ham=(b-a+2*pay)/4,us=Math.pow(10,Math.floor(Math.log(ham)/Math.LN10)),ad=[1,2,2.5,5,10].map(function(x){return x*us;}).filter(function(x){return x>=ham;})[0];
@@ -389,7 +536,7 @@ function cizgi(){
   var o=yer_($('kure')),ox=o.right-sh.left-8,oy=o.top+o.height/2-sh.top;
   document.querySelectorAll('.dg').forEach(function(n){var r=yer_(n),a=n.classList.contains('a');if(a)ak=r;
     var p=e(ox,oy,r.left-sh.left,r.top+r.height/2-sh.top,.52,a?'a':'s');if(a)son+=p;else y+=p;});
-  if(S.d==='toplam'&&!S.q)y=y.replace(/class="s"/g,'class="a"');   // genel özet: bütün kollar
+  if(ozet(S.d)&&!S.q)y=y.replace(/class="s"/g,'class="a"');   // genel özet: bütün kollar
   if(ak){var al=yer_($('alt'));document.querySelectorAll('.cd').forEach(function(n){
     var r=yer_(n),cy=r.top+r.height/2,a=n.classList.contains('a');
     if(cy<al.top||cy>al.bottom)return;
@@ -413,12 +560,19 @@ function ciz(){yuk();ana();alt();panel();cizgi();boy();}
 // Üst başlıktaki arama / sıralama kutusu (arac_html) ayrı çerçevededir
 function arac(){var r=null;try{[].forEach.call(window.parent.document.querySelectorAll('iframe'),function(f){if(f.contentWindow&&f.contentWindow.edArac)r=f.contentWindow.edArac;});}catch(e){}return r;}
 window.edAra=function(q,sira){S.q=q;S.sira=sira;if(q){S.c='';S.fark='';}ciz();return $('altsay').textContent;};
+// Elektrik (kWh) ↔ m³ yüzü: arkadaki kart öne gelir
+function yuz(m){
+  if(m===S.m)return;var r=$('ed-root'),ds=$('deste');sifirla();S.m=m;S.d=m==='m3'?V.m3.ilk:V.ilk;r.dataset.mod=m;
+  [].forEach.call(ds.querySelectorAll('.amblem'),function(a){var on=a.dataset.y===m;a.classList.toggle('arka',!on);a.title=on?'Genel özet':a.dataset.ad;a.setAttribute('aria-label',a.title);});
+  ds.classList.remove('gecis');r.classList.remove('yeni');void ds.offsetWidth;ds.classList.add('gecis');r.classList.add('yeni');
+  clearTimeout(yuz.z);yuz.z=setTimeout(function(){ds.classList.remove('gecis');r.classList.remove('yeni');cizgi();},760);}
 function sifirla(){if(S.q){var r=arac();if(r)r.temizle();}S.c='';S.q='';S.fark='';}
 document.addEventListener('click',function(ev){
   var n=ev.target.closest('button');if(!n)return;var t=n.dataset,ayni=S.c;
-  if(t.d){sifirla();S.d=t.d;}
+  if(t.y&&t.y!==S.m)yuz(t.y);
+  else if(t.d){sifirla();S.d=t.d;}
   else if(t.c){S.fark='';if(t.g){sifirla();S.d=t.g;}else S.c=ayni===t.c?'':t.c;}
-  else if(n.id==='kure'||n.id==='sf'){sifirla();S.d='toplam';}
+  else if(t.y||n.id==='kure'||n.id==='sf'){sifirla();S.d=S.m==='m3'?'m3':'toplam';}
   else if(n.id==='qf'&&V.fark.pct){sifirla();S.d='toplam';S.fark='fark';}
   else if(n.id==='qt'&&V.trafo.pct){sifirla();S.d='toplam';S.fark='trafo';}
   else return;
@@ -439,7 +593,20 @@ def html(veri: dict) -> str:
     """Diyagramın tek parça HTML'i (st.components ile çizilir)."""
     e = _html.escape
     d = {x["id"]: x for x in veri["dugumler"]}
+    m3 = veri["m3"]
     fark = veri["fark"]
+
+    def m3_satir(cins, ad):
+        x = m3["cins"][cins]
+        return "<span>%s %s</span>" % (ad, "<b>%s</b>m³" % e(x["deger"]) if x["durum"] == "iyi" else "<em>%s</em>" % (
+            "veri yok" if x["durum"] == "yok" else "sayaç yok"))
+
+    def m3_hizli(cins, ad, simge):
+        # türün kartı bölünmemişse o karta, bölünmüşse m³ genel özetine gider
+        kart = [x for x in m3["dugumler"] if x["id"] != "m3" and x["simge"] == simge]
+        return ("<button type='button' class='ik' data-d='%s'><div class='q1' style='color:%s'>%s%s</div><div class='q2'>%s</div></button>"
+                % (kart[0]["id"] if len(kart) == 1 else "m3", _SIMGE_RENK[simge], _ikon(simge, 15, _SIMGE_RENK[simge]),
+                   e(m3["cins"][cins]["deger"]), e(ad + " toplamı · m³")))
 
     def hizli(kimlik, ad, renk):
         x = d[kimlik]
@@ -452,18 +619,26 @@ def html(veri: dict) -> str:
     gun = e(veri["tarih"] + (" · " + veri["hava"] if veri["hava"] else ""))
     return "".join([
         "<!DOCTYPE html><html lang='tr'><head><meta charset='utf-8'>", IK.CSS if IK else "", "<style>", _CSS,
-        "</style></head><body><div id='ed-root'>",
+        "</style></head><body><div id='ed-root' data-mod='kwh'>",
         "<div class='genel'><div class='sahne' id='sahne'><svg id='svg' aria-hidden='true'></svg>",
         # ── Küre ──
-        "<div class='kol kure-kol'><button type='button' class='kure' id='kure' aria-label='Hastane Genel Toplam özeti'>"
-        "<span class='kure-ic'><span class='k1'>HASTANE GENEL</span><span class='k2'>GÜNLÜK TOPLAM</span>"
-        "<span class='amblem'><i></i><svg width='28' height='28' viewBox='0 0 36 36' fill='none' aria-hidden='true'>"
+        "<div class='kol kure-kol'><div class='kure'><button type='button' class='kure-dug' id='kure' aria-label='Genel özet'></button>"
+        "<span class='kure-ic'><span class='k1'>HASTANE GENEL</span><span class='k2 y-kwh'>GÜNLÜK TOPLAM</span>"
+        "<span class='k2 y-m3'>SU VE DOĞALGAZ</span><span class='deste' id='deste'>"
+        "<button type='button' class='amblem su arka' data-y='m3' data-ad='Su ve doğalgaz (m³)' title='Su ve doğalgaz (m³)' "
+        "aria-label='Su ve doğalgaz (m³)'><i></i><svg width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='#fff' "
+        "stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+        "<path d='M11 3s6 6.3 6 10.7a6 6 0 0 1-12 0C5 9.3 11 3 11 3Z'/></svg><b>m³</b></button>"
+        "<button type='button' class='amblem' data-y='kwh' data-ad='Elektrik (kWh)' title='Genel özet' aria-label='Genel özet'><i></i><svg width='28' height='28' viewBox='0 0 36 36' fill='none' aria-hidden='true'>"
         "<path d='M19.5 4L8.5 20H17.5L16.5 32L27.5 16H18.5L19.5 4Z' stroke='#fff' stroke-width='2.3' stroke-linecap='round' "
-        "stroke-linejoin='round'/></svg></span><span class='k3'>%s <span>kWh</span></span>" % e(veri["toplam"]),
-        ("<span class='tfark' title='Hastane Genel Toplam − trafo toplamı: %s kWh'><span class='tfl'>Trafo farkı</span>"
+        "stroke-linejoin='round'/></svg></button></span><span class='k3 y-kwh'>%s <span>kWh</span></span>" % e(veri["toplam"]),
+        "<span class='m3o y-m3'>", m3_satir("su", "Su"), m3_satir("gaz", "Doğalgaz"), "</span>",
+        ("<span class='tfark y-kwh' title='Hastane Genel Toplam − trafo toplamı: %s kWh'><span class='tfl'>Trafo farkı</span>"
          "<span class='tfv'>%s</span></span>" % (e(fark["deger"]), e(fark["pct"]))) if fark else "",
-        "</span></button><div class='altyazi'><i class='nk'></i>%s</div>" % gun,
-        "<div class='hap kucuk'><span><i class='nk'></i>%d aktif</span><span title='%s'><i class='nk yok'></i>%d veri yok</span>"
+        "</span></div><div class='altyazi'><i class='nk'></i>%s</div>" % gun,
+        "<div class='hap kucuk y-m3'><span><i class='nk'></i>%d aktif</span><span title='%s'><i class='nk yok'></i>%d veri yok</span>"
+        "<span><i class='nk sifir'></i>m³/gün</span></div>" % (m3["aktif"], e(", ".join(m3["bos"])), len(m3["bos"])),
+        "<div class='hap kucuk y-kwh'><span><i class='nk'></i>%d aktif</span><span title='%s'><i class='nk yok'></i>%d veri yok</span>"
         "<span><i class='nk sifir'></i>kWh/gün</span></div></div>" % (veri["aktif"], e(", ".join(veri["bos"])), len(veri["bos"])),
         "<div class='kol' id='ana'></div>",
         "<div class='kol'><div class='ch'><span id='altbas'></span><span id='altsay'></span></div><div id='alt'></div></div></div>",
@@ -474,7 +649,8 @@ def html(veri: dict) -> str:
         "<div class='ik'><div class='sat'><span id='pk' style='color:#475569;font-weight:500'></span>"
         "<span class='oran' id='po'></span></div><div class='sat' style='align-items:flex-end'><div style='min-width:0'>"
         "<div class='buyuk' id='pd'></div><div class='not' id='pn'></div></div><div class='cubuk' id='cubuk' aria-hidden='true'></div></div></div>",
-        "<div class='uc'>", hizli("sebeke", "Şebeke", MOR), hizli("kojen", "Kojen", YESIL),
+        "<div class='uc y-m3'>", m3_hizli("su", "Su", "su"), m3_hizli("gaz", "Doğalgaz", "dogalgaz"), "</div>",
+        "<div class='uc y-kwh'>", hizli("sebeke", "Şebeke", MOR), hizli("kojen", "Kojen", YESIL),
         "<button type='button' class='ik' id='qt'><div class='q1' style='color:%s'>%s%s</div><div class='q2'>Trafo%s</div></button>"
         % (MAVI, _ikon("trdp", 15, MAVI), e(veri["trafo"]["deger"]), e(" · " + veri["trafo"]["pct"] if veri["trafo"]["pct"] else "")),
         "<button type='button' class='ik' id='qf'><div class='q1' style='color:%s'>%s%s</div><div class='q2'>Trafo farkı%s</div></button></div>"

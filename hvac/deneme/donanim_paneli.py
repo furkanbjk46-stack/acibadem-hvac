@@ -74,11 +74,13 @@ def _sutun_ayari_tur(tur):
             "DİYAGRAM": cc.SelectboxColumn("DİYAGRAM", options=list(D.DIYAGRAM_YERLERI),
                                            help="Enerji Diyagramı'ndaki yeri. Boş = otomatik: trafo → Bina Genel, "
                                                 "chiller → Bina Mekanik; GRUP yazılmışsa o grubun tarafı (yeni grup → "
-                                                "Bina Mekanik); diğerleri 'Diğer sayaçlar'da kalır"),
-            "GRUP": cc.TextColumn("GRUP", width="medium",
+                                                "Bina Mekanik); diğerleri 'Diğer sayaçlar'da kalır. Listeye yeni ad eklenmez: "
+                                                "yeni kart için adını GRUP sütununa yazın"),
+            "GRUP": cc.TextColumn("GRUP (kart adı)", width="medium",
                                   help="Trafo dışındaki sayacın diyagramdaki grubu (ör. MCC PANOLARI, SOĞUTMA "
                                        "KULELERİ). Yeni bir ad yazınca kartı kendiliğinden çizilir; aynı grubu "
-                                       "yazan sayaçlar bir arada görünür; boş = türün grubu"),
+                                       "yazan sayaçlar bir arada görünür; boş = türün grubu. "
+                                       "m³ sayacında da kart küredeki m³ yüzünde çizilir (ör. KOJEN DOĞALGAZ)"),
             "NOT": cc.TextColumn("NOT", width="large"),
         }
     tam = {a: cc.NumberColumn(a, step=1, format="%d", min_value=0) for a in D.TAMSAYI}
@@ -342,6 +344,7 @@ def ciz(base: str = None):
 
     yeni = D.normalize(duzen)
     yerlesen = D.diyagrama_yerlestir(yeni, mevcut)
+    _m3 = {r.get("AD") for r in yeni.get("analizorler") or [] if r.get("BİRİM") == "m³"}   # kaydedilecek tablolar süzülmeden
     f = D.fark(mevcut, yeni)
     st.markdown("---")
     if not D.fark_var(f):
@@ -352,6 +355,9 @@ def ciz(base: str = None):
         st.markdown("#### Önizleme")
         _onizleme(f)
         for ad, grup, taraf in yerlesen:
+            if ad in _m3:
+                st.info("Diyagram — %s: küredeki m³ yüzünde, '%s' kartında görünecek." % (ad, grup))
+                continue
             st.info("Diyagram — %s: '%s' kartında, %s tarafında görünecek. Yerini değiştirmek için DİYAGRAM "
                     "sütununu seçin." % (ad, grup, taraf))
         for u in D.tur_uyarilari(mevcut, yeni):

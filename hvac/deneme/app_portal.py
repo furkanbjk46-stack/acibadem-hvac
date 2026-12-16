@@ -3095,7 +3095,8 @@ def _enerji_diyagrami_render(df_kaynak, lok_id):
         _sec.strftime("%d.%m.%Y"), f"{_dis_hava:.1f}°C" if _dis_hava is not None else "",
         _t["etiket"], _t["not"],
         _ed_yer.trafo_notu([a for a, _ in topo["mekanik"]], [_ed_val(row, c) for _, c in topo["mekanik"]]),
-        _t["fark"], _TUR_ETIKET, _ed_son_gunler(df_kaynak, _sec, topo))
+        _t["fark"], _TUR_ETIKET, _ed_son_gunler(df_kaynak, _sec, topo),
+        {s["sutun"]: s.get("tur") for s in _SAYAC_LISTESI})
     with _ed_arac_yer.container(key="ed_arac"):    # arama + sıralama üst başlıkta
         components.html(_ed_gor.arac_html(_veri["sayac"]), height=34)
     components.html(_ed_gor.html(_veri), height=780)   # gerçek yüksekliği içerik kendisi ayarlar

@@ -36,10 +36,11 @@ SATIR = {"TRDP1_kWh": 19023, "TRDP2_kWh": 13022, "TRDP3_kWh": 7158, "TRDP4_kWh":
          "Kojen4_kWh": 10000, "Chiller1_kWh": 2000, "Chiller2_kWh": 0, "MCC1_kWh": 900, "S_P_kWh": 742,
          "S_SU_m3": 318, "S_K_kWh": 5}
 TOPO = ED.topoloji(SAYAC)
+TUR = {x["sutun"]: x["tur"] for x in SAYAC}
 TOPLAM = {"hastane": 56311, "sebeke": 26311, "kojen": 30000, "genel": 26181, "mekanik": 24636}
 FARK = ED.trafo_farki(56311, [19023, 7158, 13022, 11614])
 V = G.hazirla(TOPO, SATIR.get, {"S_SU_m3": "m³"}, TOPLAM, "13.12.2026", "4.2°C", "Şebeke (sayaç)", "",
-              "ölçülen TRDP-2/4", FARK, {"kontrol": "kontrol sayacı"})
+              "ölçülen TRDP-2/4", FARK, {"kontrol": "kontrol sayacı"}, turler=TUR)
 D = {d["id"]: d for d in V["dugumler"]}
 AD = {d["ad"]: d for d in V["dugumler"]}
 
@@ -53,7 +54,7 @@ c("oranlar Hastane Genel Toplam üzerinden", D["genel"]["pct"] == "%46,5" and D[
 c("trafo farkı %9,8 · 5.494 kWh", V["fark"] == {"deger": "5.494", "pct": "%9,8", "trafo": "50.817"}, V["fark"])
 
 # ── Kalemler bizim listeden; her grup kendiliğinden düğüm olur ──
-c("her GRUP bir düğüm", all(g in AD for g in ("CHILLER", "MCC PANOLARI (JANITZA)", "POMPA PANOLARI", "SU SAYAÇLARI")), list(AD))
+c("her elektrik GRUBU bir düğüm", all(g in AD for g in ("CHILLER", "MCC PANOLARI (JANITZA)", "POMPA PANOLARI")), list(AD))
 c("Bina Mekanik altında trafolar + kendi grupları", [x["ad"] for x in D["mekanik"]["cocuk"]]
   == ["TRDP-2", "TRDP-4", "MCC PANOLARI (JANITZA)", "CHILLER", "POMPA PANOLARI"], [x["ad"] for x in D["mekanik"]["cocuk"]])
 c("gruba giden kalem doğru düğümü açar", all(D[x["git"]]["ad"] == x["ad"] for x in D["toplam"]["cocuk"] if x["git"]))
@@ -61,14 +62,59 @@ c("yeri seçilmemiş sayaç 'Diğer sayaçlar'da", [x["ad"] for x in D["diger"][
 c("yeri seçilmemiş sayaç yoksa düğüm de yok",
   "diger" not in {d["id"] for d in G.hazirla(ED.topoloji(SAYAC[:-1]), SATIR.get, {}, TOPLAM, "x")["dugumler"]})
 
-# ── Su / doğalgaz: kendi biriminde, orana katılmaz ──
-su = AD["SU SAYAÇLARI"]
+# ── Su / doğalgaz: küredeki m³ kartında; elektrik yüzünde yok, orana katılmaz (16.12.2026) ──
+M = {d["id"]: d for d in V["m3"]["dugumler"]}
+su = M["su"]
 c("su m³ ile, yüzdesiz", su["deger"] == "318" and su["birim"] == "m³" and su["pct"] == "" and su["cocuk"][0]["pct"] == "", su)
+c("m³ sayacı elektrik yüzünde yok", "SU SAYAÇLARI" not in AD
+  and not [x for d in V["dugumler"] for x in d["cocuk"] if x["birim"] == "m³"])
+c("doğalgaz sayacı yokken yeri ve yönlendirmesi durur", M["gaz"]["deger"] == "—" and M["gaz"]["birim"] == ""
+  and "Lokasyon Donanımı" in M["gaz"]["bos"] and "sayaç yok" in G.html(V), M["gaz"])
+_M3S = [s("Su ana", "su_ana", "A"), s("Su bahçe", "su_alt", "B"), s("Kazan gaz", "gaz_kazan", "C"), s("Kojen gaz", "gaz_kojen", "D"),
+        s("Gaz mutfak", "gaz_alt", "E", diyagram="genel", grup="MUTFAK"), s("Kontrol m3", "kontrol", "F"),
+        s("Pano", "alt_sayac", "P", diyagram="genel", grup="MUTFAK")]
+_mv = {"A": 100, "B": 30, "C": 500, "D": 700, "E": 40, "F": 9, "P": 60}
+
+
+def m3(sayaclar, deger):
+    v = G.hazirla(ED.topoloji(sayaclar), deger.get, {x["sutun"]: "m³" for x in sayaclar if x["sutun"] != "P"}, TOPLAM, "x",
+                  turler={x["sutun"]: x["tur"] for x in sayaclar},
+                  gunler=[{"gun": "01.01", "deger": deger.get, "toplam": {}}])
+    return v, {d["id"]: d for d in v["m3"]["dugumler"]}
+
+
+_mvV, _m = m3(_M3S, _mv)
+c("toplam yalnız ana sayaçlardan (alt sayaç iki kez sayılmaz)", (_m["su"]["deger"], _m["gaz"]["deger"]) == ("100", "1.200"),
+  (_m["su"]["deger"], _m["gaz"]["deger"]))
+c("alt sayaçlar listede görünür", [x["ad"] for x in _m["gaz"]["cocuk"]] == ["Kazan gaz", "Kojen gaz"]
+  and [x["ad"] for x in _m["m3g0"]["cocuk"]] == ["Gaz mutfak"] and _m["m3g0"]["deger"] == "40", _m)
+# GRUP yazılan m³ sayacı kendi kartında (ör. KOJEN DOĞALGAZ); küre türün bütün sayaçlarını toplar
+_ko = [dict(x, diyagram="mekanik", grup="kojen doğalgaz") if x["ad"] == "Kojen gaz" else x for x in _M3S if x["ad"] != "Gaz mutfak"]
+_kv, _k = m3(_ko, _mv)
+c("GRUP yazılan m³ sayacı ayrı kart olur, kalanın adı 'Diğer Doğalgaz'",
+  [(x["ad"], x["deger"]) for x in _kv["m3"]["dugumler"][1:]] == [("Su Tüketimi", "100"), ("KOJEN DOĞALGAZ", "700"),
+   ("Diğer Doğalgaz", "500"), ("Diğer m³ sayaçları", "1")], [(x["ad"], x["deger"]) for x in _kv["m3"]["dugumler"]])
+c("küredeki doğalgaz iki kartın toplamı", _kv["m3"]["cins"]["gaz"]["deger"] == "1.200" and "<b>1.200</b>m³" in G.html(_kv))
+c("yeni kartın trendi var", _kv["egilim"]["seri"][next(x["id"] for x in _kv["m3"]["dugumler"] if x["ad"] == "KOJEN DOĞALGAZ")]["v"] == [700.0])
+_y, _ = m3([_ko[3]], _mv)
+c("tek sayaç kojen doğalgazsa boş 'Doğalgaz' kartı çizilmez", [x["ad"] for x in _y["m3"]["dugumler"][1:]] == ["Su Tüketimi", "KOJEN DOĞALGAZ"],
+  [x["ad"] for x in _y["m3"]["dugumler"]])
+_z, _ = m3([s("a", "su_ana", "A", diyagram="genel", grup="BAHÇE"), s("b", "gaz_kazan", "C", diyagram="mekanik", grup="Bahçe")], _mv)
+c("su ve doğalgaz aynı grupta toplanmaz", [(x["deger"], x["birim"]) for x in _z["m3"]["dugumler"] if x["ad"] == "BAHÇE"] == [("2", "sayaç")])
+c("boş GRUP'un varsayılan adı hazır karttır", [x["id"] for x in m3([s("a", "gaz_kojen", "D", diyagram="mekanik")], _mv)[0]["m3"]["dugumler"]]
+  == ["m3", "su", "gaz"])
+c("ana sayaç yoksa alt sayaçlar toplanır", m3(_M3S[1:2], _mv)[1]["su"]["deger"] == "30")
+c("okunmayan ana sayaçta eksik toplam yazılmaz", m3(_M3S, dict(_mv, D=None))[1]["gaz"]["deger"] == "—"
+  and "1 veri yok" in m3(_M3S, dict(_mv, D=None))[1]["gaz"]["alt"])
+c("m³ kontrol sayacı ayrı düğümde", [x["ad"] for x in _m["m3diger"]["cocuk"]] == ["Kontrol m3"])
+c("karışık grupta elektrik sayacı yerinde kalır", [[x["ad"] for x in d["cocuk"]] for d in _mvV["dugumler"] if d["ad"] == "MUTFAK"]
+  == [["Pano"]])
+c("m³ trendi", _mvV["egilim"]["seri"]["gaz"]["v"] == [1200.0] and _mvV["egilim"]["seri"]["A"]["v"] == [100.0])
 
 # ── Okunmayan ve sıfır ayrılır ──
 m2 = next(x for x in AD["MCC PANOLARI (JANITZA)"]["cocuk"] if x["durum"] == "yok")
 c("okunmayan sayaç 'veri yok'", m2["deger"] == "veri yok" and m2["birim"] == "" and V["bos"] == ["MCC-2"], (m2, V["bos"]))
-c("sıfır yük ayrı sayılır", V["sifir"] == ["CH-2"] and V["aktif"] + len(V["bos"]) == V["sayac"], V["sifir"])
+c("sıfır yük ayrı sayılır", V["sifir"] == ["CH-2"] and V["aktif"] + len(V["bos"]) + V["m3"]["aktif"] + len(V["m3"]["bos"]) == V["sayac"], V["sifir"])
 c("grup alt yazısında eksik sayısı", "1 veri yok" in AD["MCC PANOLARI (JANITZA)"]["alt"])
 
 # ── Şebeke verisi eksik / boş lokasyon ──
@@ -76,6 +122,8 @@ E = G.hazirla(TOPO, SATIR.get, {}, dict(TOPLAM, sebeke=0, hastane=30000), "x", s
 e = {d["id"]: d for d in E["dugumler"]}
 c("şebeke yoksa değer '—' ve not", e["sebeke"]["deger"] == "—" and "eksik" in e["toplam"]["not"] and E["fark"] == {})
 B = G.hazirla(ED.topoloji([]), lambda k: None, {}, dict.fromkeys(TOPLAM, 0), "x")
+c("m³ sayacı yokken de kart çizilir, agent takılmaz", "data-y='m3'" in G.html(B)
+  and not PE.denetle("k", "a", metinler=G.metinler(G.html(B))))
 c("sayaçsız lokasyonda da çizilir", "Bu tarafta henüz trafo yok" in G.html(B) and len(B["dugumler"]) == 5)
 c("eksi şebeke (şebekeye verildi) bozmaz",
   "-1.200" in G.html(G.hazirla(TOPO, SATIR.get, {}, dict(TOPLAM, sebeke=-1200), "x")))
@@ -119,7 +167,10 @@ c("rozet hareketli; hareket azaltma tercihine uyar", "animation:edFarkNabiz" in 
   and "prefers-reduced-motion:reduce){#ed-root .tfark" in h)
 c("diyagram pencereye sığar (sıkışık düzen + orantılı küçülme, dış kutu da kısalır)", "scale('+OL+')" in h
   and "toggle('sik',sik)" in h and "parentElement.style.height" in h and "getBoundingClientRect(),oy" not in h)
-c("fark yoksa rozet yok", "class='tfark'" not in G.html(E) and "class='tfark'" in h)
+c("fark yoksa rozet yok", "class='tfark" not in G.html(E) and "class='tfark" in h)
+c("küre iç içe düğme değil; m³ kartı arkada başlar, animasyon hareket azaltmaya uyar",
+  "<button type='button' class='kure'" not in h and "class='amblem su arka' data-y='m3'" in h and "data-mod='kwh'" in h
+  and ".deste.gecis .amblem,.yeni *{animation:none!important" in h)
 
 a = G.arac_html(31)
 c("arama çubuğu: sayaç sayısı, dış bağlantı yok", "31 sayaç" in a and "Değere göre sırala" in a
