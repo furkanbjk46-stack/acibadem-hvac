@@ -200,14 +200,22 @@ _UY = float(mp.CONFIG["COMFORT_DEPARTURE"])
 _KR = float(mp.CONFIG["COMFORT_CRITICAL_DEPARTURE"])
 _S_UYARI = round(_UY + 0.2, 2)             # uyarı eşiğinin hemen üstü
 _S_KRITIK = _KR + 3.0
+
+
+def _rehber_gibi(s):
+    """Önem kural Excel'indekidir; satırın "KRİTİK: / UYARI:" ön eki de onu söyler."""
+    onem = mp.INSTRUCTION_GUIDE[s.rule]["severity"]
+    return s.severity == onem and s.action.startswith({"CRITICAL": "KRİTİK: ", "WARNING": "UYARI: "}[onem])
+
+
 r = _analiz(_prof(mode="COOLING", sat=16.0, ret=23.0 + _S_UYARI, room=23.0 + _S_UYARI, setp=23.0, cv=40))
 c("sapma %g → COMFORT_OVERRIDE (değişmedi)" % _S_UYARI, r.rule == "COMFORT_OVERRIDE", r.rule)
 r = _analiz(_prof(mode="COOLING", sat=16.0, ret=23.0 + _S_KRITIK, room=23.0 + _S_KRITIK, setp=23.0, cv=40))
-c("sapma %g, vana %%40 → COMFORT_CONTROL_FAULT KRİTİK" % _S_KRITIK,
-  r.rule == "COMFORT_CONTROL_FAULT" and r.severity == "CRITICAL", (r.rule, r.severity))
+c("sapma %g, vana %%40 → COMFORT_CONTROL_FAULT, önemi ve ön eki rehberdeki gibi" % _S_KRITIK,
+  r.rule == "COMFORT_CONTROL_FAULT" and _rehber_gibi(r), (r.rule, r.severity, r.action))
 r = _analiz(_prof(mode="COOLING", sat=16.0, ret=23.0 + _S_KRITIK, room=23.0 + _S_KRITIK, setp=23.0, cv=95))
-c("sapma %g, vana %%95 → COMFORT_CAPACITY_FAULT KRİTİK" % _S_KRITIK,
-  r.rule == "COMFORT_CAPACITY_FAULT" and r.severity == "CRITICAL", (r.rule, r.severity))
+c("sapma %g, vana %%95 → COMFORT_CAPACITY_FAULT, önemi ve ön eki rehberdeki gibi" % _S_KRITIK,
+  r.rule == "COMFORT_CAPACITY_FAULT" and _rehber_gibi(r), (r.rule, r.severity, r.action))
 
 for cv in (13, 20, 35):
     r = _analiz(_prof(mode="COOLING", sat=21.0, ret=23.71, room=23.71, setp=23.0, cv=cv))

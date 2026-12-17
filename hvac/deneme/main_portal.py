@@ -1241,6 +1241,12 @@ class HVACAnalyzer:
             result.recommended_sat = None
             _duzeltmeler.append("NORMAL satırdaki SAT önerisi boşaltıldı")
 
+        # 5) "KRİTİK: / UYARI:" ön eki son önemi söyler (önem Excel'den değişebilir)
+        _on_ek = re.match(r"(KRİTİK|UYARI): ", result.action or "")
+        if _on_ek:
+            result.action = ({"CRITICAL": "KRİTİK: ", "WARNING": "UYARI: "}.get(result.severity, "")
+                             + result.action[_on_ek.end():])
+
         if _duzeltmeler:
             logging.info(f"TUTARLILIK[{profile.name}]: " + " ; ".join(_duzeltmeler))
 
