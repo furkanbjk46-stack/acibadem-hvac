@@ -41,19 +41,26 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-# ── ayarlar ──────────────────────────────────────────────────────────────
-PENCERE_AY = 12
-EN_AZ_KAPSAM = 0.70          # ölçütün penceredeki dolu gün oranı
-DONMA_GUN = 5                # aynı değer art arda bu kadar gün → donmuş sayaç
-KIRILMA_ORANI = 0.25         # yazlar arası soğutma/CDD değişimi
-CDD_TABAN = 18.0             # soğutma derece-gün tabanı (°C)
-ESLESME_TOL_C = 1.5          # hava eşleştirmesinde sıcaklık toleransı
-ESLESME_GUN = 45             # hava eşleştirmesinde en fazla gün uzaklığı
-ISITMA_T_UST = 16.0          # ısıtma kıyası bu dış sıcaklığın altındaki günlerde
-HAFTA_SONU_ESIK = 0.05      # hafta sonu fazlası en az bu (A5: lokasyonun olağan farkı daha büyükse o)
-SET_ARALIK_ESIK = 1.0        # chiller seti bantlar arası bu kadardan az değişiyorsa "tepki yok"
-SU_ESIK = 0.15               # su artışı en az bu (A5: lokasyonun aylık olağan sapmasının 1,5 katı daha büyükse o)
-SET_KATSAYI = 0.025          # chiller set +1 °C → soğutma enerjisi ~%2,5 (genel katsayı)
+from kural_kodlari import kural_metni
+from kural_tanimlari import ALISKANLIK, ALISKANLIK_ORTAK  # kaynak: kural Excel'i
+
+# ── ayarlar (değerler ve açıklamaları Excel'de: "Alışkanlık Sınırları") ──
+PENCERE_AY = ALISKANLIK_ORTAK["ORTAK"]["PENCERE_AY"]
+EN_AZ_PENCERE_GUN = ALISKANLIK_ORTAK["ORTAK"]["EN_AZ_GUN"]
+EN_AZ_KAPSAM = ALISKANLIK_ORTAK["ORTAK"]["DOLULUK_PCT"] / 100
+DONMA_GUN = ALISKANLIK_ORTAK["ORTAK"]["DONMUS_SAYAC_GUN"]
+KIRILMA_ORANI = ALISKANLIK_ORTAK["ORTAK"]["KIRILMA_PCT"] / 100
+CDD_TABAN = ALISKANLIK_ORTAK["ORTAK"]["SOGUTMA_TABANI"]
+ESLESME_TOL_C = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["HAVA_PAYI"]
+ESLESME_GUN = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["GUN_UZAKLIGI"]
+EN_AZ_ESLESME = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["EN_AZ_ESLESME"]
+ISITMA_T_UST = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["ISITMA_HAVA_UST"]
+HAFTA_SONU_EN_AZ_GUN = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["EN_AZ_GUN"]
+HAFTA_SONU_ESIK = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["FARK_PCT"] / 100
+TUTARLI_ORAN = ALISKANLIK["HAFTA_SONU_ISITMA"]["sinir"]["TUTARLI_GUN_PCT"] / 100
+SET_ARALIK_ESIK = ALISKANLIK["SET_DIS_HAVA"]["sinir"]["SET_FARKI"]
+SET_KATSAYI = ALISKANLIK["SET_DIS_HAVA"]["sinir"]["SET_ETKISI_PCT"] / 100
+SU_ESIK = ALISKANLIK["SU_ARTISI"]["sinir"]["ARTIS_PCT"] / 100
 HAVA_BANTLARI = [(-50, 10, "<10 °C"), (10, 18, "10–18 °C"), (18, 24, "18–24 °C"), (24, 60, "≥24 °C")]
 GUN_TIPLERI = {"hafta_ici": "Hafta içi", "cumartesi": "Cumartesi", "pazar": "Pazar", "tatil": "Bayram/tatil"}
 
@@ -201,7 +208,7 @@ def hava_eslesmeli(p: pd.DataFrame, olcut: str, tip: str, t_ust: Optional[float]
     for _, r in hedef.iterrows():
         aday = ref[((ref["T"] - r["T"]).abs() <= ESLESME_TOL_C)
                    & ((ref["tarih"] - r["tarih"]).dt.days.abs() <= ESLESME_GUN)]
-        if len(aday) >= 3:
+        if len(aday) >= EN_AZ_ESLESME:
             farklar.append(float(r[olcut] - aday[olcut].mean()))
             refler.append(float(aday[olcut].mean()))
     if not farklar:
@@ -226,7 +233,7 @@ def dogal_fark(p: pd.DataFrame, olcut: str, t_ust: Optional[float] = None) -> Op
         hedef = (q["gun_tipi"] == "hafta_ici") & (hg == g)
         q.loc[hedef, "gun_tipi"] = "_plasebo"
         h = hava_eslesmeli(q, olcut, "_plasebo", t_ust=t_ust)
-        if h and h.get("fark_yuzde") is not None and h["gun"] >= 6:
+        if h and h.get("fark_yuzde") is not None and h["gun"] >= HAFTA_SONU_EN_AZ_GUN:
             sonuc.append(abs(h["fark_yuzde"]))
     return float(max(sonuc)) if sonuc else None
 
@@ -254,13 +261,14 @@ def chiller_dis_hava(p: pd.DataFrame) -> Dict:
 
 
 def es_zamanli(p: pd.DataFrame, tum: pd.DataFrame, rapor_ayi: pd.Series) -> Optional[Dict]:
-    """Kazan gazı kış ortancasının %30'undan, soğutma kış ortancasının 1,5 katından
-    fazla olan günler (eşikler lokasyonun kendi verisinden, tüm geçmişten)."""
-    kis = tum[tum["T"] < 10]
-    if kis["gaz"].notna().sum() < 20 or kis["sogutma"].notna().sum() < 20:
+    """Kazan gazı ve soğutması kış ortancasına göre yüksek olan günler
+    (eşikler lokasyonun kendi verisinden, tüm geçmişten)."""
+    kis = tum[tum["T"] < ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["KIS_HAVA"]]
+    en_az = ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["EN_AZ_KIS_GUN"]
+    if kis["gaz"].notna().sum() < en_az or kis["sogutma"].notna().sum() < en_az:
         return None
-    esik_gaz = 0.3 * float(kis["gaz"].median())
-    esik_sog = 1.5 * float(kis["sogutma"].median())
+    esik_gaz = ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["GAZ_PCT"] / 100 * float(kis["gaz"].median())
+    esik_sog = ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["SOGUTMA_KAT"] * float(kis["sogutma"].median())
     m = (p["gaz"] > esik_gaz) & (p["sogutma"] > esik_sog)
     return {"gun": int(m.sum()), "rapor_ayi_gun": int((m & rapor_ayi.loc[p.index]).sum()),
             "ort_T": float(p.loc[m, "T"].mean()) if m.any() else None,
@@ -297,8 +305,8 @@ def profil(df: pd.DataFrame, yil: int, ay: int, ay_sayisi: int = PENCERE_AY,
 
     sonuc = {"donem": f"{yil:04d}-{ay:02d}", "pencere": [str(p_bas.date()), str(p_son.date())],
              "gun": int(pencere.sum()), "bulgular": []}
-    if pencere.sum() < 60:
-        sonuc["yetersiz"] = "Pencerede 60 günden az veri var; alışkanlık çıkarılamaz."
+    if pencere.sum() < EN_AZ_PENCERE_GUN:
+        sonuc["yetersiz"] = f"Pencerede {EN_AZ_PENCERE_GUN} günden az veri var; alışkanlık çıkarılamaz."
         return sonuc
 
     kalite = veri_kalitesi(t, pencere, kalite_raporu)
@@ -319,7 +327,9 @@ def profil(df: pd.DataFrame, yil: int, ay: int, ay_sayisi: int = PENCERE_AY,
                                      son=p_son, supheli_gunler=ez["gunler"] if ez else None)
     sonuc["esik_carpani"] = dict(esik_carpani or {})
     sonuc["esikler"] = {}
-    sonuc["bulgular"] = _bulgular(sonuc, p, t, rapor_ayi, kalite)
+    from tasarruf.ogrenme import kural_adi
+    sonuc["bulgular"] = [b for b in _bulgular(sonuc, p, t, rapor_ayi, kalite)
+                         if ALISKANLIK[kural_adi(b["kod"])]["etkin"]]
     return sonuc
 
 
@@ -340,14 +350,14 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
     for tip in ("pazar", "cumartesi"):
         h = s["hafta_sonu_isitma"].get(tip)
         tp = s["hafta_sonu_toplam"].get(tip)
-        if not h or h["gun"] < 6 or not h["fark_yuzde"]:
+        if not h or h["gun"] < HAFTA_SONU_EN_AZ_GUN or not h["fark_yuzde"]:
             continue
         carpan = s.get("esik_carpani", {}).get("HAFTA_SONU_ISITMA", 1.0)
         if "hafta_sonu" not in s["esikler"]:
             df_ = dogal_fark(p, "gaz", t_ust=ISITMA_T_UST)
             s["esikler"]["hafta_sonu"] = {"taban": HAFTA_SONU_ESIK, "dogal": df_, "carpan": carpan,
                                           "esik": max(HAFTA_SONU_ESIK, df_ or 0) * carpan}
-        if h["fark_yuzde"] >= s["esikler"]["hafta_sonu"]["esik"] and h["pozitif_oran"] >= 0.6:
+        if h["fark_yuzde"] >= s["esikler"]["hafta_sonu"]["esik"] and h["pozitif_oran"] >= TUTARLI_ORAN:
             ad = GUN_TIPLERI[tip]
             aylik = h["fark"] * 52 / 12
             tuk = ""
@@ -355,27 +365,26 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
                 tuk = f" Aynı günlerde toplam elektrik tüketimi {tr_yuzde(tp['fark_yuzde'])}."
             b.append(_bulgu(
                 f"HAFTA_SONU_ISITMA_{tip.upper()}",
-                f"{ad} günleri kazan gazı hafta içinden yüksek",
-                (f"Son 12 ayda dış hava {ISITMA_T_UST:.0f} °C altındaki {h['gun']} {ad.lower()} gününde kazan "
+                kural_metni("HAFTA_SONU_ISITMA", "ad", gun=ad),
+                (f"Son {PENCERE_AY} ayda dış hava {ISITMA_T_UST:.0f} °C altındaki {h['gun']} {ad.lower()} gününde kazan "
                  f"gazı, aynı dış sıcaklıktaki (±{tr_sayi(ESLESME_TOL_C, 1)} °C) hafta içi günlerinden fazla "
                  f"(fazla olan gün oranı: %{h['pozitif_oran'] * 100:.0f}); ortalama {tr_sayi(h['fark'])} m³/gün "
                  f"(%{h['fark_yuzde'] * 100:.0f}).{tuk}"
                  + (f" Bu lokasyonda hafta içi günler arası olağan fark %{s['esikler']['hafta_sonu']['dogal'] * 100:.0f}; "
                     f"fark bunu aşıyor." if s["esikler"]["hafta_sonu"]["dogal"] else "")),
-                (f"{ad} ısıtma düzenini (poliklinik ve idari katların set/saatleri, kazan sıralaması) "
-                 "gözden geçirin. Fark kısmen iç ısı kazancının (insan, cihaz) düşmesinden de olabilir."),
+                kural_metni("HAFTA_SONU_ISITMA", "oneri", gun=ad),
                 ["gaz"], kalite,
                 tasarruf={"deger": aylik, "birim": "m³/ay", "aciklama": "ısıtma sezonunda, fark tümüyle kapanırsa"}))
 
     # 2) Chiller seti dış havaya tepki vermiyor
     ch = s["chiller"]
-    dolu = [x for x in ch["bantlar"] if x["gun"] >= 10 and x["set"] is not None]
+    dolu = [x for x in ch["bantlar"] if x["gun"] >= ALISKANLIK["SET_DIS_HAVA"]["sinir"]["BANT_EN_AZ_GUN"] and x["set"] is not None]
     if len(dolu) >= 2:
         aralik = max(x["set"] for x in dolu) - min(x["set"] for x in dolu)
         serin = [x for x in dolu if x["bant"] in ("<10 °C", "10–18 °C")]
         set_esik = SET_ARALIK_ESIK / s.get("esik_carpani", {}).get("SET_DIS_HAVA", 1.0)
         s["esikler"]["set"] = {"esik": set_esik}
-        if aralik < set_esik and serin and max(x["set"] for x in serin) <= 7.5:
+        if aralik < set_esik and serin and max(x["set"] for x in serin) <= ALISKANLIK["SET_DIS_HAVA"]["sinir"]["SERIN_SET_UST"]:
             serin_gun = p[(p["T"] < 18) & (p["sogutma"] > 0) & p["set"].notna()]
             ay_sayisi = max(1.0, p["tarih"].dt.to_period("M").nunique())
             aylik_kwh = float(serin_gun["sogutma"].sum()) / ay_sayisi * SET_KATSAYI
@@ -383,26 +392,24 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
             setler = ", ".join(f"{tr_sayi(k, 1)} °C ({v} gün)" for k, v in ch["setler"].items())
             b.append(_bulgu(
                 "SET_DIS_HAVA",
-                "Chiller seti dış havaya göre değişmiyor",
+                kural_metni("SET_DIS_HAVA", "ad"),
                 (f"Ortalama set dış hava bantlarına göre: {bant_metni}. Bantlar arası fark yalnız "
                  f"{tr_sayi(aralik, 1)} °C. Kullanılan setler: {setler}."),
-                ("Dış hava 18 °C altındayken seti 1 °C yükseltmeyi değerlendirin (nem ve ameliyathane "
-                 "koşulları izin veriyorsa; oto-set ayarlarıyla birlikte)."),
+                kural_metni("SET_DIS_HAVA", "oneri"),
                 ["sogutma", "set", "T"], kalite,
                 tasarruf={"deger": aylik_kwh, "birim": "kWh/ay",
                           "aciklama": f"serin günlerde +1 °C; genel katsayı %{tr_sayi(SET_KATSAYI * 100, 1)}/°C"}))
 
     # 3) Eş zamanlı ısıtma-soğutma (günlük veri yalnız şüphe verir)
     ez = s["es_zamanli"]
-    if ez and ez["gun"] >= 10:
+    if ez and ez["gun"] >= ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["EN_AZ_GUN"]:
         b.append(_bulgu(
             "ES_ZAMANLI_ISITMA_SOGUTMA",
-            "Aynı gün hem ısıtma hem soğutma yüksek",
-            (f"Son 12 ayda {ez['gun']} gün (rapor ayında {ez['rapor_ayi_gun']}) kazan gazı "
+            kural_metni("ES_ZAMANLI_ISITMA_SOGUTMA", "ad"),
+            (f"Son {PENCERE_AY} ayda {ez['gun']} gün (rapor ayında {ez['rapor_ayi_gun']}) kazan gazı "
              f"{tr_sayi(ez['esik_gaz'])} m³ ve soğutma {tr_sayi(ez['esik_sogutma'])} kWh üzerinde; "
              f"bu günlerin ortalama dış sıcaklığı {tr_sayi(ez['ort_T'], 1)} °C."),
-            ("Ara mevsimde santrallerde ısıtma ve soğutma vanalarının aynı anda açık olup olmadığı "
-             "santral (AHU) okumalarıyla doğrulanmalı. Doğrulanmadan tasarruf hesaplanmaz."),
+            kural_metni("ES_ZAMANLI_ISITMA_SOGUTMA", "oneri"),
             ["gaz", "sogutma"], kalite, durum="dogrulama_gerekli"))
         sp = (s.get("gun_ici") or {}).get("supheli")
         if sp and sp["veri_var"]:
@@ -411,7 +418,7 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
             es["kanit"] += (f" Bu günlerden {sp['veri_var']} tanesinin santral okuma verisi var: "
                             f"{len(cak)} gün aynı santralde ısıtma ve soğutma vanası birlikte açık, "
                             f"{sp['yalniz_zon']} gün yalnız farklı santraller ısıtıp soğutuyor.")
-            if not cak and sp["veri_var"] >= 5:
+            if not cak and sp["veri_var"] >= ALISKANLIK["ES_ZAMANLI_ISITMA_SOGUTMA"]["sinir"]["SANTRAL_VERI_GUN"]:
                 # Yeterli gün içi veri, şüpheyi zonlar arası farka indirdi: kayıp bulgusu değil.
                 # Bulgu kalkar; açıklama gün içi satırlarında kalır.
                 b.pop()
@@ -421,9 +428,10 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
                 if es["durum"] == "dogrulama_gerekli":
                     es["durum"] = "aday"
                 adlar = sorted({a for g in cak for a in g["santraller"]})
-                es["oneri"] = ("Çakışma görülen günlerde şu santrallerin vana sıralamasını ve set değerlerini "
-                               "kontrol edin: " + ", ".join(adlar[:10])
-                               + (f" ve {len(adlar) - 10} santral daha" if len(adlar) > 10 else "") + ".")
+                es["oneri"] = kural_metni(
+                    "ES_ZAMANLI_ISITMA_SOGUTMA", "oneri_santral",
+                    santraller=", ".join(adlar[:10])
+                    + (f" ve {len(adlar) - 10} santral daha" if len(adlar) > 10 else ""))
 
     gp = s.get("gun_ici")
     if gp:
@@ -436,19 +444,21 @@ def _bulgular(s: Dict, p: pd.DataFrame, t: pd.DataFrame, rapor_ayi: pd.Series, k
     for tip in ("hafta_ici", "pazar"):
         o = onceki.loc[onceki["gun_tipi"] == tip, "su"]
         y = bu_ay.loc[bu_ay["gun_tipi"] == tip, "su"]
-        if o.count() >= 20 and y.count() >= 3 and o.mean() > 0:
+        if (o.count() >= ALISKANLIK["SU_ARTISI"]["sinir"]["ONCE_EN_AZ_GUN"]
+                and y.count() >= ALISKANLIK["SU_ARTISI"]["sinir"]["AY_EN_AZ_GUN"] and o.mean() > 0):
             artis = y.mean() / o.mean() - 1
             dogal = su_dogal_artis(onceki, tip)
-            su_esik = max(SU_ESIK, 1.5 * (dogal or 0)) * s.get("esik_carpani", {}).get("SU_ARTISI", 1.0)
+            su_esik = (max(SU_ESIK, ALISKANLIK["SU_ARTISI"]["sinir"]["OLAGAN_KAT"] * (dogal or 0))
+                       * s.get("esik_carpani", {}).get("SU_ARTISI", 1.0))
             s["esikler"].setdefault("su", {})[tip] = {"dogal": dogal, "esik": su_esik}
             if artis > su_esik:
                 gun_ay = 22 if tip == "hafta_ici" else 4.3
                 b.append(_bulgu(
                     f"SU_ARTISI_{tip.upper()}",
-                    f"Su tüketimi {GUN_TIPLERI[tip].lower()} günlerinde arttı",
+                    kural_metni("SU_ARTISI", "ad", gun=GUN_TIPLERI[tip].lower()),
                     (f"Rapor ayında {GUN_TIPLERI[tip].lower()} ortalaması {tr_sayi(y.mean())} m³/gün; "
-                     f"önceki 11 ay {tr_sayi(o.mean())} m³/gün ({tr_yuzde(artis)})."),
-                    "Kaçak, soğutma kulesi blöf ayarı ve sulama programını kontrol edin.",
+                     f"önceki {PENCERE_AY - 1} ay {tr_sayi(o.mean())} m³/gün ({tr_yuzde(artis)})."),
+                    kural_metni("SU_ARTISI", "oneri"),
                     ["su"], kalite,
                     tasarruf={"deger": (y.mean() - o.mean()) * gun_ay, "birim": "m³/ay",
                               "aciklama": "artış kapanırsa"}))
@@ -478,7 +488,7 @@ def rapor_metni(s: Dict) -> Dict:
     for tip in ("pazar", "cumartesi"):
         h = s["hafta_sonu_isitma"].get(tip)
         if h and h.get("fark_yuzde") is not None:
-            tutarli = h["pozitif_oran"] >= 0.6
+            tutarli = h["pozitif_oran"] >= TUTARLI_ORAN
             al.append(f"{GUN_TIPLERI[tip]} ısıtması (aynı dış sıcaklıktaki hafta içine göre, {h['gun']} gün): "
                       f"kazan gazı ortalama {tr_yuzde(h['fark_yuzde'])}, fazla olan gün oranı %{h['pozitif_oran'] * 100:.0f}"
                       + (" — tutarlı bir alışkanlık." if tutarli else " — tutarlı değil, birkaç gün ortalamayı etkiliyor."))

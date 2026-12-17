@@ -28,14 +28,16 @@ from __future__ import annotations
 import re
 from typing import Dict, Iterable, List, Optional
 
-DUSUK_GUVEN = 0.35
-SUSTUR_GUVEN = 0.25
-YUKSEK_GUVEN = 0.65
-DUSUK_EN_AZ_BASARISIZ = 2
-SUSTUR_EN_AZ_BASARISIZ = 3
-CARPAN_TABAN = 1.25
-EN_FAZLA_CARPAN = 3.0
-EN_FAZLA_BULGU = 5            # raporda öne çıkan en fazla bulgu (tasarım §1)
+from kural_tanimlari import ALISKANLIK_ORTAK  # kaynak: kural Excel'i
+
+DUSUK_GUVEN = ALISKANLIK_ORTAK["OGRENME"]["DUSUK_GUVEN_PCT"] / 100
+SUSTUR_GUVEN = ALISKANLIK_ORTAK["OGRENME"]["SUSTUR_GUVEN_PCT"] / 100
+YUKSEK_GUVEN = ALISKANLIK_ORTAK["OGRENME"]["YUKSEK_GUVEN_PCT"] / 100
+DUSUK_EN_AZ_BASARISIZ = ALISKANLIK_ORTAK["OGRENME"]["DUSUK_EN_AZ_BASARISIZ"]
+SUSTUR_EN_AZ_BASARISIZ = ALISKANLIK_ORTAK["OGRENME"]["SUSTUR_EN_AZ_BASARISIZ"]
+CARPAN_TABAN = ALISKANLIK_ORTAK["OGRENME"]["SINIR_ARTIS_KATI"]
+EN_FAZLA_CARPAN = ALISKANLIK_ORTAK["OGRENME"]["EN_FAZLA_KAT"]
+EN_FAZLA_BULGU = ALISKANLIK_ORTAK["OGRENME"]["EN_FAZLA_BULGU"]
 
 SEVIYE_ETIKET = {"yeni": "Yeni (henüz sonuç yok)", "yuksek": "Yüksek", "orta": "Orta",
                  "dusuk": "Düşük — raporda alta indi", "susturuldu": "Susturuldu"}

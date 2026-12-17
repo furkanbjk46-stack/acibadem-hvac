@@ -4,6 +4,7 @@ Sıcaklık kademesi kontrol kuralları - 3 yıllık saha tecrübesi
 """
 
 from typing import Dict, Any, Optional
+from kural_tanimlari import SABIT
 from .location_config import get_location_config
 
 
@@ -42,11 +43,11 @@ class TemperatureCascadeRules:
         
         is_heating = "HEAT" in mode.upper() if mode else False
         if is_heating:
-            target = self.config.get("rules.ahu.transfer_heating", 60.0)
+            target = self.config.get("rules.ahu.transfer_heating", SABIT["SU_ISITMA_HEDEF"])
         else:
-            target = self.config.get("rules.ahu.transfer_cooling", 13.0)
+            target = self.config.get("rules.ahu.transfer_cooling", SABIT["SU_SOGUTMA_HEDEF"])
         
-        tolerance = self.config.get("tolerances.temperature", 2.0)
+        tolerance = self.config.get("tolerances.temperature", SABIT["SU_TOLERANS"])
         
         if abs(transfer_temp - target) > tolerance:
             return {

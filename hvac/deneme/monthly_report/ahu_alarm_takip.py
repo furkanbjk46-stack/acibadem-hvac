@@ -16,15 +16,17 @@ import glob
 import pandas as pd
 from datetime import datetime
 
+from kural_tanimlari import SABIT
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # hvac/deneme
 GECMIS_DIR = yollar.yol("ahu_analiz_gecmis", BASE_DIR)
 SAYAC_DIR = os.path.dirname(os.path.abspath(__file__))  # monthly_report
 
 # Ay icinde kac gunden fazla tekrar eden kurallar "muhtemel ariza" sayilsin
-TEKRAR_ESIK = 5
+TEKRAR_ESIK = SABIT["TEKRAR_GUN"]
 
 # Sayaca sadece bu skorun UZERINDEKI alarmlar girsin (normal/hafif uyarilar sayilmasin)
-SKOR_ESIK = 7.0
+SKOR_ESIK = SABIT["TEKRAR_SKOR"]
 
 
 def _gunluk_csv_oku(csv_path: str) -> pd.DataFrame:

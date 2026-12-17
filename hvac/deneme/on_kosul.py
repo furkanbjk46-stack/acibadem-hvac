@@ -19,6 +19,8 @@ import math
 import logging
 import datetime
 
+from kural_tanimlari import ESIKLER, SABIT
+
 logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -26,21 +28,14 @@ DURUM_FILE = yollar.yol("configs/on_kosul_durum.json", BASE_DIR)
 CARDS_FILE = yollar.yol("configs/maintenance_cards.json", BASE_DIR)
 AUDIT_FILE = yollar.yol("configs/bakim_audit_log.jsonl", BASE_DIR)
 
-# Varsayılanlar — main_portal CONFIG bunları override edebilir (FAZ 5 anahtarları)
-DEFAULTS = {
-    "PRESSURE_RUN_MIN_PA": 20.0,     # üstü = fan çalışıyor
-    "PRESSURE_FAULT_MAX_PA": 1500.0, # üstü = sensör arızası (saturasyon)
-    "SENSOR_VALID_MIN_C": 1.0,
-    "SENSOR_VALID_MAX_C": 50.0,
-    "MANUAL_SUPPRESS_HOURS": 24,
-    "DEBOUNCE_OKUMA": 2,             # durum değişimi için ardışık aynı sonuç
-    "DUZELME_OKUMA": 3,              # sensör 'düzeldi' için ardışık geçerli okuma
-    "TAKILI_OKUMA": 12,              # ~6 saat (30 dk döngü)
-    "TAKILI_EN_AZ_DK": 360,          # sık analizde (ör. 5 dk) 12 okuma 1 saat eder: en az bu süre sabit kalmalı
-    "ANALIZ_PERIYOT_DK": 120,
-    "TAKILI_TOLERANS": 0.05,
-    "SICRAMA_ESIK_C": 15.0,
-    "SKIP_ESKALASYON_GUN": 2,   # 10.12.2026: 7→2 (kural listesi)
+# Varsayılanlar kural Excel'inden gelir (kural_tanimlari.py); main_portal CONFIG bunları override edebilir
+DEFAULTS = {**{k: ESIKLER[k] for k in (
+    "PRESSURE_RUN_MIN_PA", "PRESSURE_FAULT_MAX_PA", "SENSOR_VALID_MIN_C", "SENSOR_VALID_MAX_C",
+    "MANUAL_SUPPRESS_HOURS", "DEBOUNCE_OKUMA", "DUZELME_OKUMA", "TAKILI_OKUMA", "ANALIZ_PERIYOT_DK",
+    "SKIP_ESKALASYON_GUN")},
+    "TAKILI_EN_AZ_DK": SABIT["TAKILI_EN_AZ_DK"],
+    "TAKILI_TOLERANS": SABIT["TAKILI_TOLERANS"],
+    "SICRAMA_ESIK_C": SABIT["SICRAMA_ESIK_C"],
 }
 
 # ================================================================

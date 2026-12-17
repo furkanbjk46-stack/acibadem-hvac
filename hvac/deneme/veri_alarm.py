@@ -35,6 +35,9 @@ import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
 import json
 import os
 from datetime import datetime
+
+from kural_kodlari import kural_metni
+from kural_tanimlari import VERI_UYARI  # önem, metin ve sınırlar (kaynak: kural Excel'i)
 try:  # lokasyon anahtarı (sb_kimlik.py); yoksa ortak anahtar — bugünkü davranış
     from sb_kimlik import yetki as _sb_yetki
 except Exception:
@@ -45,8 +48,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODBUS_CSV = yollar.yol("analizor_guncel_veriler.csv", BASE_DIR)
 BACNET_CSV = yollar.yol("hedefli_enerji_verileri.csv", BASE_DIR)
 ENERGY_CSV = yollar.yol("energy_data.csv", BASE_DIR)
-BACNET_BAYAT_SAAT = 26
-DONMA_GUN = 4
+BACNET_BAYAT_SAAT = VERI_UYARI["BACNET_BAYAT"]["sinir"]["SAAT"]
+DONMA_GUN = VERI_UYARI["DONMUS_DEGER"]["sinir"]["GUN"]
 DURUM_DOSYA = yollar.yol("configs/veri_alarmlari.json", BASE_DIR)
 
 # Cihaz adından grup: önem ve mesaj bundan belirlenir
@@ -66,6 +69,10 @@ def _bms_sayac_adlari() -> set:
         return {x["ad"] for x in sayaclar.bms_sayaclar(BASE_DIR)}
     except Exception:
         return set()
+
+
+def _onem(kural) -> str:
+    return "kritik" if VERI_UYARI[kural]["onem"] == "CRITICAL" else "uyari"
 
 
 def _grup(cihaz_adi: str, bms_adlari=()):
@@ -126,20 +133,21 @@ def alarm_uret(analizorler, csv_durum, daily_kwh, tarih=None) -> list:
 
     tarih = tarih or datetime.now().strftime("%Y-%m-%d")
     alarmlar = []
-    for tur, sozluk, kalip in (
-        ("baglanti", baglanti, "%s bağlantı hatası: %s"),
-        ("veri_yok", veri_yok, "%s günlük verisi boş: %s"),
-    ):
+    for tur, sozluk, kural in (("baglanti", baglanti, "SAYAC_BAGLANTI"), ("veri_yok", veri_yok, "SAYAC_VERI_YOK")):
+        if not VERI_UYARI[kural]["etkin"]:
+            continue
         for (grup, onem), cihazlar in sorted(sozluk.items()):
             cihazlar = sorted(cihazlar)
             gorunen = ", ".join(cihazlar[:4]) + ("…" if len(cihazlar) > 4 else "")
+            etiket = GRUP_ETIKET.get(grup, "Analizör")
             alarmlar.append({
                 "tur": tur,
                 "grup": grup,
                 "onem": onem,
                 "tarih": tarih,
                 "cihazlar": cihazlar,
-                "mesaj": kalip % (GRUP_ETIKET.get(grup, "Analizör"), gorunen),
+                "mesaj": (kural_metni("SAYAC_BAGLANTI", "mesaj", grup=etiket, cihazlar=gorunen) if tur == "baglanti"
+                          else kural_metni("SAYAC_VERI_YOK", "mesaj", grup=etiket, cihazlar=gorunen)),
             })
     # Kritikler önce
     alarmlar.sort(key=lambda a: (a["onem"] != "kritik", a["tur"], a["grup"]))
@@ -160,18 +168,18 @@ def bacnet_alarmlari(simdi=None, bacnet_csv=None, energy_csv=None, tarih=None) -
                 zamanlar = [r.get("Timestamp", "") for r in _csv.DictReader(f) if r.get("Timestamp")]
             if zamanlar:
                 son = datetime.strptime(max(zamanlar), "%Y-%m-%d %H:%M:%S")
-        if son is None or (simdi - son).total_seconds() / 3600 > BACNET_BAYAT_SAAT:
+        if VERI_UYARI["BACNET_BAYAT"]["etkin"] and (
+                son is None or (simdi - son).total_seconds() / 3600 > BACNET_BAYAT_SAAT):
             ne_zaman = son.strftime("%d.%m.%Y %H:%M") if son else "hiç"
-            alarmlar.append({"tur": "bacnet_bayat", "grup": "bacnet", "onem": "kritik", "tarih": tarih,
+            alarmlar.append({"tur": "bacnet_bayat", "grup": "bacnet", "onem": _onem("BACNET_BAYAT"), "tarih": tarih,
                              "cihazlar": ["BACnet okuması"],
-                             "mesaj": "BACnet günlük okuması yapılmıyor (son okuma: %s) — dış hava, "
-                                      "chiller ve kazan değerleri güncellenmiyor" % ne_zaman})
+                             "mesaj": kural_metni("BACNET_BAYAT", "mesaj", son_okuma=ne_zaman)})
     except Exception:
         pass
     try:
-        if os.path.exists(energy_csv):
+        if VERI_UYARI["DONMUS_DEGER"]["etkin"] and os.path.exists(energy_csv):
             with open(energy_csv, newline="", encoding="utf-8") as f:
-                satir = list(_csv.DictReader(f))[-30:]
+                satir = list(_csv.DictReader(f))[-max(30, DONMA_GUN):]
             donmus = []
             # Ondalıklı ÖLÇÜMLER: günlerce birebir aynı kalmaları olanaksız.
             # (Chiller set / cihaz adedi bilerek yok — sabit kalmaları normal.)
@@ -187,21 +195,21 @@ def bacnet_alarmlari(simdi=None, bacnet_csv=None, energy_csv=None, tarih=None) -
                     donmus.append((c, n, v[-1]))
             if donmus:
                 en = max(donmus, key=lambda d: d[1])
-                alarmlar.append({"tur": "donmus_deger", "grup": "bacnet", "onem": "uyari", "tarih": tarih,
+                alarmlar.append({"tur": "donmus_deger", "grup": "bacnet", "onem": _onem("DONMUS_DEGER"), "tarih": tarih,
                                  "cihazlar": [d[0] for d in donmus],
-                                 "mesaj": "BACnet değerleri donmuş: %s %d gündür %s" % (en[0], en[1], en[2])})
+                                 "mesaj": kural_metni("DONMUS_DEGER", "mesaj", nokta=en[0], gun=en[1], deger=en[2])})
     except Exception:
         pass
     return alarmlar
 
 
-def sensor_tutarlilik_alarmlari(energy_csv=None, tarih=None, gun=5, esik_gun=3) -> list:
+def sensor_tutarlilik_alarmlari(energy_csv=None, tarih=None) -> list:
     """Bina sensörü ↔ lokasyonun internetten aldığı hava: uzun süre tutmuyorsa UYARI.
 
     Sensör 07:05 ANLIK değerdir, internet günlük özettir; bu yüzden kıyas
-    günün en düşük–en yüksek aralığına ±4 °C pay bırakarak yapılır. Nemde
-    günlük ortalamaya ±30 puan. Son `gun` günün `esik_gun`'ünde tutmazsa
-    sensör arızası / yanlış nokta / donma şüphesi bildirilir.
+    günün en düşük–en yüksek aralığına pay bırakarak yapılır; nemde günlük
+    ortalamaya bakılır. Son günlerin çoğunda tutmazsa sensör arızası / yanlış
+    nokta / donma şüphesi bildirilir (gün sayıları ve pay: kural Excel'i).
     """
     import csv as _csv
     energy_csv = energy_csv or ENERGY_CSV
@@ -210,7 +218,7 @@ def sensor_tutarlilik_alarmlari(energy_csv=None, tarih=None, gun=5, esik_gun=3) 
         return []
     try:
         with open(energy_csv, newline="", encoding="utf-8") as f:
-            satir = list(_csv.DictReader(f))[-gun:]
+            satir = list(_csv.DictReader(f))
     except Exception:
         return []
 
@@ -222,23 +230,29 @@ def sensor_tutarlilik_alarmlari(energy_csv=None, tarih=None, gun=5, esik_gun=3) 
 
     alarmlar = []
     sic_tutmayan, nem_tutmayan = [], []
-    for r in satir:
+    sic_satir = satir[-VERI_UYARI["SENSOR_SICAKLIK"]["sinir"]["GUN"]:]
+    nem_satir = satir[-VERI_UYARI["SENSOR_NEM"]["sinir"]["GUN"]:]
+    sic_pay, nem_pay = VERI_UYARI["SENSOR_SICAKLIK"]["sinir"]["PAY"], VERI_UYARI["SENSOR_NEM"]["sinir"]["PAY"]
+    for r in sic_satir:
         s, mn, mx = sayi(r, "Dis_Hava_Sicakligi_C"), sayi(r, "Hava_Sicaklik_Min_C"), sayi(r, "Hava_Sicaklik_Max_C")
-        if None not in (s, mn, mx) and not (mn - 4 <= s <= mx + 4):
+        if None not in (s, mn, mx) and not (mn - sic_pay <= s <= mx + sic_pay):
             sic_tutmayan.append("%s: sensör %.1f, internet %.1f–%.1f" % (r.get("Tarih"), s, mn, mx))
+    for r in nem_satir:
         n, no = sayi(r, "Dis_Hava_Nem_Yuzde"), sayi(r, "Hava_Nem_Ort_Yuzde")
-        if None not in (n, no) and abs(n - no) > 30:
+        if None not in (n, no) and abs(n - no) > nem_pay:
             nem_tutmayan.append("%s: sensör %%%.0f, internet %%%.0f" % (r.get("Tarih"), n, no))
-    if len(sic_tutmayan) >= esik_gun:
-        alarmlar.append({"tur": "sensor_tutarsiz", "grup": "bacnet", "onem": "uyari", "tarih": tarih,
+    if VERI_UYARI["SENSOR_SICAKLIK"]["etkin"] and (
+            len(sic_tutmayan) >= max(1, VERI_UYARI["SENSOR_SICAKLIK"]["sinir"]["TUTMAYAN_GUN"])):
+        alarmlar.append({"tur": "sensor_tutarsiz", "grup": "bacnet", "onem": _onem("SENSOR_SICAKLIK"), "tarih": tarih,
                          "cihazlar": ["Dis_Hava_Sicakligi_C"],
-                         "mesaj": "Dış hava sensörü internetteki hava ile %d/%d gün tutmuyor (son: %s)"
-                                  % (len(sic_tutmayan), len(satir), sic_tutmayan[-1])})
-    if len(nem_tutmayan) >= esik_gun:
-        alarmlar.append({"tur": "sensor_tutarsiz", "grup": "bacnet", "onem": "uyari", "tarih": tarih,
+                         "mesaj": kural_metni("SENSOR_SICAKLIK", "mesaj", tutmayan=len(sic_tutmayan),
+                                              gun=len(sic_satir), son=sic_tutmayan[-1])})
+    if VERI_UYARI["SENSOR_NEM"]["etkin"] and (
+            len(nem_tutmayan) >= max(1, VERI_UYARI["SENSOR_NEM"]["sinir"]["TUTMAYAN_GUN"])):
+        alarmlar.append({"tur": "sensor_tutarsiz", "grup": "bacnet", "onem": _onem("SENSOR_NEM"), "tarih": tarih,
                          "cihazlar": ["Dis_Hava_Nem_Yuzde"],
-                         "mesaj": "Dış hava nem sensörü internetteki nem ile %d/%d gün tutmuyor (son: %s)"
-                                  % (len(nem_tutmayan), len(satir), nem_tutmayan[-1])})
+                         "mesaj": kural_metni("SENSOR_NEM", "mesaj", tutmayan=len(nem_tutmayan),
+                                              gun=len(nem_satir), son=nem_tutmayan[-1])})
     return alarmlar
 
 

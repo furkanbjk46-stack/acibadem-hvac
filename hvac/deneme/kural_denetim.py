@@ -17,6 +17,8 @@ metni döndür, yoksa None.
 """
 from typing import Any, Dict, List, Optional
 
+from kural_tanimlari import SABIT
+
 GECERLI_ONEM = {"OPTIMAL", "INFO", "WARNING", "CRITICAL"}
 SESSIZ_KURALLAR = {"NORMAL", "IN_BAND", "STANDBY"}
 SOGUTMA_KURALLARI = {"NOT_COOLING", "COOL_EFF_LOW", "AIR_DT_LOW_COOL", "CHILLER_LOW_DT"}
@@ -34,7 +36,7 @@ def _vana(profile, hangi: str) -> float:
 def _calisiyor(profile, az) -> bool:
     if az is not None and hasattr(az, "_cihaz_calisiyor"):
         return az._cihaz_calisiyor(profile)
-    return _vana(profile, "cooling") >= 0.5 or _vana(profile, "heating") >= 0.5
+    return max(_vana(profile, "cooling"), _vana(profile, "heating")) >= SABIT["VANA_KAPALI"]
 
 
 # ── Kurallar ────────────────────────────────────────────────────────────
@@ -91,7 +93,7 @@ def K08(r, p, az, rehber):
     """çalışmayan cihazda kritik alarm üretilmez"""
     if getattr(p, "type", "") != "AHU" or _calisiyor(p, az):
         return
-    if _vana(p, "cooling") < 0.5 and _vana(p, "heating") < 0.5 and r.severity == "CRITICAL":
+    if max(_vana(p, "cooling"), _vana(p, "heating")) < SABIT["VANA_KAPALI"] and r.severity == "CRITICAL":
         return f"cihaz çalışmıyor ama KRİTİK: {r.rule}"
 
 

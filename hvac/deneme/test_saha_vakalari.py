@@ -30,7 +30,7 @@ mp.get_maintenance_card = lambda n, loc=None: {}
 mp._ahu_sat_limit = lambda *a: None
 mp._nokta_var = lambda *a: {"basinc": True, "sat": True, "return": True, "start": True,
                             "sogutma": True, "isitma": True}
-mp.CONFIG.update({"TOLERANCE_NORMAL": 6.0, "TOLERANCE_CRITICAL": 2.0, "LOW_DT_THRESHOLD": 8.0,
+mp.CONFIG.update({"TOLERANCE_NORMAL": 6.0, "TOLERANCE_CRITICAL": 2.0,
                   "VALVE_THRESHOLD": 40.0, "HIGH_VALVE_THRESHOLD": 90, "SAT_TOLERANS": 3.0,
                   "SAT_COOLING_MIN": 13.0, "SAT_COOLING_MAX": 18.0, "SAT_HEATING_MIN": 28.0,
                   "SAT_HEATING_MAX": 31.0, "OAT_BIAS_MAX": 1.0, "TARGET_AIR_DT_AHU_COOL": 8.0,
@@ -67,11 +67,11 @@ def oneri(r):
     return float(v) if v not in (None, "") else None
 
 
-# 1) Düşük ΔT sorunu yalnız ΔT hedefin altındayken
+# 1) Düşük ΔT sorunu kuralı kaldırıldı (17.12.2026): vana tam açıkken de genel kurallar geçerli
 r = tek("A1", 14.9, 22.8, 22.0, 100, 0)
 c("vana tam açık, ΔT 7,9 (hedefte) → düşük ΔT sorunu yok", r["Rule"] == "NORMAL", (r["Rule"], r["Reason"]))
 r = tek("A2", 26.5, 24.0, 25.0, 0, 100)
-c("vana tam açık, ΔT 2,5 → düşük ΔT sorunu", r["Rule"] == "LOW_DT_SYNDROME", r["Rule"])
+c("vana tam açık, ΔT 2,5 (hedef − tolerans içinde) → kaldırılan kural çıkmaz", r["Rule"] != "LOW_DT_SYNDROME", r["Rule"])
 
 # 2) Yaklaşım işareti ve üfleme önerisi
 r = tek("B1", 17.9, 23.4, 25.0, 0, 63)

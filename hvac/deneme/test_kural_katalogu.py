@@ -110,11 +110,10 @@ susmali("[CHILLER] ΔT 5.0 (hedefte) → teşhis üretilmez",
         ("CHILLER_BYPASS", "CHILLER_LOW_DT"))
 
 # ══ 4. DÜŞÜK ΔT SENDROMU (vana sonuna kadar açık) ═══════════════════════
-kapsa("LOW_DT_SYNDROME", "AIR_DT_LOW_COOL")
-bekle("[LOW_DT_SYNDROME] ısıtma vanası %95 ama hava ΔT 2 → coil/bypass şüphesi",
-      prof(mode="HEATING", sat=30.0, ret=28.0, setp=28.0, hv=95), "LOW_DT_SYNDROME")
-susmali("[LOW_DT_SYNDROME] sınır: vana %89 (eşik altı) → bu kural çıkmaz",
-        prof(mode="HEATING", sat=30.0, ret=28.0, setp=28.0, hv=89), "LOW_DT_SYNDROME")
+kapsa("AIR_DT_LOW_COOL")
+# LOW_DT_SYNDROME 17.12.2026'da kaldırıldı (kullanıcı kararı); aynı durumda genel kural yazar
+bekle("[LOW_DT] ısıtma vanası %95 ama hava ΔT 2 → düşük ΔT",
+      prof(mode="HEATING", sat=30.0, ret=28.0, setp=28.0, hv=95), "LOW_DT")
 bekle("[AIR_DT_LOW_COOL] soğutma vanası %95, üfleme bandında ama hava ΔT 2 → soğutma etkisi zayıf",
       prof(mode="COOLING", sat=16.0, ret=18.0, setp=18.0, cv=95), "AIR_DT_LOW_COOL")
 

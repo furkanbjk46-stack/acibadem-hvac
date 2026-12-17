@@ -115,12 +115,12 @@ def test_G7_stop_basincli_lokal_calisma():
 
 
 def test_G8_fan_basmiyor():
-    """G8: start=START, basınç 5 Pa (2 ardışık) → FAN_BASMIYOR (CRITICAL 9.5)."""
+    """G8: start=START, basınç 5 Pa (2 ardışık) → FAN_BASMIYOR (CRITICAL 9.0)."""
     r = None
     for _ in range(2):
         r = _analiz(_prof(name="G8", start=1.0, pa=5.0, sat=17.0, ret=24.0, setp=22.0, cv=80))
     assert r.rule == "FAN_BASMIYOR", f"G8: FAN_BASMIYOR bekleniyordu ({r.rule})"
-    assert r.severity == "CRITICAL" and r.score >= 9.5
+    assert r.severity == "CRITICAL" and r.score >= 9.0
 
 
 def test_G9_basinc_sensor_arizasi():

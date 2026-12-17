@@ -38,13 +38,12 @@ def c(ad, kosul, detay=""):
 
 
 # ── Kaynaklardan anahtarları çıkar ───────────────────────────────────────
+import kural_tanimlari as kt  # noqa: E402  (eşikler ve aralıklar kural Excel'inden)
 _cfg_blok = re.search(r"^CONFIG\s*=\s*\{(.*?)^\}", PY, re.S | re.M).group(1)
-CONFIG_ANAHTARLARI = re.findall(r'^\s{4}"([A-Z_0-9]+)"\s*:', _cfg_blok, re.M)
-_liste_olanlar = set(re.findall(r'^\s{4}"([A-Z_0-9]+)"\s*:\s*\[', _cfg_blok, re.M))
-
-_lim_blok = re.search(r"CONFIG_LIMITS\s*=\s*\{(.*?)\n\}", PY, re.S).group(1)
-LIMITLER = {k: (float(a), float(u)) for k, a, u in
-            re.findall(r'"([A-Z_0-9]+)"\s*:\s*\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)', _lim_blok)}
+CONFIG_ANAHTARLARI = re.findall(r'^\s{4}"([A-Z_0-9]+)"\s*:', _cfg_blok, re.M) + list(kt.ESIKLER)
+LIMITLER = dict(kt.ARALIKLAR)
+c("CONFIG ve sınırlar kural tanımlarına bağlı", "**kural_tanimlari.ESIKLER" in _cfg_blok
+  and "CONFIG_LIMITS = dict(kural_tanimlari.ARALIKLAR)" in PY)
 
 # Formdaki alanlar: id="set_XXX" + min/max öznitelikleri
 FORM = {}

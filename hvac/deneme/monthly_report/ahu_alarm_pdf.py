@@ -13,7 +13,6 @@ Kural kodları Mekanik Zeka talimat rehberindeki adları ve sahanın gördüğü
 """
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
 import os
-import re
 from datetime import datetime
 
 import pandas as pd
@@ -28,24 +27,11 @@ AY_ADLARI = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
 ARIZA = "MUHTEMEL ARIZA - SAHA KONTROLU ONERILIR"     # ahu_alarm_takip'in yazdığı durum
 
 
-_KURAL_ADLARI = None
-
-
 def kural_adlari() -> dict:
-    """Kural kodu → başlık (main_portal.INSTRUCTION_GUIDE). main_portal içe aktarılmaz
-    (FastAPI uygulamasını başlatır); kaynak dosyadan okunur. Bulunamazsa boş sözlük."""
-    global _KURAL_ADLARI
-    if _KURAL_ADLARI is None:
-        _KURAL_ADLARI = {}
-        try:
-            with open(os.path.join(BASE_DIR, "main_portal.py"), encoding="utf-8") as f:
-                kod = f.read()
-            for kodu, baslik in re.findall(r'\n\s*"([A-Z0-9_]+)":\s*\{\s*"severity":\s*"[A-Z]+",\s*'
-                                           r'"score":\s*[\d.]+,\s*"title":\s*"([^"]+)"', kod):
-                _KURAL_ADLARI.setdefault(kodu, baslik)
-        except Exception:
-            pass
-    return _KURAL_ADLARI
+    """Kural kodu → başlık."""
+    from kural_kodlari import KALDIRILAN
+    from kural_tanimlari import KURALLAR
+    return {**{k: v[1] for k, v in KALDIRILAN.items()}, **{k: v["title"] for k, v in KURALLAR.items()}}
 
 
 def _kural(kod) -> str:

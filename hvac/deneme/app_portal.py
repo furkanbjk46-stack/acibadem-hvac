@@ -1874,25 +1874,29 @@ def save_single_row(row: dict) -> None:
     upsert_by_date(df_new)
 
 
-def check_daily_anomalies(new_row: dict, df_old: pd.DataFrame, 
-                          warning_threshold: float = 0.15,
-                          critical_threshold: float = 0.25) -> list:
+def check_daily_anomalies(new_row: dict, df_old: pd.DataFrame) -> list:
     """
     Yeni veri ile dünkü değeri ve geçen yıl aynı günü karşılaştır.
     
-    Eşik değerleri:
-    - warning_threshold: %15+ değişimde UYARI (0.15)
-    - critical_threshold: %25+ değişimde KRİTİK (0.25)
+    Sınırlar, önem ve metinler kural Excel'inden gelir (kural_tanimlari.VERI_UYARI).
     
     Args:
         new_row: Yeni girilen veri (Tarih dahil)
         df_old: Mevcut tüm veri
-        warning_threshold: Uyarı eşiği (varsayılan %15)
-        critical_threshold: Kritik eşik (varsayılan %25)
     
     Returns:
         list: Uyarı mesajları
     """
+    from kural_kodlari import kural_metni
+    from kural_tanimlari import VERI_UYARI
+    kritik_artis = VERI_UYARI["GUNLUK_ARTIS_KRITIK"]["sinir"]["ARTIS_PCT"] / 100
+    uyari_artis = VERI_UYARI["GUNLUK_ARTIS_UYARI"]["sinir"]["ARTIS_PCT"] / 100
+    dusus = VERI_UYARI["GUNLUK_DUSUS"]["sinir"]["DUSUS_PCT"] / 100
+    yillik_artis = VERI_UYARI["GECEN_YIL_ARTIS"]["sinir"]["ARTIS_PCT"] / 100
+
+    def etkin(kural):
+        return VERI_UYARI[kural]["etkin"]
+
     alerts = []
     
     # Kontrol edilecek metrikler ve Türkçe isimleri
@@ -1964,52 +1968,44 @@ def check_daily_anomalies(new_row: dict, df_old: pd.DataFrame,
                 if old_val > 0:
                     change_pct = (new_val - old_val) / old_val
                     
-                    if change_pct >= critical_threshold:
+                    if etkin("GUNLUK_ARTIS_KRITIK") and change_pct >= kritik_artis:
                         alerts.append({
                             "type": "KRİTİK",
                             "icon": "🚨",
-                            "severity": "CRITICAL",
+                            "severity": VERI_UYARI["GUNLUK_ARTIS_KRITIK"]["onem"],
                             "metric": label,
                             "comparison": "dünkü değere göre",
                             "old": old_val,
                             "new": new_val,
                             "change": change_pct * 100,
-                            "message": (
-                                f"⚠️ KRİTİK: {label} dünkü değere göre %{change_pct*100:.1f} arttı!\n"
-                                f"Dün: {old_val:,.0f} → Bugün: {new_val:,.0f}\n"
-                                f"Olası nedenler:\n"
-                                f"  • Değer yanlış girilmiş olabilir\n"
-                                f"  • Sahada unutulmuş/açık kalan cihaz olabilir\n"
-                                f"  • Anormal operasyon durumu olabilir"
-                            )
+                            "message": kural_metni("GUNLUK_ARTIS_KRITIK", "mesaj", olcum=label,
+                                       degisim=change_pct * 100, eski=old_val, yeni=new_val)
                         })
-                    elif change_pct >= warning_threshold:
+                    elif etkin("GUNLUK_ARTIS_UYARI") and change_pct >= uyari_artis:
                         alerts.append({
                             "type": "UYARI",
                             "icon": "📈",
-                            "severity": "WARNING",
+                            "severity": VERI_UYARI["GUNLUK_ARTIS_UYARI"]["onem"],
                             "metric": label,
                             "comparison": "dünkü değere göre",
                             "old": old_val,
                             "new": new_val,
                             "change": change_pct * 100,
-                            "message": (
-                                f"⚡ UYARI: {label} dünkü değere göre %{change_pct*100:.1f} arttı.\n"
-                                f"Dün: {old_val:,.0f} → Bugün: {new_val:,.0f}\n"
-                                f"Lütfen değeri kontrol edin."
-                            )
+                            "message": kural_metni("GUNLUK_ARTIS_UYARI", "mesaj", olcum=label,
+                                       degisim=change_pct * 100, eski=old_val, yeni=new_val)
                         })
-                    elif change_pct <= -critical_threshold:
+                    elif etkin("GUNLUK_DUSUS") and change_pct <= -dusus:
                         alerts.append({
                             "type": "DÜŞÜŞ",
                             "icon": "📉",
-                            "severity": "INFO",
+                            "severity": VERI_UYARI["GUNLUK_DUSUS"]["onem"],
                             "metric": label,
                             "comparison": "dünkü değere göre",
                             "old": old_val,
                             "new": new_val,
                             "change": change_pct * 100,
-                            "message": f"📉 {label} dünkü değere göre %{abs(change_pct)*100:.1f} düştü."
+                            "message": kural_metni("GUNLUK_DUSUS", "mesaj", olcum=label,
+                                       degisim=abs(change_pct) * 100, eski=old_val, yeni=new_val)
                         })
             
             # ===== GEÇEN YIL AYNI GÜN KARŞILAŞTIRMASI =====
@@ -2019,21 +2015,19 @@ def check_daily_anomalies(new_row: dict, df_old: pd.DataFrame,
                 if last_year_val > 0:
                     yoy_change_pct = (new_val - last_year_val) / last_year_val
                     
-                    # Sadece anlamlı artışları rapor et (geçen yıla göre %20+)
-                    if yoy_change_pct >= 0.20:
+                    # Sadece anlamlı artışları rapor et
+                    if etkin("GECEN_YIL_ARTIS") and yoy_change_pct >= yillik_artis:
                         alerts.append({
                             "type": "YOY_ARTIS",
                             "icon": "📊",
-                            "severity": "INFO",
+                            "severity": VERI_UYARI["GECEN_YIL_ARTIS"]["onem"],
                             "metric": label,
                             "comparison": "geçen yıl aynı güne göre",
                             "old": last_year_val,
                             "new": new_val,
                             "change": yoy_change_pct * 100,
-                            "message": (
-                                f"📊 BİLGİ: {label} geçen yıl aynı güne göre %{yoy_change_pct*100:.1f} arttı.\n"
-                                f"Geçen yıl: {last_year_val:,.0f} → Bu yıl: {new_val:,.0f}"
-                            )
+                            "message": kural_metni("GECEN_YIL_ARTIS", "mesaj", olcum=label,
+                                       degisim=yoy_change_pct * 100, eski=last_year_val, yeni=new_val)
                         })
         except Exception as e:
             continue
@@ -4123,76 +4117,15 @@ with tab5:
                 engine = SavingsRecommendationEngine()
                 recommendations = engine.generate_recommendations(unified_data, yoy_analysis)
 
-                # ── Chiller KURAL 8 uyarısını enerji verisi üzerinden ekle ──
+                # Günlük enerji kayıtlarından çıkan öneriler (mevsimsel chiller, chiller seti)
                 try:
-                    _edf = load_data()
-                    if not _edf.empty and "Chiller_Load_Percent" in _edf.columns and "Dis_Hava_Sicakligi_C" in _edf.columns:
-                        _edf["Tarih"] = pd.to_datetime(_edf["Tarih"], errors="coerce").dt.date
-                        _edf_period = _edf[
-                            (_edf["Tarih"] >= date(report_year, report_month, 1)) &
-                            (_edf["Tarih"] < date(report_year + (report_month // 12), (report_month % 12) + 1, 1))
-                        ]
-                        _chiller_trigger = _edf_period[
-                            (_edf_period["Dis_Hava_Sicakligi_C"].fillna(99) < 10) &
-                            (_edf_period["Chiller_Load_Percent"].fillna(0) > 80)
-                        ]
-                        if not _chiller_trigger.empty:
-                            _n = len(_chiller_trigger)
-                            recommendations.append({
-                                "name": "Mevsimsel Chiller Geçiş Uyarısı (KURAL 8)",
-                                "severity": "WARNING",
-                                "savings_potential": "Orta",
-                                "message": (
-                                    f"Bu dönemde {_n} gün; dış hava <10°C iken Chiller >%80 kapasitede çalışmıştır. "
-                                    "Free-Cooling potansiyelini artırın ve 2. Chiller devreye alınmasını değerlendirin."
-                                ),
-                            })
-                except Exception:
-                    pass
-
-                # ── Chiller Set Sıcaklık Önerisi (Dış Hava Aralığına Göre) ──
-                try:
-                    def _chiller_set_onerisi(dis_hava_c):
-                        if dis_hava_c < 7:
-                            return 8.0
-                        elif dis_hava_c < 23:
-                            return 7.5
-                        elif dis_hava_c < 26:
-                            return 7.0
-                        else:
-                            return 6.5
-
-                    _edf2 = load_data()
-                    if not _edf2.empty and "Dis_Hava_Sicakligi_C" in _edf2.columns and "Chiller_Set_Temp_C" in _edf2.columns:
-                        _edf2["Tarih"] = pd.to_datetime(_edf2["Tarih"], errors="coerce").dt.date
-                        _edf2_period = _edf2[
-                            (_edf2["Tarih"] >= date(report_year, report_month, 1)) &
-                            (_edf2["Tarih"] < date(report_year + (report_month // 12), (report_month % 12) + 1, 1))
-                        ].dropna(subset=["Dis_Hava_Sicakligi_C", "Chiller_Set_Temp_C"])
-
-                        if not _edf2_period.empty:
-                            _avg_dis = _edf2_period["Dis_Hava_Sicakligi_C"].mean()
-                            _avg_set = _edf2_period["Chiller_Set_Temp_C"].mean()
-                            _onerilen = _chiller_set_onerisi(_avg_dis)
-                            _fark = _avg_set - _onerilen  # pozitif → set fazla düşük, negatif → set fazla yüksek
-
-                            if abs(_fark) >= 0.4:
-                                _yon = "düşük" if _fark < 0 else "yüksek"
-                                _severity = "CRITICAL" if abs(_fark) >= 1.0 else "WARNING"
-                                recommendations.append({
-                                    "name": "Chiller Set Sıcaklığı Optimizasyonu",
-                                    "severity": _severity,
-                                    "savings_potential": "Yüksek" if abs(_fark) >= 1.0 else "Orta",
-                                    "message": (
-                                        f"Bu dönemde ortalama dış hava sıcaklığı {_avg_dis:.1f}°C iken "
-                                        f"ortalama chiller set sıcaklığı {_avg_set:.1f}°C olarak uygulanmış. "
-                                        f"Dış hava aralığına göre önerilen set {_onerilen}°C'dir "
-                                        f"(uygulanan değer {abs(_fark):.1f}°C {_yon} girişli). "
-                                        "Chiller set sıcaklığını önerilen değere ayarlayarak enerji verimliliğini artırabilirsiniz."
-                                    ),
-                                })
-                except Exception:
-                    pass
+                    _gunler = load_data()
+                    if not _gunler.empty:
+                        _t = pd.to_datetime(_gunler["Tarih"], errors="coerce")
+                        _gunler = _gunler[(_t.dt.year == report_year) & (_t.dt.month == report_month)]
+                        recommendations += engine.gunluk_oneriler(_gunler)
+                except Exception as _go_err:
+                    print(f"Günlük öneriler hesaplanamadı: {_go_err}")
 
                 rec_summary = engine.get_recommendation_summary(recommendations)
                 

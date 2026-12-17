@@ -85,10 +85,15 @@ c("[Maslak] tolerans dışına çıkınca (24.5 < 25) HEAT_EFF_LOW KRİTİK, ger
   _r24.rule == "HEAT_EFF_LOW" and _r24.severity == "CRITICAL" and "<25°C" in _r24.reason, (_r24.rule, _r24.reason))
 c("tolerans 1 iken 26.5 < 27 → HEAT_EFF_LOW (varsayılan davranış korunur)", _r27_t1.rule == "HEAT_EFF_LOW",
   (_r27_t1.rule, _r27_t1.reason))
-c("talimat açıklaması arka uç ve arayüzde aynı (tolerans dahil)",
-  mp.INSTRUCTION_GUIDE["HEAT_EFF_LOW"]["description"] in open(os.path.join(BURASI, "static", "index.html"),
-                                                               encoding="utf-8").read()
-  and "tolerans" in mp.INSTRUCTION_GUIDE["HEAT_EFF_LOW"]["description"])
+c("kural metinleri tek kaynakta: arayüzde ikinci bir kopya yok (17.12.2026)",
+  "const INSTRUCTION_DATA = {};" in open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
+  and mp.INSTRUCTION_GUIDE["HEAT_EFF_LOW"]["description"])
+
+# Önem rehberdekidir: vana > %80 ve büyük sapmada YUKSEK_ΔT KRİTİK çıkıyordu (17.12.2026)
+_hd = az.analyze_equipment(_prof(tip="AHU", mode="COOLING", sat=14.0, ret=32.0, setp=31.5, hv=0, cv=85),
+                           None, None, 10, 2.0, 5.0)
+c("YUKSEK_ΔT büyük sapmada da UYARI kalır", _hd.rule == "HIGH_DT" and _hd.severity == "WARNING" and _hd.score < 7,
+  (_hd.rule, _hd.severity, _hd.score))
 
 # Isıtma normal çalışıyorsa ΔT pozitif kalmalı
 r = _analiz(_prof(sat=32.0, ret=22.0, setp=22.0, hv=80, cv=0))

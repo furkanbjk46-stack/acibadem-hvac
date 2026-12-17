@@ -38,6 +38,8 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from kural_tanimlari import ALISKANLIK_ORTAK  # kaynak: kural Excel'i
+
 logger = logging.getLogger(__name__)
 
 BURASI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,9 +57,9 @@ DURUM_ETIKET = {
 }
 KARAR_BEKLEYEN = ("raporda", "bekletildi")
 KAPALI = ("reddedildi", "dogrulandi", "belirsiz", "tutmadi", "olculemez")
-SUSTURMA_GUN = 182
-AYNI_NEDEN_SUSTURMA_GUN = 365   # A5: aynı nedenle ikinci kez reddedilen bulgu bir yıl sorulmaz
-YENIDEN_SORMA_GUN = 182
+SUSTURMA_GUN = ALISKANLIK_ORTAK["OGRENME"]["RED_SUSTURMA_GUN"]
+AYNI_NEDEN_SUSTURMA_GUN = ALISKANLIK_ORTAK["OGRENME"]["AYNI_NEDEN_RED_GUN"]
+YENIDEN_SORMA_GUN = ALISKANLIK_ORTAK["OGRENME"]["YENIDEN_SORMA_GUN"]
 
 # Bulgu kodu → ölçülecek kalem
 OLCUT = {"SET_DIS_HAVA": "sogutma", "HAFTA_SONU_ISITMA_PAZAR": "gaz",

@@ -40,17 +40,23 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from kural_kodlari import kural_metni
+from kural_tanimlari import ALISKANLIK, ALISKANLIK_ORTAK  # kaynak: kural Excel'i
+
 logger = logging.getLogger(__name__)
 
-VANA_ESIK = 10.0              # % — vana "açık" sayılır
+# Sınırların değerleri ve açıklamaları Excel'de: "Alışkanlık Sınırları"
+VANA_ESIK = ALISKANLIK["VANA_CAKISMASI"]["sinir"]["VANA_ACIK"]
 VARSAYILAN_ADIM_DK = 120      # günde tek okuma varsa (aralık hesaplanamaz): HVAC analiz periyodu
-GECE_SAATLER = set(range(22, 24)) | set(range(0, 6))
-ONEMLI_CAKISMA_SAAT = 1.0     # günde bu kadar saatten fazla çakışma "önemli gün"
-ONEMLI_CAKISMA_OKUMA = 2      # ve en az bu kadar okumada (tek anlık okuma "önemli gün" yapmaz)
-SUREKLI_ORAN = 0.30           # santralin günlerinin bu kadarında önemli çakışma → bulgu
-GECE_ORAN = 0.90              # gece okumalarının bu kadarında çalışıyor
-GECE_GUN_ORAN = 0.80          # ve günlerin bu kadarında → "sürekli çalışıyor"
-EN_AZ_GUN = 5
+GECE_BAS, GECE_BIT = ALISKANLIK["GECE_SUREKLI_CALISMA"]["sinir"]["GECE_BASLANGIC"], \
+    ALISKANLIK["GECE_SUREKLI_CALISMA"]["sinir"]["GECE_BITIS"]
+GECE_SAATLER = set(range(GECE_BAS, 24)) | set(range(0, GECE_BIT))
+ONEMLI_CAKISMA_SAAT = ALISKANLIK["VANA_CAKISMASI"]["sinir"]["GUNLUK_SAAT"]
+ONEMLI_CAKISMA_OKUMA = ALISKANLIK["VANA_CAKISMASI"]["sinir"]["EN_AZ_OKUMA"]
+SUREKLI_ORAN = ALISKANLIK["VANA_CAKISMASI"]["sinir"]["GUN_PCT"] / 100
+GECE_ORAN = ALISKANLIK["GECE_SUREKLI_CALISMA"]["sinir"]["OKUMA_PCT"] / 100
+GECE_GUN_ORAN = ALISKANLIK["GECE_SUREKLI_CALISMA"]["sinir"]["GUN_PCT"] / 100
+EN_AZ_GUN = ALISKANLIK_ORTAK["ORTAK"]["SANTRAL_EN_AZ_GUN"]
 PENCERE_GUN = 90              # ham dosyalar lokasyonda 90 gün saklanır
 _DOSYA = re.compile(r"ahu_bacnet_(\d{8})_(\d{4})\.csv$")
 OZET_SUTUNLAR = ["Tarih", "Lokasyon", "AHU", "okuma", "calisma", "gece", "cakisma_saat",
@@ -264,28 +270,24 @@ def bulgular(gp: Dict, carpan: float = 1.0) -> List[Dict]:
                           f"gün oranı %{s['cakisma_gun_orani'] * 100:.0f})"
                           for s in surekli[:8])
         b.append({
-            "kod": "VANA_CAKISMASI", "baslik": "Aynı santralde ısıtma ve soğutma vanası birlikte açık",
+            "kod": "VANA_CAKISMASI", "baslik": kural_metni("VANA_CAKISMASI", "ad"),
             "kanit": (f"Son {gp['gun']} günün santral okumalarında ({aralik_metni(gp.get('adim_dk'))}) {len(surekli)} "
-                      f"santral, çalıştığı günlerin en az %{oran_esik * 100:.0f} kadarında günde 1 saatten fazla ve en az "
+                      f"santral, çalıştığı günlerin en az %{oran_esik * 100:.0f} kadarında günde {tr_sayi(ONEMLI_CAKISMA_SAAT, 0 if ONEMLI_CAKISMA_SAAT == int(ONEMLI_CAKISMA_SAAT) else 1)} saatten fazla ve en az "
                       f"{ONEMLI_CAKISMA_OKUMA} okumada ısıtma ve soğutma vanası aynı anda "
                       f"%{VANA_ESIK:.0f} üzerinde açık: {liste}."),
-            "oneri": ("Bu santrallerde vana sıralamasını (ısıtma ve soğutma arasında ölü bant), set değerlerini ve "
-                      "vana/aktüatör arızasını kontrol edin. Ameliyathane veya nem kontrollü santrallerde "
-                      "soğutup yeniden ısıtma bilinçli olabilir; bunlar için 'uygulanamaz' seçin."),
+            "oneri": kural_metni("VANA_CAKISMASI", "oneri"),
             "tasarruf": None, "durum": "aday", "supheli_olcutler": [],
             "not": "Tasarruf hesaplanmadı: santral hava debisi ve batarya gücü bilinmiyor.",
             "santraller": [f"{s['lokasyon']} {s['ahu']}".strip() for s in surekli]})
     gece = [s for s in gp["santral"] if s["gun"] >= EN_AZ_GUN and (s["gece_calisan_gun_orani"] or 0) >= GECE_GUN_ORAN]
     if gece:
         b.append({
-            "kod": "GECE_SUREKLI_CALISMA", "baslik": "Santraller gece de sürekli çalışıyor",
+            "kod": "GECE_SUREKLI_CALISMA", "baslik": kural_metni("GECE_SUREKLI_CALISMA", "ad"),
             "kanit": (f"{len(gece)} santral, son {gp['gun']} günün en az %{GECE_GUN_ORAN * 100:.0f} kadarında gece "
-                      f"22:00–06:00 arasında neredeyse kesintisiz (okumaların %{GECE_ORAN * 100:.0f} ve fazlası) çalışıyor: "
+                      f"{GECE_BAS:02d}:00–{GECE_BIT:02d}:00 arasında neredeyse kesintisiz (okumaların %{GECE_ORAN * 100:.0f} ve fazlası) çalışıyor: "
                       + ", ".join(f"{s['lokasyon']} {s['ahu']}" for s in gece[:12])
                       + (f" ve {len(gece) - 12} santral daha" if len(gece) > 12 else "") + "."),
-            "oneri": ("7/24 hizmet vermeyen alanlara (poliklinik, idari, eğitim) bakan santraller için gece ve hafta "
-                      "sonu çalışma programı ya da düşük devir tanımlayın. Yoğun bakım, ameliyathane, acil gibi "
-                      "alanlar için 'uygulanamaz' seçin."),
+            "oneri": kural_metni("GECE_SUREKLI_CALISMA", "oneri"),
             "tasarruf": None, "durum": "aday", "supheli_olcutler": [],
             "not": "Tasarruf hesaplanmadı: santral fan gücü bilinmiyor.",
             "santraller": [f"{s['lokasyon']} {s['ahu']}".strip() for s in gece]})
@@ -318,9 +320,9 @@ def metin_satirlari(gp: Dict) -> List[str]:
 
 
 # ── ölçüm: uygulama öncesi / sonrası (santral davranışı, kWh değil) ──────
-OLCUM_GUN = 14
-OLCUM_EN_AZ_GUN = 7
-OLCUM_HEDEF_AZALMA = 0.50     # çakışma süresi / gece çalışması en az yarıya inmeli
+OLCUM_GUN = ALISKANLIK_ORTAK["OLCUM"]["SANTRAL_OLCUM_GUN"]
+OLCUM_EN_AZ_GUN = ALISKANLIK_ORTAK["OLCUM"]["SANTRAL_EN_AZ_GUN"]
+OLCUM_HEDEF_AZALMA = ALISKANLIK_ORTAK["OLCUM"]["SANTRAL_AZALMA_PCT"] / 100
 
 
 def _olcu_serisi(oz: pd.DataFrame, kod: str, santraller: Optional[List[str]] = None) -> Optional[pd.Series]:
@@ -373,5 +375,5 @@ def olc(oz: pd.DataFrame, kod: str, uygulama, gun: int = OLCUM_GUN,
     elif s >= o:
         sonuc.update(durum="artis", aciklama=f"Santral davranışı değişmedi: {ozet}.")
     else:
-        sonuc.update(durum="belirsiz", aciklama=f"Azalma var ama yarıya inmedi: {ozet}.")
+        sonuc.update(durum="belirsiz", aciklama=f"Azalma var ama hedeflenen %{OLCUM_HEDEF_AZALMA * 100:.0f} azalmaya ulaşmadı: {ozet}.")
     return sonuc

@@ -30,11 +30,13 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-OLCUM_GUN = 28
-PLASEBO_SAYI = 6
-EN_AZ_PAY = 0.02
-EN_AZ_GECERLI = 0.8        # ölçüm döneminde geçerli gün oranı
-EN_AZ_GECMIS = 365         # modelin mevsimi öğrenmesi için
+from kural_tanimlari import ALISKANLIK_ORTAK  # kaynak: kural Excel'i
+
+OLCUM_GUN = ALISKANLIK_ORTAK["OLCUM"]["OLCUM_GUN"]
+PLASEBO_SAYI = ALISKANLIK_ORTAK["OLCUM"]["DENEME_SAYISI"]
+EN_AZ_PAY = ALISKANLIK_ORTAK["OLCUM"]["HATA_PAYI_ALT_PCT"] / 100
+EN_AZ_GECERLI = ALISKANLIK_ORTAK["OLCUM"]["GECERLI_GUN_PCT"] / 100
+EN_AZ_GECMIS = ALISKANLIK_ORTAK["OLCUM"]["EN_AZ_GECMIS_GUN"]
 
 MODEL_HEDEF = {"toplam": "toplam", "sogutma": "sogutma", "gaz": "isitma_gaz"}
 BIRIM = {"toplam": "kWh", "sogutma": "kWh", "gaz": "m³", "su": "m³"}
@@ -72,7 +74,7 @@ def _model_dongusu(g: pd.DataFrame, hedef: str, bas: pd.Timestamp, gun: int) -> 
             "gunluk": pd.DataFrame({"beklenen": beklenen, "gercek": gercek})}
 
 
-YEREL_GUN = 56            # yerel model: uygulamadan önceki 8 hafta
+YEREL_GUN = ALISKANLIK_ORTAK["OLCUM"]["YEREL_GUN"]
 
 
 def _yerel_dongusu(g: pd.DataFrame, hedef: str, bas: pd.Timestamp, gun: int) -> Optional[Dict]:
@@ -109,9 +111,9 @@ def _yerel_dongusu(g: pd.DataFrame, hedef: str, bas: pd.Timestamp, gun: int) -> 
 YONTEMLER = {"model": _model_dongusu, "yerel": _yerel_dongusu}
 
 
-PAY_KATSAYI = 2.5
-EN_FAZLA_PAY = 0.50
-KOJEN_DEGISIM = 0.30        # kojen çalışan gün oranı bu kadar değiştiyse gaz ölçülmez
+PAY_KATSAYI = ALISKANLIK_ORTAK["OLCUM"]["HATA_KATI"]
+EN_FAZLA_PAY = ALISKANLIK_ORTAK["OLCUM"]["HATA_PAYI_UST_PCT"] / 100
+KOJEN_DEGISIM = ALISKANLIK_ORTAK["OLCUM"]["KOJEN_DEGISIM_PCT"] / 100
 
 
 def hata_payi(plasebo: List[float]) -> float:
@@ -181,7 +183,7 @@ def olc(df: pd.DataFrame, olcut: str, uygulama, gun: int = OLCUM_GUN,
         yontem, ana = "model", _model_dongusu(g, hedef, uyg, gun)
     if ana is None:
         return {"durum": "olculemez",
-                "aciklama": "Uygulamadan önce en az 1 yıl veri ya da ölçüm döneminde yeterli geçerli gün yok."}
+                "aciklama": f"Uygulamadan önce en az {EN_AZ_GECMIS} gün veri ya da ölçüm döneminde yeterli geçerli gün yok."}
 
     tasarruf = ana["beklenen"] - ana["gercek"]
     oran = tasarruf / ana["beklenen"] if ana["beklenen"] > 0 else 0.0
@@ -211,7 +213,7 @@ def _olc_su(df: pd.DataFrame, uyg: pd.Timestamp, gun: int) -> Dict:
                       "su": pd.to_numeric(df.get("Su_Tuketimi_m3"), errors="coerce")}).dropna()
     d = d[~(tatil_serisi(d["tarih"]).values > 0)]
     d["tip"] = np.where(d["tarih"].dt.dayofweek >= 5, "hafta_sonu", "hafta_ici")
-    once = d[(d["tarih"] >= uyg - pd.Timedelta(days=56)) & (d["tarih"] < uyg)]
+    once = d[(d["tarih"] >= uyg - pd.Timedelta(days=YEREL_GUN)) & (d["tarih"] < uyg)]
     sonra = d[(d["tarih"] >= uyg) & (d["tarih"] < uyg + pd.Timedelta(days=gun))]
     if d["tarih"].max() < uyg + pd.Timedelta(days=gun - 1):
         return {"durum": "bekliyor", "aciklama": "Ölçüm dönemi henüz dolmadı."}
@@ -227,4 +229,4 @@ def _olc_su(df: pd.DataFrame, uyg: pd.Timestamp, gun: int) -> Dict:
     return {"durum": durum, "olcut": "su", "birim": "m³", "uygulama": str(uyg.date()),
             "gun": int(len(sonra)), "beklenen": beklenen, "gercek": gercek, "tasarruf": beklenen - gercek,
             "oran": oran, "hata_payi": pay, "plasebo": [], "yontem": "once_sonra",
-            "aciklama": "Su modeli yok: önceki 8 hafta ile gün tipine göre kıyas (hava düzeltmesiz)."}
+            "aciklama": f"Su modeli yok: önceki {YEREL_GUN // 7} hafta ile gün tipine göre kıyas (hava düzeltmesiz)."}

@@ -556,7 +556,8 @@ def ek_ekipman_satirlari_olustur(outlet: float | None, inlet: float | None,
     """
     rows = []
 
-    CALISMA_DT_ESIGI = 0.5  # °C — bu değerin altındaki ΔT, cihaz çalışmıyor demektir
+    from kural_tanimlari import SABIT
+    CALISMA_DT_ESIGI = SABIT["CIHAZ_CALISMA_DT"]  # °C — bu değerin altındaki ΔT, cihaz çalışmıyor demektir
 
     # CH-1..5 chiller'ları — kendi DURUM BILGISI ve INLET/OUTLET noktalarıyla
     CH_OUTLET_ADLARI = {

@@ -9,6 +9,32 @@ import os
 import sys as _sys_y
 _sys_y.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
+from kural_tanimlari import TASARRUF  # kural metinleri ve sınırları (kaynak: kural Excel'i)
+
+# Kuralın koşulu. Ad, önem, metin ve sınırlar kural_tanimlari.TASARRUF'tadır.
+KOSULLAR = {
+    "CHILLER_SET_LOW": "_check_chiller_set_low",
+    "MCC_SPIKE": "_check_mcc_spike",
+    "SIMUL_HEAT_COOL": "_check_simultaneous_heat_cool",
+    "LOW_DELTA_T": "_check_low_delta_t",
+    "HIGH_CRITICAL_COUNT": "_check_high_critical_count",
+    "TOTAL_CONSUMPTION_INCREASE": "_check_total_consumption_increase",
+    "CHILLER_HIGH_DELTA_LOW": "_check_chiller_high_delta_low",
+    "CHILLER_SET_VS_CONSUMPTION": "_check_chiller_set_vs_consumption",
+    "SIMUL_HEAT_COOL_HIGH_CONSUMPTION": "_check_simul_with_high_consumption",
+    "SAT_OPTIMIZATION": "_check_sat_optimization",
+    "CHILLER_SET_DYNAMIC": "_check_chiller_set_dynamic",
+    "VRF_BYPASS_DETECTED": "_check_vrf_bypass",
+    "FREE_COOLING_POTENTIAL": "_check_free_cooling_potential",
+    "EFFICIENCY_INDEX_DROP": "_check_efficiency_index",
+    "MAS_IMBALANCE": "_check_mas_imbalance",
+    "WATER_CONSUMPTION_ANOMALY": "_check_water_anomaly",
+}
+# Aylık özetten değil, ayın günlük enerji kayıtlarından bakılan kurallar
+GUNLUK_KOSULLAR = {
+    "MEVSIMSEL_CHILLER": "rapor_mevsimsel_chiller",
+    "CHILLER_SET_DIS_HAVA": "rapor_chiller_set_dis_hava",
+}
 
 
 class SavingsRule:
@@ -60,305 +86,16 @@ class SavingsRecommendationEngine:
             print(f"Training data kaydetme hatası: {e}")
     
     def _initialize_rules(self) -> List[SavingsRule]:
-        """Tasarruf kurallarını tanımla"""
-        rules = [
-            # 1. Chiller Set Sıcaklığı
-            SavingsRule(
-                rule_id="CHILLER_SET_LOW",
-                name="Chiller Set Sıcaklığı Düşük",
-                severity="WARNING",
-                condition=self._check_chiller_set_low,
-                message_template="""Chiller set sıcaklığı geçen yıla göre düşürülmüş.
-Geçen yıl: {prev_chiller_set:.1f}°C → Bu yıl: {cur_chiller_set:.1f}°C
-Her 1°C düşüş yaklaşık %3-5 enerji artışına neden olur.
-ÖNERİ: Konfor koşulları izin veriyorsa set sıcaklığını {prev_chiller_set:.1f}°C'ye yükseltin.""",
-                savings_potential="3-5%",
-                category="CHILLER"
-            ),
-            
-            # 2. MCC Tüketim Anomalisi
-            SavingsRule(
-                rule_id="MCC_SPIKE",
-                name="MCC Tüketim Anomalisi",
-                severity="CRITICAL",
-                condition=self._check_mcc_spike,
-                message_template="""MCC tüketiminde anormal artış tespit edildi!
-Geçen yıl: {prev_mcc:,.0f} kWh → Bu yıl: {cur_mcc:,.0f} kWh ({change_pct:+.1f}%)
-ÖNERİ: Sahada unutulmuş cihaz kontrolü yapın.
-Olası sebepler: Klima, ısıtıcı, makine vb. unutulmuş olabilir.""",
-                savings_potential="10-20%",
-                category="MCC"
-            ),
-            
-            # 3. Eş Zamanlı Isıtma-Soğutma
-            SavingsRule(
-                rule_id="SIMUL_HEAT_COOL",
-                name="Eş Zamanlı Isıtma-Soğutma",
-                severity="WARNING",
-                condition=self._check_simultaneous_heat_cool,
-                message_template="""Aynı dönemde hem ısıtma hem soğutma tespit edildi!
-Soğutma modu: %{cooling_pct:.0f} | Isıtma modu: %{heating_pct:.0f}
-Bu durum enerji israfına yol açar.
-ÖNERİ: Dead-band ayarlarını kontrol edin (min 2-3°C aralık bırakın).
-Oda termostatlarını gözden geçirin.""",
-                savings_potential="5-15%",
-                category="HVAC"
-            ),
-            
-            # 4. Düşük Su ΔT
-            SavingsRule(
-                rule_id="LOW_DELTA_T",
-                name="Düşük Su ΔT Değeri",
-                severity="INFO",
-                condition=self._check_low_delta_t,
-                message_template="""Ortalama Su ΔT değeri düşük: {avg_delta_t:.1f}°C
-Hedef Su ΔT: 5-8°C (Soğutma) veya 8-12°C (Isıtma)
-Düşük Su ΔT, pompanın verimsiz çalıştığını veya vana sorununu gösterir.
-ÖNERİ: Pompa hızlarını ve vana açıklıklarını kontrol edin.""",
-                savings_potential="2-5%",
-                category="HVAC"
-            ),
-            
-            # 5. Yüksek Kritik Sorun Sayısı
-            SavingsRule(
-                rule_id="HIGH_CRITICAL_COUNT",
-                name="Yüksek Kritik Sorun Sayısı",
-                severity="CRITICAL",
-                condition=self._check_high_critical_count,
-                message_template="""Bu ay toplam {critical_count} kritik HVAC sorunu tespit edildi.
-Geçen yıla göre {change_text}.
-ÖNERİ: Bakım planını gözden geçirin, arızalı ekipmanları tespit edin.""",
-                savings_potential="5-10%",
-                category="HVAC"
-            ),
-            
-            # 6. Toplam Tüketim Artışı
-            SavingsRule(
-                rule_id="TOTAL_CONSUMPTION_INCREASE",
-                name="Toplam Tüketim Artışı",
-                severity="WARNING",
-                condition=self._check_total_consumption_increase,
-                message_template="""Toplam hastane tüketimi geçen yıla göre arttı.
-Geçen yıl: {prev_total:,.0f} kWh → Bu yıl: {cur_total:,.0f} kWh ({change_pct:+.1f}%)
-ÖNERİ: Tüketim artışının nedenini araştırın.
-- Yeni ekipman mı eklendi?
-- Çalışma saatleri mi uzadı?
-- Verimlilik kaybı mı var?""",
-                savings_potential="5-15%",
-                category="ENERGY"
-            ),
-            
-            # ========== AKILLI HARMANLAMA KURALLARI (HVAC + ENERJİ) ==========
-            
-            # 7. Chiller Tüketimi Yüksek + Su ΔT Düşük = Pompa/Vana Sorunu
-            SavingsRule(
-                rule_id="CHILLER_HIGH_DELTA_LOW",
-                name="Chiller Tüketimi ↑ + Su ΔT ↓ = Pompa/Vana Sorunu",
-                severity="CRITICAL",
-                condition=self._check_chiller_high_delta_low,
-                message_template="""Kritik Harmanlama Analizi: Chiller tüketimi yüksek ama Su ΔT düşük!
-🔹 Chiller Tüketimi: {chiller_consumption:,.0f} kWh (Geçen yıla göre +{chiller_change:.1f}%)
-🔹 Ortalama Su ΔT: {avg_delta_t:.1f}°C (Hedef: 5-8°C)
+        """Etkin tasarruf kuralları"""
+        return [SavingsRule(rule_id=k, name=t["ad"], severity=t["onem"], condition=getattr(self, KOSULLAR[k]),
+                            message_template=t["mesaj"], savings_potential=t["potansiyel"], category=t["kategori"])
+                for k, t in TASARRUF.items() if k in KOSULLAR and t["etkin"]]
 
-Bu durum pompanın verimsiz çalıştığını veya vana sorununu gösterir.
-Chiller soğuk su üretiyor ama sistem bu kapasiteyi kullanamıyor!
-
-ÖNERİ:
-1. Pompa hızlarını kontrol edin (VFD ayarları)
-2. Vana açıklıklarını ve aktüatörleri kontrol edin
-3. Borularda tıkanıklık/kirlenme kontrolü yapın
-4. Basınç farkını ölçün""",
-                savings_potential="10-20%",
-                category="COMBINED"
-            ),
-            
-            # 8. Chiller Set Düşük + Soğutma Tüketimi Yüksek
-            SavingsRule(
-                rule_id="CHILLER_SET_VS_CONSUMPTION",
-                name="Chiller Set ↓ + Tüketim ↑ = Set Sıcaklığı Optimizasyonu",
-                severity="WARNING",
-                condition=self._check_chiller_set_vs_consumption,
-                message_template="""Harmanlama Analizi: Chiller set sıcaklığı düşük, tüketim artmış!
-🔹 Chiller Set: {cur_chiller_set:.1f}°C (Geçen yıl: {prev_chiller_set:.1f}°C)
-🔹 Soğutma Tüketimi Değişimi: {consumption_change:+.1f}%
-
-Her 1°C düşüş yaklaşık %3-5 enerji artışına neden olur.
-Tahminî tasarruf: Set sıcaklığını {prev_chiller_set:.1f}°C'ye yükseltirseniz yıllık {estimated_savings:,.0f} kWh tasarruf!
-
-ÖNERİ:
-1. Konfor şikayetleri var mı kontrol edin
-2. Yoksa set sıcaklığını kademeli olarak yükseltin
-3. İç ortam sıcaklıklarını monitör edin""",
-                savings_potential="5-10%",
-                category="COMBINED"
-            ),
-            
-            # 9. Isıtma-Soğutma Eşzamanlı + Yüksek Tüketim
-            SavingsRule(
-                rule_id="SIMUL_HEAT_COOL_HIGH_CONSUMPTION",
-                name="Isıtma-Soğutma Eşzamanlı + Yüksek Tüketim = Dead-band Ayarı",
-                severity="CRITICAL",
-                condition=self._check_simul_with_high_consumption,
-                message_template="""Kritik Harmanlama Analizi: Eşzamanlı ısıtma-soğutma + yüksek tüketim!
-🔹 Soğutma Modu: %{cooling_pct:.0f} | Isıtma Modu: %{heating_pct:.0f}
-🔹 Toplam Tüketim Değişimi: {consumption_change:+.1f}%
-🔹 Eşzamanlı gün sayısı: {simul_days} gün
-
-Aynı anda hem ısıtma hem soğutma yapılıyor ve tüketim artmış!
-Bu çok ciddi enerji israfı demektir.
-
-ÖNERİ:
-1. Dead-band ayarlarını kontrol edin (min 3°C aralık olmalı)
-2. Oda termostatlarını kalibre edin
-3. BMS set değerlerini gözden geçirin
-4. Mevsim geçişlerinde kontrol stratejisi uygulayın""",
-                savings_potential="15-25%",
-                category="COMBINED"
-            ),
-            
-            # 10. SAT Optimizasyonu Fırsatı
-            SavingsRule(
-                rule_id="SAT_OPTIMIZATION",
-                name="Üfleme Sıcaklığı (SAT) Optimizasyonu",
-                severity="WARNING",
-                condition=self._check_sat_optimization,
-                message_template="""SAT Optimizasyon Fırsatı Tespit Edildi!
-Toplam {sat_issues} adet santralde SAT iyileştirmesi yapılabilir.
-Bu santrallerde üfleme sıcaklığı set değerleri optimize edilerek:
-1. Isıtmada/Soğutmada aşırı tüketim önlenebilir
-2. Konfor artırılabilir
-3. Enerji tasarrufu sağlanabilir
-
-ÖNERİ: HVAC Analiz sayfasındaki "Recommended SAT" değerlerini uygulayın.
-Potansiyel tasarruf: %5-15 (sistem verimliliğine bağlı)""",
-                savings_potential="5-15%",
-                category="HVAC"
-            ),
-            
-            # ========== YENİ GELİŞMİŞ KURALLAR (11-16) ==========
-            
-            # 11. Dış Hava vs Chiller Set Korelasyonu (Dinamik Tablo)
-            SavingsRule(
-                rule_id="CHILLER_SET_DYNAMIC",
-                name="Dinamik Chiller Set Optimizasyonu",
-                severity="INFO",
-                condition=self._check_chiller_set_dynamic,
-                message_template="""{dynamic_message}""",
-                savings_potential="3-5%",
-                category="CHILLER"
-            ),
-            
-            # 12. VRF/Split Bypass Tespiti
-            SavingsRule(
-                rule_id="VRF_BYPASS_DETECTED",
-                name="VRF/Split Merkezi Sistemi Bypass Ediyor",
-                severity="CRITICAL",
-                condition=self._check_vrf_bypass,
-                message_template="""Kritik Enerji Kaçağı Tespit Edildi!
-📊 VRF/Split Tüketimi: {vrf_consumption:,.0f} kWh (Geçen yıla göre {vrf_change:+.1f}%)
-🏭 Chiller Tüketimi: {chiller_consumption:,.0f} kWh
-
-VRF/Split sistemler merkezi soğutmayı bypass ediyor olabilir!
-Bu durum hem enerji israfına hem de konfor dengesizliğine yol açar.
-
-ÖNERİ:
-1. Sahada açık kalan split klimaları tespit edin
-2. VRF/Split kullanım politikası belirleyin
-3. Merkezi sistem yeterliliğini kontrol edin
-4. İzinsiz split klima montajını engelleyin""",
-                savings_potential="10-20%",
-                category="ENERGY"
-            ),
-            
-            # 13. Free Cooling Potansiyeli
-            SavingsRule(
-                rule_id="FREE_COOLING_POTENTIAL",
-                name="Free Cooling Fırsatı",
-                severity="WARNING",
-                condition=self._check_free_cooling_potential,
-                message_template="""Ücretsiz Soğutma Fırsatı Kaçırılıyor!
-🌡️ Ortalama Dış Hava: {outdoor_temp:.1f}°C
-❄️ Soğutma Modunda Santral: %{cooling_pct:.0f}
-
-Dış hava yeterince serin ama mekanik soğutma kullanılıyor!
-Free cooling ile Chiller'lar kapatılıp dış hava ile soğutma yapılabilir.
-
-ÖNERİ:
-1. Ekonomizer damperlerini kontrol edin
-2. Free cooling set noktalarını gözden geçirin
-3. Dış hava <15°C'de mekanik soğutmayı kapatın
-4. Geçiş mevsimi kontrol stratejisi uygulayın""",
-                savings_potential="15-30%",
-                category="COMBINED"
-            ),
-            
-            # 14. Enerji Verimlilik İndeksi Düşüşü
-            SavingsRule(
-                rule_id="EFFICIENCY_INDEX_DROP",
-                name="Enerji Verimlilik İndeksi Düşmüş",
-                severity="WARNING",
-                condition=self._check_efficiency_index,
-                message_template="""⚠️ Verimlilik Kaybı Tespit Edildi!
-
-📊 Karşılaştırma: Aynı dış hava koşullarında enerji tüketimi geçen yıla göre %{index_change:.0f} daha fazla!
-(Bu yıl: {current_index:,.0f} kWh/°C | Geçen yıl: {previous_index:,.0f} kWh/°C)
-
-🔍 OLASI SEBEPLER VE ÖNERİLER:
-{dynamic_advice}""",
-                savings_potential="5-10%",
-                category="ENERGY"
-            ),
-            
-            # 15. MAS Santral Sıcaklık Dengesizliği
-            SavingsRule(
-                rule_id="MAS_IMBALANCE",
-                name="Merkez Santral Sıcaklık Dengesizliği",
-                severity="INFO",
-                condition=self._check_mas_imbalance,
-                message_template="""Santral Sıcaklık Dengesizliği Tespit Edildi!
-{hat_satirlari}
-📏 Fark: {temp_diff:.1f}°C
-
-Santraller arasında dengesiz yük dağılımı var.
-Bu, bir santralin fazla çalışmasına ve enerji israfına neden olur.
-
-ÖNERİ:
-1. Yük dağılım ayarlarını kontrol edin
-2. Boru hattı balansını gözden geçirin
-3. Santral kapasitelerini eşitleyin""",
-                savings_potential="3-5%",
-                category="HVAC"
-            ),
-            
-            # 16. Su Tüketim Anomalisi
-            SavingsRule(
-                rule_id="WATER_CONSUMPTION_ANOMALY",
-                name="Su Tüketim Anomalisi",
-                severity="CRITICAL",
-                condition=self._check_water_anomaly,
-                message_template="""Su Tüketiminde Anormal Artış!
-💧 Su Tüketimi: {water_consumption:,.0f} m³ (Geçen yıla göre {water_change:+.1f}%)
-❄️ Soğutma Tüketimi Değişimi: {cooling_change:+.1f}%
-
-Su tüketimi artmış ama soğutma tüketimi aynı/azalmış!
-Bu cooling tower verimsizliği veya su kaçağı olabilir.
-
-ÖNERİ:
-1. Cooling tower blowdown oranını kontrol edin
-2. Su kaçağı tespiti yapın
-3. Makeup water hattını inceleyin
-4. Su kalitesini kontrol edin (scaling/fouling)""",
-                savings_potential="5-10%",
-                category="ENERGY"
-            ),
-        ]
-        
-        return rules
-    
     # ========== KURAL KOŞULLARI ==========
     
     def _check_chiller_set_low(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Chiller set sıcaklığı düşük mü?"""
+        s = TASARRUF["CHILLER_SET_LOW"]["sinir"]
         comparisons = yoy_data.get("comparisons", {})
         chiller_cmp = comparisons.get("avg_chiller_set_temp", {})
         
@@ -369,7 +106,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
             return None
         
         # Geçen yıldan düşükse
-        if cur < prev - 0.3:  # En az 0.3°C düşük
+        if cur < prev - s["SET_DUSUS"]:
             return {
                 "cur_chiller_set": cur,
                 "prev_chiller_set": prev,
@@ -380,6 +117,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_mcc_spike(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """MCC tüketiminde spike var mı?"""
+        s = TASARRUF["MCC_SPIKE"]["sinir"]
         comparisons = yoy_data.get("comparisons", {})
         mcc_cmp = comparisons.get("total_mcc_consumption", {})
         
@@ -390,8 +128,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
         if cur is None or prev is None or change_pct is None:
             return None
         
-        # %50'den fazla artış
-        if change_pct > 50:
+        if change_pct > s["ARTIS_PCT"]:
             return {
                 "cur_mcc": cur,
                 "prev_mcc": prev,
@@ -402,13 +139,13 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_simultaneous_heat_cool(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Eş zamanlı ısıtma-soğutma var mı?"""
+        s = TASARRUF["SIMUL_HEAT_COOL"]["sinir"]
         summary = unified_data.get("summary", {})
         
         cooling_pct = summary.get("cooling_mode_percentage", 0)
         heating_pct = summary.get("heating_mode_percentage", 0)
         
-        # İkisi de %30'dan fazlaysa
-        if cooling_pct > 30 and heating_pct > 30:
+        if min(cooling_pct, heating_pct) > s["MOD_PCT"]:
             return {
                 "cooling_pct": cooling_pct,
                 "heating_pct": heating_pct
@@ -418,14 +155,14 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_low_delta_t(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Su ΔT (gidiş-dönüş su sıcaklığı farkı) düşük mü?"""
+        s = TASARRUF["LOW_DELTA_T"]["sinir"]
         summary = unified_data.get("summary", {})
         avg_delta_t = summary.get("avg_delta_t")
         
         if avg_delta_t is None:
             return None
         
-        # 3°C'den düşükse
-        if avg_delta_t < 3.0:
+        if avg_delta_t < s["DT_SINIR"]:
             return {
                 "avg_delta_t": avg_delta_t
             }
@@ -434,14 +171,14 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_high_critical_count(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Kritik sorun sayısı yüksek mi?"""
+        s = TASARRUF["HIGH_CRITICAL_COUNT"]["sinir"]
         current_summary = yoy_data.get("current_summary", {})
         previous_summary = yoy_data.get("previous_summary", {})
         
         cur_critical = current_summary.get("total_critical_issues", 0)
         prev_critical = previous_summary.get("total_critical_issues", 0)
         
-        # 10'dan fazla kritik sorun varsa
-        if cur_critical > 10:
+        if cur_critical > s["KRITIK_ADET"]:
             if cur_critical > prev_critical:
                 change_text = f"{cur_critical - prev_critical} adet artış var"
             elif cur_critical < prev_critical:
@@ -458,6 +195,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_total_consumption_increase(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Toplam tüketim arttı mı?"""
+        s = TASARRUF["TOTAL_CONSUMPTION_INCREASE"]["sinir"]
         comparisons = yoy_data.get("comparisons", {})
         total_cmp = comparisons.get("total_hospital_consumption", {})
         
@@ -468,8 +206,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
         if cur is None or prev is None or change_pct is None:
             return None
         
-        # %10'dan fazla artış
-        if change_pct > 10:
+        if change_pct > s["ARTIS_PCT"]:
             return {
                 "cur_total": cur,
                 "prev_total": prev,
@@ -482,6 +219,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_chiller_high_delta_low(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Chiller tüketimi yüksek + Su ΔT düşük = Pompa/Vana sorunu"""
+        s = TASARRUF["CHILLER_HIGH_DELTA_LOW"]["sinir"]
         summary = unified_data.get("summary", {})
         comparisons = yoy_data.get("comparisons", {})
         
@@ -497,7 +235,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
             return None
         
         # ΔT düşük VE Chiller tüketimi artmış
-        if avg_delta_t < 4.0 and chiller_change > 10:
+        if avg_delta_t < s["DT_SINIR"] and chiller_change > s["ARTIS_PCT"]:
             return {
                 "avg_delta_t": avg_delta_t,
                 "chiller_consumption": chiller_consumption,
@@ -508,6 +246,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_chiller_set_vs_consumption(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Chiller set düşük + soğutma tüketimi yüksek"""
+        s = TASARRUF["CHILLER_SET_VS_CONSUMPTION"]["sinir"]
         comparisons = yoy_data.get("comparisons", {})
         
         # Chiller set karşılaştırması
@@ -524,10 +263,9 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
             return None
         
         # Set düşük VE tüketim artmış
-        if cur_set < prev_set - 0.3 and consumption_change > 5:
-            # Tahminî tasarruf hesapla (1°C = %4 kabul edilir)
+        if cur_set < prev_set - s["SET_DUSUS"] and consumption_change > s["ARTIS_PCT"]:
             set_difference = prev_set - cur_set
-            estimated_savings = (cur_consumption or 0) * (set_difference * 0.04)
+            estimated_savings = (cur_consumption or 0) * (set_difference * s["TASARRUF_PCT"] / 100)
             
             return {
                 "cur_chiller_set": cur_set,
@@ -540,6 +278,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_simul_with_high_consumption(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Eşzamanlı ısıtma-soğutma + yüksek tüketim"""
+        s = TASARRUF["SIMUL_HEAT_COOL_HIGH_CONSUMPTION"]["sinir"]
         summary = unified_data.get("summary", {})
         comparisons = yoy_data.get("comparisons", {})
         
@@ -553,7 +292,7 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
         consumption_change = consumption_cmp.get("change_percent", 0)
         
         # Hem ısıtma hem soğutma yüksek VE tüketim artmış
-        if cooling_pct > 30 and heating_pct > 30 and consumption_change > 5:
+        if min(cooling_pct, heating_pct) > s["MOD_PCT"] and consumption_change > s["ARTIS_PCT"]:
             return {
                 "cooling_pct": cooling_pct,
                 "heating_pct": heating_pct,
@@ -565,11 +304,12 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     
     def _check_sat_optimization(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """SAT sorunları var mı?"""
+        s = TASARRUF["SAT_OPTIMIZATION"]["sinir"]
         summary = unified_data.get("summary", {})
         # hvac_history.py'den gelen sat_issues_total veya SAT_Sorun_Adet
         sat_issues = summary.get("sat_issues_total", 0) or summary.get("SAT_Sorun_Adet", 0)
         
-        if sat_issues > 0:
+        if sat_issues > s["SORUN_ADET"]:
             return {
                 "sat_issues": sat_issues
             }
@@ -579,17 +319,8 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
     # ========== YENİ GELİŞMİŞ KURAL FONKSİYONLARI (11-16) ==========
     
     def _check_chiller_set_dynamic(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
-        """
-        Dış hava bazlı dinamik Chiller set optimizasyonu.
-        
-        Dinamik Tablo:
-        | Dış Hava      | Önerilen Set | Not                                    |
-        |--------------|--------------|----------------------------------------|
-        | <5°C         | 8°C          | Kapasite %40 altına düşürme             |
-        | 5-15°C       | 7.5°C        | -                                      |
-        | 16-25°C      | 7°C          | -                                      |
-        | >25°C        | 6.5°C        | Kapasite %85 üzerine çıkarma            |
-        """
+        """Dış hava bazlı dinamik Chiller set optimizasyonu (tablo: kural Excel'i)."""
+        s = TASARRUF["CHILLER_SET_DYNAMIC"]["sinir"]
         summary = unified_data.get("summary", {})
         
         outdoor_temp = summary.get("avg_outdoor_temp")
@@ -598,24 +329,21 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
         if outdoor_temp is None or chiller_set is None:
             return None
         
-        # Dinamik tablo: Dış hava aralığına göre önerilen set sıcaklığı
-        if outdoor_temp < 5:
-            recommended_set = 8.0
+        capacity_note = ""
+        if outdoor_temp < s["DIS_HAVA_1"]:
+            recommended_set = s["SET_1"]
             capacity_note = " (NOT: Chiller kapasitesini %40 altına düşürmeyin!)"
-        elif 5 <= outdoor_temp <= 15:
-            recommended_set = 7.5
-            capacity_note = ""
-        elif 16 <= outdoor_temp <= 25:
-            recommended_set = 7.0
-            capacity_note = ""
-        else:  # >25°C
-            recommended_set = 6.5
+        elif outdoor_temp <= s["DIS_HAVA_2"]:
+            recommended_set = s["SET_2"]
+        elif outdoor_temp <= s["DIS_HAVA_3"]:
+            recommended_set = s["SET_3"]
+        else:
+            recommended_set = s["SET_4"]
             capacity_note = " (NOT: Chiller kapasitesini %85 üzerine çıkarmayın!)"
-        
-        # Mevcut set önerilen set'e yakın mı kontrol et (±0.5°C tolerans)
-        if abs(chiller_set - recommended_set) <= 0.5:
+
+        if abs(chiller_set - recommended_set) <= s["TOLERANS"]:
             return None  # Zaten optimal
-        
+
         # Öneri mesajı oluştur
         if chiller_set < recommended_set:
             action = "yükseltebilirsiniz"
@@ -624,31 +352,23 @@ Bu cooling tower verimsizliği veya su kaçağı olabilir.
             action = "düşürebilirsiniz"
             benefit = "soğutma kapasitesi artışı"
         
-        dynamic_message = f"""Dış Hava Bazlı Chiller Set Optimizasyonu!
-🌡️ Ortalama Dış Hava: {outdoor_temp:.1f}°C
-❄️ Mevcut Chiller Set: {chiller_set:.1f}°C
-✅ Önerilen Chiller Set: {recommended_set:.1f}°C{capacity_note}
-
-Dış hava sıcaklığına göre set sıcaklığını {recommended_set:.1f}°C'ye {action}.
-Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
-
-📊 Dış Hava - Set Sıcaklığı Tablosu:
-• <5°C → 8°C (Kapasite: min %40)
-• 5-15°C → 7.5°C
-• 16-25°C → 7°C  
-• >25°C → 6.5°C (Kapasite: max %85)
-
-ÖNERİ: Konfor şikayetlerini izleyerek kademeli geçiş yapın."""
-        
+        h1, h2, h3 = s["DIS_HAVA_1"], s["DIS_HAVA_2"], s["DIS_HAVA_3"]
         return {
-            "dynamic_message": dynamic_message,
             "outdoor_temp": outdoor_temp,
             "chiller_set": chiller_set,
-            "recommended_set": recommended_set
+            "recommended_set": recommended_set,
+            "capacity_note": capacity_note,
+            "action": action,
+            "benefit": benefit,
+            "tablo": (f"• <{h1:g}°C → {s['SET_1']:g}°C (Kapasite: min %40)\n"
+                      f"• {h1:g}-{h2:g}°C → {s['SET_2']:g}°C\n"
+                      f"• {h2:g}-{h3:g}°C → {s['SET_3']:g}°C\n"
+                      f"• >{h3:g}°C → {s['SET_4']:g}°C (Kapasite: max %85)"),
         }
-    
+
     def _check_vrf_bypass(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """VRF/Split merkezi sistemi bypass ediyor mu?"""
+        s = TASARRUF["VRF_BYPASS_DETECTED"]["sinir"]
         summary = unified_data.get("summary", {})
         comparisons = yoy_data.get("comparisons", {})
         
@@ -663,8 +383,8 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
         if vrf_consumption is None or vrf_consumption == 0:
             return None
         
-        # VRF %15+ artmış VE Chiller hala çalışıyor
-        if vrf_change is not None and vrf_change > 15 and chiller_consumption > 0:
+        # VRF artmış VE Chiller hala çalışıyor
+        if vrf_change is not None and vrf_change > s["ARTIS_PCT"] and chiller_consumption > 0:
             return {
                 "vrf_consumption": vrf_consumption,
                 "vrf_change": vrf_change,
@@ -675,6 +395,7 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
     
     def _check_free_cooling_potential(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Free cooling potansiyeli var mı?"""
+        s = TASARRUF["FREE_COOLING_POTENTIAL"]["sinir"]
         summary = unified_data.get("summary", {})
         
         outdoor_temp = summary.get("avg_outdoor_temp")
@@ -683,8 +404,8 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
         if outdoor_temp is None:
             return None
         
-        # Dış hava düşük (<15°C) ama soğutma hala aktif (>%30)
-        if outdoor_temp < 15 and cooling_pct > 30:
+        # Dış hava düşük ama soğutma hala aktif
+        if outdoor_temp < s["DIS_HAVA"] and cooling_pct > s["SOGUTMA_PCT"]:
             return {
                 "outdoor_temp": outdoor_temp,
                 "cooling_pct": cooling_pct
@@ -694,6 +415,7 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
     
     def _check_efficiency_index(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Enerji verimlilik indeksi düşmüş mü? Dinamik öneriler üretir."""
+        s = TASARRUF["EFFICIENCY_INDEX_DROP"]["sinir"]
         current_summary = unified_data.get("summary", {})
         previous_summary = yoy_data.get("previous_summary", {})
         
@@ -703,22 +425,22 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
         if current_index is None or previous_index is None or previous_index == 0:
             return None
         
-        # Verimlilik indeksi %10+ artmış (daha fazla kWh/°C = daha verimsiz)
+        # Verimlilik indeksi artmış (daha fazla kWh/°C = daha verimsiz)
         index_change = ((current_index - previous_index) / previous_index) * 100
         
-        if index_change > 10:
+        if index_change > s["ARTIS_PCT"]:
             # Dinamik öneri oluşturma
             advice_list = []
             
             # Kritik sorun sayısına bak
             critical_count = current_summary.get("total_critical_issues", 0) or 0
-            if critical_count > 5:
+            if critical_count > s["KRITIK_ADET"]:
                 advice_list.append(f"🔴 HVAC analizinde {critical_count} kritik sorun var. Öncelikle bunları giderin (vana/sensör arızaları).")
             
             # Chiller set değişimine bak
             cur_chiller = current_summary.get("avg_chiller_set_temp")
             prev_chiller = previous_summary.get("avg_chiller_set_temp")
-            if cur_chiller and prev_chiller and (cur_chiller < prev_chiller - 0.5):
+            if cur_chiller and prev_chiller and (cur_chiller < prev_chiller - s["SET_DUSUS"]):
                 diff = prev_chiller - cur_chiller
                 advice_list.append(f"❄️ Chiller set değeri geçen yıla göre {diff:.1f}°C düşük ({cur_chiller:.1f}°C vs {prev_chiller:.1f}°C). Yükseltmeyi deneyin.")
             
@@ -727,7 +449,7 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
             prev_hosp = previous_summary.get("total_hospital_consumption", 0) or 0
             if prev_hosp > 0:
                 hosp_change = ((cur_hosp - prev_hosp) / prev_hosp) * 100
-                if hosp_change > 15:
+                if hosp_change > s["TUKETIM_PCT"]:
                     advice_list.append(f"📈 Hastane genel tüketimi %{hosp_change:.0f} artmış. Binadaki cihaz yükü veya doluluk artmış olabilir.")
             
             # Eğer hiçbir özel sebep bulunamadıysa genel öneri
@@ -752,8 +474,9 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
 
         Hat listesi lokasyona göre (summary["hat_ortalamalari"], yol haritası R1); eski özetlerde
         yalnız avg_mas1_* / avg_mas2_* vardır. Önce soğutma, sonra ısıtma; en sıcak ile en soğuk hat
-        arasında 5 °C'den fazla fark (iki hatta eski kuralla aynı: |MAS1 - MAS2|).
+        arasında sınırdan fazla fark (iki hatta eski kuralla aynı: |MAS1 - MAS2|).
         """
+        s = TASARRUF["MAS_IMBALANCE"]["sinir"]
         summary = unified_data.get("summary", {})
         hatlar = summary.get("hat_ortalamalari")
         if not hatlar:
@@ -766,7 +489,7 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
                 continue
             en_cok, en_az = max(v for _, v in degerler), min(v for _, v in degerler)
             temp_diff = abs(en_cok - en_az)
-            if temp_diff > 5:  # 5°C'den fazla fark
+            if temp_diff > s["FARK"]:
                 return {
                     "hat_satirlari": "\n".join("🏭 %s Ortalama: %.1f°C" % (e, v) for e, v in degerler),
                     "mas1_temp": degerler[0][1],
@@ -778,6 +501,7 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
 
     def _check_water_anomaly(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
         """Su tüketim anomalisi var mı?"""
+        s = TASARRUF["WATER_CONSUMPTION_ANOMALY"]["sinir"]
         summary = unified_data.get("summary", {})
         comparisons = yoy_data.get("comparisons", {})
         
@@ -794,8 +518,8 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
         if water_consumption is None or water_consumption == 0 or water_change is None:
             return None
         
-        # Su %20+ artmış AMA soğutma %5'ten az değişmiş
-        if water_change > 20 and abs(cooling_change) < 5:
+        # Su artmış AMA soğutma pek değişmemiş
+        if water_change > s["SU_ARTIS_PCT"] and abs(cooling_change) < s["SOGUTMA_PCT"]:
             return {
                 "water_consumption": water_consumption,
                 "water_change": water_change,
@@ -803,6 +527,55 @@ Her 1°C değişim yaklaşık %3-5 {benefit} sağlar.
             }
         
         return None
+
+    # ========== GÜNLÜK KAYITTAN BAKILAN KURALLAR ==========
+
+    def rapor_mevsimsel_chiller(self, gunler) -> Optional[Dict]:
+        """Dış hava soğukken yüksek chiller yüküyle geçen günler"""
+        s = TASARRUF["MEVSIMSEL_CHILLER"]["sinir"]
+        if not {"Chiller_Load_Percent", "Dis_Hava_Sicakligi_C"} <= set(gunler.columns):
+            return None
+        gun = int(((gunler["Dis_Hava_Sicakligi_C"] < s["DIS_HAVA"])
+                   & (gunler["Chiller_Load_Percent"] > s["CHILLER_YUK"])).sum())
+        if not gun:
+            return None
+        return {"gun": gun, "dis_hava_sinir": s["DIS_HAVA"], "yuk_sinir": s["CHILLER_YUK"]}
+
+    def rapor_chiller_set_dis_hava(self, gunler) -> Optional[Dict]:
+        """Ay ortalaması chiller seti, dış havaya göre önerilen setten uzak mı?"""
+        s = TASARRUF["CHILLER_SET_DIS_HAVA"]["sinir"]
+        if not {"Dis_Hava_Sicakligi_C", "Chiller_Set_Temp_C"} <= set(gunler.columns):
+            return None
+        gunler = gunler.dropna(subset=["Dis_Hava_Sicakligi_C", "Chiller_Set_Temp_C"])
+        if gunler.empty:
+            return None
+        dis_hava, chiller_set = gunler["Dis_Hava_Sicakligi_C"].mean(), gunler["Chiller_Set_Temp_C"].mean()
+        onerilen = (s["SET_1"] if dis_hava < s["DIS_HAVA_1"] else s["SET_2"] if dis_hava < s["DIS_HAVA_2"]
+                    else s["SET_3"] if dis_hava < s["DIS_HAVA_3"] else s["SET_4"])
+        fark = chiller_set - onerilen
+        if abs(fark) < s["FARK"]:
+            return None
+        kritik = abs(fark) >= s["KRITIK_FARK"]
+        return {"dis_hava": dis_hava, "chiller_set": chiller_set, "onerilen_set": onerilen, "fark": abs(fark),
+                "yon": "düşük" if fark < 0 else "yüksek",
+                "_onem": "CRITICAL" if kritik else None, "_potansiyel": "Yüksek" if kritik else None}
+
+    def gunluk_oneriler(self, gunler) -> List[Dict]:
+        """Ayın günlük enerji kayıtlarından (DataFrame) çıkan öneriler."""
+        oneriler = []
+        for kural, kosul in GUNLUK_KOSULLAR.items():
+            t = TASARRUF.get(kural)
+            if not t or not t["etkin"] or gunler.empty:
+                continue
+            try:
+                sonuc = getattr(self, kosul)(gunler)
+                if sonuc:
+                    oneriler.append({"rule_id": kural, "name": t["ad"], "severity": sonuc.get("_onem") or t["onem"],
+                                     "savings_potential": sonuc.get("_potansiyel") or t["potansiyel"],
+                                     "message": t["mesaj"].format(**sonuc)})
+            except Exception as e:
+                print(f"Kural {kural} hatası: {e}")
+        return oneriler
 
     # ========== ANA FONKSİYONLAR ==========
     
