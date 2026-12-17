@@ -138,9 +138,9 @@ c("cloud_sync gönderir", "kojen_saat.gonder(client, lokasyon_id)" in CS)
 import yollar  # noqa: E402
 c("dosyalar yollar kaydında (veri/ ve durum/)",
   yollar.katman("veri/kojen_calisma.json") == "veri" and yollar.katman("durum/kojen_calisma_ozet.json") == "durum")
-SQL = open(os.path.join(BURASI, "..", "..", "veritabani", "degisiklikler", "010_kojen_calisma.sql"),
-           encoding="utf-8").read()
-c("010 tablosu gönderilen sütunlarla aynı",
+SQL = "".join(open(os.path.join(BURASI, "..", "..", "veritabani", "degisiklikler", x), encoding="utf-8").read()
+              for x in ("010_kojen_calisma.sql", "015_kojen_calisma_hesaplanan.sql"))
+c("010 + 015 tablosu gönderilen sütunlarla aynı",
   all(k in SQL for k in r1) and "PRIMARY KEY (lokasyon_id, tarih, kojen)" in SQL)
 # Kojen listesi yalnız "uretim" türü (14.12.2026): "kontrol" sayaçları da "uretim": True taşır
 _liste = [{"name": "KOJEN-1", "uretim": True, "tur": "uretim"},
@@ -165,6 +165,135 @@ c("sayaç tanımından gelen liste: yalnız KOJEN-1 kojen",
   canli_guc.kojen_adlari(_an, _tmp) == {"KOJEN-1"}, _an)
 c("ekrana çıkmaz: Synergy/Synapse kodunda kullanılmıyor",
   "kojen_saat" not in open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read())
+
+# 7) Boşluk doldurma (17.12.2026): program dursa da sayaç endeksi ilerler
+import struct  # noqa: E402
+
+AD = {"KOJEN-1"}
+
+
+class Saha:
+    """Gerçek güç eğrisi + sayaç (endeks float32, canlı okumada 8 turda bir okunur)."""
+
+    def __init__(self, guc, bas, taban=23790984.0):
+        self.guc, self.t, self.kwh = guc, bas, taban
+        self.dir = tempfile.mkdtemp(prefix="kojen_bosluk_")
+        self.s, self.n = None, 0
+
+    def baslat(self):
+        self.s, self.n = KS.Sayac(base_dir=self.dir, esik_kw=50), 0      # program yeniden açıldı
+
+    def ilerle(self, son, acik=True, okunur=True, endeks=True):
+        while self.t < son:
+            if acik:
+                self.n += 1
+                kw = self.guc(self.t) if okunur else None
+                kwh = struct.unpack("f", struct.pack("f", self.kwh))[0] if endeks and okunur and self.n % 8 == 1 else None
+                self.s.isle([{"cihaz": "KOJEN-1", "kw": kw, "kwh": kwh}], AD, self.t)
+            self.kwh += self.guc(self.t) * 15 / 3600.0
+            self.t += timedelta(seconds=15)
+
+    def gun(self, tarih):
+        k = self.s.veri["gunler"].get(tarih, {}).get("kojenler", {}).get("KOJEN-1", {})
+        return {a: round(k.get(a, 0) / 3600.0, 2) for a in ("calisan_sn", "olculen_sn", "dolan_sn", "dolan_calisan_sn")}
+
+
+def gece(guc):
+    """6 Aralık 23:26'da duran, 7 Aralık 07:46'da açılan program (Maslak'taki gerçek olay)."""
+    h = Saha(guc, datetime(2026, 12, 6, 20, 0))
+    h.baslat()
+    h.ilerle(datetime(2026, 12, 6, 23, 26))
+    h.ilerle(datetime(2026, 12, 7, 7, 46), acik=False)
+    h.baslat()
+    h.ilerle(datetime(2026, 12, 7, 12, 0))
+    return h
+
+
+h = gece(lambda z: 680.0)
+g6, g7 = h.gun("2026-12-06"), h.gun("2026-12-07")
+c("gece durdu, kojen hep çalıştı → boşluk tam çalışma, güne bölünür",
+  abs(g6["dolan_calisan_sn"] - 0.57) < 0.04 and abs(g7["dolan_calisan_sn"] - 7.77) < 0.03, (g6, g7))
+c("ölçülen + doldurulan = geçen süre (12 saat)", abs(g7["olculen_sn"] + g7["dolan_sn"] - 12.0) < 0.02, g7)
+c("ölçülen değere karışmaz", abs(g7["calisan_sn"] - 4.23) < 0.03, g7)
+
+h = gece(lambda z: 12.4)
+g7 = h.gun("2026-12-07")
+c("gece durdu, kojen hep kapalıydı (12 kW bekleme) → doldurulur, çalışma 0",
+  g7["dolan_calisan_sn"] == 0 and abs(g7["dolan_sn"] - 7.77) < 0.03, g7)
+
+h = gece(lambda z: 560.0 + 120.0 * (z.hour % 3) / 2)
+c("yük oynasa da (560-680 kW) hep çalıştı → tam", abs(h.gun("2026-12-07")["dolan_calisan_sn"] - 7.77) < 0.03,
+  h.gun("2026-12-07"))
+
+h = gece(lambda z: 680.0 if z < datetime(2026, 12, 7, 2, 0) else 12.0)
+g6, g7 = h.gun("2026-12-06"), h.gun("2026-12-07")
+c("02:00'de durmuş → 2 saat, çalışma boşluğun başına yazılır",
+  abs(g6["dolan_calisan_sn"] - 0.57) < 0.04 and abs(g7["dolan_calisan_sn"] - 2.0) < 0.1, (g6, g7))
+
+h = gece(lambda z: 680.0 if z >= datetime(2026, 12, 7, 5, 0) else 12.0)
+g6, g7 = h.gun("2026-12-06"), h.gun("2026-12-07")
+c("05:00'te başlamış → 2,77 saat, sona yazılır (önceki gün 0)",
+  g6["dolan_calisan_sn"] == 0 and abs(g7["dolan_calisan_sn"] - 2.77) < 0.1, (g6, g7))
+
+h = gece(lambda z: 12.0 if datetime(2026, 12, 7, 1, 0) <= z < datetime(2026, 12, 7, 4, 0) else 680.0)
+top = h.gun("2026-12-06")["dolan_calisan_sn"] + h.gun("2026-12-07")["dolan_calisan_sn"]
+c("gece 3 saat durup yeniden başlamış → 5,33 saat", abs(top - 5.33) < 0.1, top)
+
+h = Saha(lambda z: 12.0 if datetime(2026, 12, 7, 3, 0) <= z < datetime(2026, 12, 7, 3, 40) else 681.0,
+         datetime(2026, 12, 5, 0, 0))
+h.baslat()
+h.ilerle(datetime(2026, 12, 6, 23, 26))
+h.ilerle(datetime(2026, 12, 7, 7, 46), acik=False)
+h.baslat()
+h.ilerle(datetime(2026, 12, 7, 8, 0))
+top = h.gun("2026-12-06")["dolan_calisan_sn"] + h.gun("2026-12-07")["dolan_calisan_sn"]
+c("sabit yükte çalışan kojenin 40 dk'lık duruşu da yakalanır (7,67 saat)", abs(top - 7.67) < 0.1, top)
+
+h = Saha(lambda z: 680.0, datetime(2026, 12, 9, 8, 0))
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 9, 0))
+h.ilerle(datetime(2026, 12, 9, 12, 0), okunur=False)
+h.ilerle(datetime(2026, 12, 9, 13, 0))
+g = h.gun("2026-12-09")
+c("program açık, sayaç 3 saat cevap vermedi → doldurulur", abs(g["dolan_calisan_sn"] - 3.0) < 0.03
+  and abs(g["calisan_sn"] - 2.0) < 0.03, g)
+
+h = Saha(lambda z: 680.0, datetime(2026, 12, 9, 8, 0))
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 9, 0))
+h.ilerle(datetime(2026, 12, 9, 9, 2), acik=False)
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 10, 0), endeks=False)
+g = h.gun("2026-12-09")
+c("yama sonrası 2 dk yeniden başlatma → endekssiz de kapanır (durum aynı)",
+  0.03 <= g["dolan_calisan_sn"] <= 0.06 and abs(g["olculen_sn"] + g["dolan_sn"] - 2.0) < 0.02, g)
+
+h = Saha(lambda z: 680.0, datetime(2026, 12, 9, 8, 0))
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 9, 0))
+h.ilerle(datetime(2026, 12, 9, 12, 0), acik=False)
+h.kwh = 100.0                                            # sayaç değişti / sıfırlandı
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 13, 0))
+c("sayaç sıfırlandı → boşluk boş kalır, uydurulmaz", h.gun("2026-12-09")["dolan_sn"] == 0, h.gun("2026-12-09"))
+h.ilerle(datetime(2026, 12, 9, 14, 0), acik=False)
+h.baslat()
+h.ilerle(datetime(2026, 12, 9, 15, 0))
+c("sıfırlamadan sonraki boşluk yeni endeksle dolar", abs(h.gun("2026-12-09")["dolan_calisan_sn"] - 1.0) < 0.03,
+  h.gun("2026-12-09"))
+
+d8 = tempfile.mkdtemp()
+os.makedirs(os.path.join(d8, "veri"))
+with open(os.path.join(d8, "veri", "kojen_calisma.json"), "w", encoding="utf-8") as f:
+    json.dump({"gunler": {"2026-12-16": {"esik_kw": 50, "kojenler": {"KOJEN-1": {"calisan_sn": 3600, "olculen_sn": 7200}}}}}, f)
+eski = KS.Sayac(base_dir=d8, esik_kw=50)
+for i in range(9):
+    eski.isle([{"cihaz": "KOJEN-1", "kw": 700, "kwh": 5000.0}], AD, datetime(2026, 12, 17, 9, 0, 0) + timedelta(seconds=15 * i))
+c("eski sürümün dosyasıyla açılır, geçmiş değişmez",
+  eski.veri["gunler"]["2026-12-16"]["kojenler"]["KOJEN-1"] == {"calisan_sn": 3600, "olculen_sn": 7200})
+r = KS.satirlar("maslak", d8)["2026-12-16"]
+c("doldurma yoksa gönderim izi eski sürümle aynı (geçmiş yeniden gitmez)", KS._iz(r) ==
+  __import__("hashlib").sha1(json.dumps([("KOJEN-1", 1.0, 2.0, 50)]).encode()).hexdigest()[:16], r)
 
 print("\n%d/%d PASS" % (gecti, gecti + basarisiz))
 sys.exit(1 if basarisiz else 0)
