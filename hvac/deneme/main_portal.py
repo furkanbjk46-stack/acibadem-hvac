@@ -448,7 +448,7 @@ INSTRUCTION_GUIDE = {
         "severity": "CRITICAL",
         "score": 9.0,
         "title": "Üfleme Soğutmuyor",
-        "description": "Soğutma modunda üfleme sıcaklığı (SAT) hedefin belirgin üstünde. AHU tetiği: SAT > 18°C + tolerans ve ilgili vana ≥%70 açık. Sistem soğutma yapamıyor.",
+        "description": "Soğutma modunda üfleme sıcaklığı (SAT) hedefin belirgin üstünde. AHU tetiği: SAT > soğutma üst sınırı (varsayılan 18°C) + tolerans ve soğutma vanası en az tam açık eşiğinde (varsayılan %90). Sistem soğutma yapamıyor.",
         "steps": [
             "Üfleme sıcaklığını kontrol edin - oda sıcaklığından düşük olmalı",
             "Soğutma vanası açık mı kontrol edin",
@@ -471,7 +471,7 @@ INSTRUCTION_GUIDE = {
         "severity": "CRITICAL",
         "score": 9.0,
         "title": "Üfleme Isıtmıyor",
-        "description": "Isıtma modunda üfleme sıcaklığı (SAT) hedefin belirgin altında. AHU tetiği: SAT < 28°C − tolerans ve ilgili vana ≥%70 açık. Sistem ısıtma yapamıyor.",
+        "description": "Isıtma modunda üfleme sıcaklığı (SAT) hedefin belirgin altında. AHU tetiği: SAT < ısıtma alt sınırı (varsayılan 27°C) − tolerans ve ısıtma vanası en az tam açık eşiğinde (varsayılan %90). Sistem ısıtma yapamıyor.",
         "steps": [
             "Üfleme sıcaklığını kontrol edin - oda sıcaklığından yüksek olmalı",
             "Isıtma vanası açık mı kontrol edin",
@@ -784,7 +784,7 @@ INSTRUCTION_GUIDE = {
         "severity": "WARNING",
         "score": 5.0,
         "title": "SAT Uyarısı",
-        "description": "Üfleme sıcaklığı ideal aralığın dışında. AHU'da tipik bağlam: vana orta seviyede (vana analiz eşiği ile %69 arası) iken SAT bant dışı — vana artmaya devam ederse kritikleşir (SOĞUTMUYOR/ISITMIYOR öncesi erken uyarı).",
+        "description": "Üfleme sıcaklığı ideal aralığın dışında. AHU'da tipik bağlam: vana orta seviyede (vana analiz eşiği ile tam açık eşiği arası; varsayılan %30–%90) iken SAT bant dışı — vana artmaya devam ederse kritikleşir (SOĞUTMUYOR/ISITMIYOR öncesi erken uyarı).",
         "steps": [
             "SAT setpoint'ini kontrol edin",
             "Vana açıklığını kontrol edin",
