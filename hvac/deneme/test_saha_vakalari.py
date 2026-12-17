@@ -195,6 +195,17 @@ _cagri.clear()
 ac.ahu_verileri_oku(_nok)
 c("sürekli cevapsız nokta turu uzatmaz (tekrar denenmez)", _cagri.count(2) == 1, _cagri)
 
+# 14) Yalnız emiş okunamıyor: üfleme iyi de olsa kötü de olsa uyarıdır, kritik değil
+for ad, sat, cv, hv in (("soğutma, üfleme iyi", 17.0, 100, 0), ("soğutma, üfleme kötü", 26.0, 100, 0),
+                        ("ısıtma, üfleme iyi", 29.0, 0, 100), ("ısıtma, üfleme kötü", 18.0, 0, 100)):
+    r = tek("E" + ad, sat, None, 22.0, cv, hv)
+    c("emiş yok (%s) → UYARI" % ad, r["Rule"] == "VERI_EKSIK" and r["Severity"] == "WARNING" and float(r["Score"]) < 7.0,
+      (r["Rule"], r["Severity"], r["Score"]))
+r = tek("E5", 18.0, None, 22.0, 60, 60)
+c("emiş yokken de iki vana birden açıksa kritik", r["Rule"] == "SIMUL_HEAT_COOL", (r["Rule"], r["Severity"]))
+r = tek("E6", 26.0, None, 22.0, 100, 60)
+c("emiş yok + üfleme kötü + iki vana açık → kritik", r["Rule"] == "SIMUL_HEAT_COOL", (r["Rule"], r["Severity"]))
+
 gecen = sum(1 for _, k, _ in T if k)
 for ad, k, d in T:
     print(("PASS " if k else "FAIL ") + ad + ("" if k else "   [%s]" % (d,)))

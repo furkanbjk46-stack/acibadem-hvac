@@ -186,10 +186,14 @@ for _i in range(_ADET):
         p = prof(mode="COOLING", sat=_ret + _rt(1.5, 8), ret=_ret, setp=_ret,
                  cv=_rt(0.5, 69), hv=0, start=1, basinc=450)
     elif _senaryo == "sogutmuyor":                # vana TAM açık (≥%90) ama soğutmuyor
-        p = prof(mode="COOLING", sat=_ret + _rt(0.5, 6), ret=_ret, setp=_ret,
+        _ust = float(mp.CONFIG["SAT_COOLING_MAX"]) + float(mp.CONFIG["SAT_TOLERANS"])
+        p = prof(mode="COOLING", sat=round(max(_ret, _ust) + _rt(0.5, 6), 1), ret=_ret, setp=_ret,
                  cv=_rt(90, 100), hv=0, start=1, basinc=450)
     else:                                         # vana TAM açık (≥%90) ama ısıtmıyor
-        p = prof(mode="HEATING", sat=_ret - _rt(0.5, 6), ret=_ret, setp=_ret,
+        # Üfleme hem emişten soğuk hem lokasyonun alt sınırının (− tolerans) altında olmalı:
+        # sınırın üstündeki üfleme "ısıtmıyor" değildir, düşük ΔT uyarısıdır.
+        _alt = float(mp.CONFIG["SAT_HEATING_MIN"]) - float(mp.CONFIG["SAT_TOLERANS"])
+        p = prof(mode="HEATING", sat=round(min(_ret, _alt) - _rt(0.5, 6), 1), ret=_ret, setp=_ret,
                  cv=0, hv=_rt(90, 100), start=1, basinc=450)
     _sayim[_senaryo] += 1
     _r = kural(p)

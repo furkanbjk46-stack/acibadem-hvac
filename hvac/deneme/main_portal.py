@@ -2555,6 +2555,18 @@ class HVACAnalyzer:
                                  + ": iç ortam dönüş havası bu değerde olamaz. Emiş sensörünü ve bağlı "
                                    "olduğu noktayı kontrol edin; emişe dayanan teşhis üretilmedi.")
                 result.score = 5.0
+        elif delta_t is None and sat is not None and profile.temperatures.return_ is None and self._cihaz_calisiyor(profile):
+            # Üfleme geliyor, yalnız emiş yok: santral kör değil, teşhis doğrulanamıyor → UYARI. Eskiden
+            # üfleme iyiyken KRİTİK, kötüyken UYARI yazılıyordu (17.12.2026, öz test G1).
+            _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
+            result.status = "MISSING_DATA"
+            result.band = "N/A"
+            result.rule = "VERI_EKSIK"
+            result.action = "UYARI: Veri Eksik — Emiş Sıcaklığı Okunamıyor"
+            result.reason = (f"Üfleme {sat:.1f}°C okunuyor ama emiş verisi gelmiyor; hava ΔT hesaplanamadı. "
+                             "Emiş noktasını (BACnet adresi) kontrol edin.")
+            result.severity = _ig_ve.get("severity", "WARNING")
+            result.score = _ig_ve.get("score", 5.0)
         elif delta_t is None:
             result.status = "MISSING_DATA"
             result.band = "N/A"
@@ -2898,7 +2910,13 @@ class HVACAnalyzer:
         # NOT_COOLING / NOT_HEATING / TERS_DT / VERI_EKSIK — özel durum tarafından ezilmez
         # İstisna: SIMUL_HEAT_COOL, TERS_DT'nin kök nedenidir (ısıtma+soğutma birlikte) — o kazanır.
         # TALEP_DISI de öyle: ısıtma vanası açıksa üflemenin sıcak olması "ters" değil, gereksiz ısıtmadır.
-        if special["rule"] and (result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT", "VERI_EKSIK")
+        # VERI_EKSIK'i de emişe dayanmayan KRİTİK bulgu ezer (iki vana birden açık gibi); üfleme kötü
+        # ama doğrulanamıyorsa ("NO DATA") yalnız iki vananın birden açık olması ezer.
+        _ve_ezer = (result.rule == "VERI_EKSIK"
+                    and (special["rule"] == "SIMUL_HEAT_COOL"
+                         or (result.sat_status != "NO DATA"
+                             and INSTRUCTION_GUIDE.get(special["rule"], {}).get("severity") == "CRITICAL")))
+        if special["rule"] and (result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT", "VERI_EKSIK") or _ve_ezer
                                 or (result.rule == "TERS_DT" and special["rule"] in ("SIMUL_HEAT_COOL", "TALEP_DISI"))):
             result.action = special["action"]
             result.reason = special["reason"]

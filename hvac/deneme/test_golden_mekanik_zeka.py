@@ -59,7 +59,7 @@ def _kart(ad):
 # ═══════════════ GOLDEN VAKALAR ═══════════════
 
 def test_G1_eksik_emis_not_cooling_uretmez():
-    """G1: üfleme hedef üstü, emiş YOK, vana %100 → NOT_COOLING DEĞİL; VERI_EKSIK."""
+    """G1: emiş YOK, vana %100 → NOT_COOLING DEĞİL; VERI_EKSIK."""
     r = _analiz(_prof(name="G1", sat=20.0, ret=None, setp=22.0, cv=100))
     assert r.rule != "NOT_COOLING", f"G1: NOT_COOLING üretilmemeli (rule={r.rule})"
     assert r.rule == "VERI_EKSIK" and r.severity == "WARNING", f"G1: VERI_EKSIK bekleniyordu ({r.rule}/{r.severity})"
