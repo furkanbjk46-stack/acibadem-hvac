@@ -40,6 +40,7 @@ TESTLER = [
     ("test_saha_vakalari.py", []),
     ("test_kural_tutarliligi.py", []),
     ("test_mod_cozumu.py", []),
+    ("test_kosul_motoru.py", []),
     ("test_kural_onceligi.py", ["400"]),
     ("test_degismez_kurallar.py", ["800"]),
 ]

@@ -973,17 +973,33 @@
         #mzSvg path.a { stroke: #0d9488; stroke-width: 2.2; opacity: 1; filter: drop-shadow(0 0 4px rgba(13,148,136,.25)); }
         .mz-kol { position: relative; z-index: 1; min-width: 0; min-height: 0; max-height: 100%; }
         .mz-kure-kol { display: flex; flex-direction: column; align-items: center; }
+        /* Ortalama skor rengi: Kritik ≥ 6,5 · Uyarı 4–6,4 · Optimal < 4 (renkler .mz-nk ile aynı) */
+        .mz-kure { --mz-r: #10b981; --mz-r1: rgba(16,185,129,.16); --mz-r2: rgba(16,185,129,.24); --mz-r3: rgba(16,185,129,.42); --mz-hiz: 1.6s; }
+        .mz-kure.uyari { --mz-r: #f59e0b; --mz-r1: rgba(245,158,11,.16); --mz-r2: rgba(245,158,11,.26); --mz-r3: rgba(245,158,11,.5); --mz-hiz: 1.2s; }
+        .mz-kure.kritik { --mz-r: #d03b3b; --mz-r1: rgba(208,59,59,.16); --mz-r2: rgba(208,59,59,.26); --mz-r3: rgba(208,59,59,.55); --mz-hiz: .85s; }
+        .mz-kure.bos { --mz-r: #94a3b8; --mz-r1: rgba(148,163,184,.16); --mz-r2: rgba(148,163,184,.2); --mz-r3: rgba(148,163,184,.4); }
         .mz-kure { --cap: clamp(176px, 33vh, 248px); width: var(--cap); height: var(--cap); padding: 0; flex-shrink: 0; border-radius: 50%; background: rgba(255,255,255,.58); border: 1px solid var(--y-cizgi); color: inherit;
             box-shadow: 0 22px 54px -18px rgba(15,23,42,.14), 0 0 0 14px rgba(255,255,255,.25); display: flex; align-items: center; justify-content: center; transition: transform .25s; }
         .mz-kure:hover { transform: translateY(-2px); }
         .mz-kure-ic { width: 84%; height: 84%; border-radius: 50%; background: rgba(255,255,255,.92); border: 1px solid var(--y-cizgi); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-            box-shadow: inset 0 0 28px rgba(16,185,129,.24), 0 0 36px rgba(16,185,129,.24); }
+            box-shadow: inset 0 0 28px var(--mz-r2), 0 0 36px var(--mz-r2); transition: box-shadow .6s; }
         .mz-k1 { font-size: 9px; font-weight: 700; letter-spacing: .08em; color: var(--y-ikinci); }
         .mz-k2 { font-size: 8px; font-weight: 600; letter-spacing: .04em; color: var(--y-yesil-koyu); margin: 2px 0 11px; }
         .mz-amblem { position: relative; width: 50px; height: 50px; border-radius: 15px; display: flex; align-items: center; justify-content: center; background: linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #0f292e 100%);
-            box-shadow: 0 10px 24px -6px rgba(15,23,42,.45), 0 0 0 5px rgba(16,185,129,.16); }
-        .mz-amblem i { position: absolute; inset: -7px; border-radius: 20px; border: 1.5px solid rgba(16,185,129,.42); animation: mzNabiz 3s ease-in-out infinite; }
-        @keyframes mzNabiz { 0%, 100% { opacity: .4; transform: scale(1); } 50% { opacity: .9; transform: scale(1.04); } }
+            box-shadow: 0 10px 24px -6px rgba(15,23,42,.45), 0 0 0 5px var(--mz-r1); transition: box-shadow .6s; }
+        .mz-amblem i { position: absolute; inset: -7px; border-radius: 20px; border: 1.5px solid var(--mz-r3); animation: mzNabiz var(--mz-hiz) ease-out infinite; }
+        /* Kalp atışı: çift vuruş (lub-dub), sonra dinlenme */
+        @keyframes mzNabiz { 0% { opacity: .35; transform: scale(1); } 12% { opacity: 1; transform: scale(1.07); } 24% { opacity: .5; transform: scale(1.01); }
+            36% { opacity: .9; transform: scale(1.05); } 60%, 100% { opacity: .35; transform: scale(1); } }
+        /* EKG izi: soluk çizgi sabit, parlak parça monitördeki gibi soldan sağa akar */
+        .mz-ekg { overflow: visible; }
+        .mz-ekg .iz { stroke: var(--mz-r); opacity: .22; transition: stroke .6s; }
+        .mz-ekg .akis { stroke: var(--mz-r); stroke-dasharray: 34 100; stroke-dashoffset: 34; animation: mzEkg var(--mz-hiz) linear infinite;
+            filter: drop-shadow(0 0 2px var(--mz-r)); transition: stroke .6s; }
+        .mz-ekg .uc { fill: #fff; offset-path: path("M1 13h5l1.5-2 1.5 2h1.5l1.5-9 2 16 1.5-7h2l1.5-1.5 1.5 1.5h3"); animation: mzEkgUc var(--mz-hiz) linear infinite; filter: drop-shadow(0 0 2px var(--mz-r)); }
+        @keyframes mzEkg { from { stroke-dashoffset: 34; } to { stroke-dashoffset: -100; } }
+        @keyframes mzEkgUc { from { offset-distance: 0%; opacity: 1; } 92% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { .mz-amblem i, .mz-ekg .akis, .mz-ekg .uc { animation: none; } .mz-ekg .akis { stroke-dasharray: none; } .mz-ekg .uc { display: none; } }
         .mz-k3 { margin-top: 11px; line-height: 1; } .mz-k3 b { font-size: 23px; font-weight: 800; letter-spacing: -.02em; } .mz-k3 span { font-size: 12px; font-weight: 600; color: var(--y-soluk); }
         .mz-sayilar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 236px; margin-top: 26px; }
         .mz-say { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(255,255,255,.88); border: 1px solid var(--y-cizgi); border-radius: 11px; padding: 5px 10px; font-size: 11px; font-weight: 600; color: var(--y-ikinci); }
@@ -1218,7 +1234,7 @@
                             <span class="mz-kure-ic">
                                 <span class="mz-k1">ORTALAMA RİSK SKORU</span>
                                 <span class="mz-k2">0–3 OPTİMAL · 7–10 KRİTİK</span>
-                                <span class="mz-amblem"><i></i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+                                <span class="mz-amblem"><i></i><svg class="mz-ekg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="iz" pathLength="100" d="M1 13h5l1.5-2 1.5 2h1.5l1.5-9 2 16 1.5-7h2l1.5-1.5 1.5 1.5h3"/><path class="akis" pathLength="100" d="M1 13h5l1.5-2 1.5 2h1.5l1.5-9 2 16 1.5-7h2l1.5-1.5 1.5 1.5h3"/><circle class="uc" r="1.3"/></svg></span>
                                 <span class="mz-k3"><b id="mzOrtSkor">—</b> <span>/ 10</span></span>
                             </span>
                         </button>
@@ -3024,12 +3040,25 @@
         }
 
         const mzOrt = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
-        // Ortalama skora analiz dışı satırlar katılmaz (skorları 0'dır, ortalamayı olduğundan iyi gösterirdi)
+        // Ortalama skora analiz dışı satırlar katılmaz (skorları 0'dır, ortalamayı olduğundan iyi gösterirdi).
+        // Sunucudaki eşi: monthly_report/hvac_history.py ortalama_skor — ikisi aynı kalmalı.
         const mzSkorlar = satirlar => satirlar.filter(r => !mzAnalizDisi(r)).map(r => parseFloat(r.Score)).filter(s => !isNaN(s));
+
+        // Ortalama skor rengi ekranda görünen (1 haneye yuvarlanmış) değere göre:
+        // 6,5 ve üstü Kritik · 4,0–6,4 Uyarı · 3,9 ve altı Optimal; skor yoksa gri.
+        function mzKureRengi(ort) {
+            const k = _mz('mzKure');
+            if (!k) return;
+            const y = ort == null || isNaN(ort) ? null : Math.round(ort * 10) / 10;
+            k.classList.remove('kritik', 'uyari', 'optimal', 'bos');
+            k.classList.add(y == null ? 'bos' : y >= 6.5 ? 'kritik' : y >= 4 ? 'uyari' : 'optimal');
+        }
 
         function mzCiz() {
             const gruplar = mzGruplar();
-            _mz('mzOrtSkor').textContent = mzSayi(mzOrt(mzSkorlar(currentResults)), 1);
+            const _ort = mzOrt(mzSkorlar(currentResults));
+            _mz('mzOrtSkor').textContent = mzSayi(_ort, 1);
+            mzKureRengi(_ort);
             _mz('mzTabloSay').textContent = currentResults.filter(mzSuzgec).length + ' kayıt';
             document.querySelectorAll('.mz-say').forEach(b => b.classList.toggle('acik', b.dataset.filter === currentFilter));
 

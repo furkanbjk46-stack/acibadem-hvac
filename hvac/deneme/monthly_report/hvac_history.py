@@ -17,6 +17,32 @@ warnings.filterwarnings('ignore', category=FutureWarning, message='.*DataFrame c
 
 
 # HVAC analiz geçmişi dosyası — __file__ bazlı mutlak yol (CWD bağımsız)
+def analiz_disi_mi(r: Dict) -> bool:
+    """Ortalama skora katılmayan satır: atlanan, bekleme, bakım, sensör arızası, fan basmıyor.
+    Skorları 0'dır; katılsalar ortalamayı olduğundan iyi gösterirlerdi.
+    Ekrandaki eşi: static/index.html mzAnalizDisi — ikisi aynı kalmalı."""
+    kural = str(r.get("Rule") or "")
+    durum = str(r.get("Status") or "")
+    return (kural.startswith("SKIP") or kural in ("FAN_BASMIYOR", "SENSOR_FAULT")
+            or durum in ("ANALIZ_DISI", "STANDBY", "MAINTENANCE", "SENSOR_FAULT")
+            or str(r.get("Atlama Nedeni") or "") != "")
+
+
+def ortalama_skor(results: List[Dict]) -> Optional[float]:
+    """Analiz edilen satırların ortalama risk skoru (ekrandaki 'Ortalama Risk Skoru' ile aynı)."""
+    skorlar = []
+    for r in results or []:
+        if analiz_disi_mi(r):
+            continue
+        try:
+            s = float(r.get("Score"))
+        except (TypeError, ValueError):
+            continue
+        if s == s:   # NaN değil
+            skorlar.append(s)
+    return sum(skorlar) / len(skorlar) if skorlar else None
+
+
 HVAC_HISTORY_FILE = yollar.yol("hvac_analysis_history.csv", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -52,6 +78,7 @@ class HVACHistoryManager:
         "AHU_Ort_Isitma_Vana",    # Sadece AHU'ların ort. ısıtma vana %
         "AHU_Sogutma_Kapasite",   # YETERLI / DIKKAT / YETERSIZ
         "AHU_Isitma_Kapasite",    # YETERLI / DIKKAT / YETERSIZ
+        "Ort_Skor",               # analiz edilen satırların ortalama risk skoru (22.12.2026)
     ]
     
     def __init__(self, history_file: str = None):
@@ -100,6 +127,10 @@ class HVACHistoryManager:
             # Yeni satır ekle
             new_row = pd.DataFrame([summary])
             if not df.empty:
+                # Sonradan eklenen sütunlar (ör. Ort_Skor) eski dosyada da açılır
+                for kol in new_row.columns:
+                    if kol not in df.columns:
+                        df[kol] = None
                 new_row = new_row.reindex(columns=df.columns)
             df = pd.concat([df, new_row], ignore_index=True)
             
@@ -283,6 +314,8 @@ class HVACHistoryManager:
             "AHU_Ort_Isitma_Vana": round(ahu_avg_heating, 1) if ahu_avg_heating is not None else None,
             "AHU_Sogutma_Kapasite": ahu_cooling_capacity,
             "AHU_Isitma_Kapasite": ahu_heating_capacity,
+            "Ort_Skor": (round(ortalama_skor(results), 2)
+                         if ortalama_skor(results) is not None else None),
         }
     
     def get_history_for_month(self, year: int, month: int) -> pd.DataFrame:

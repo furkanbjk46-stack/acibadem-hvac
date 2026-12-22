@@ -156,7 +156,7 @@ KURALLAR = {'SIMUL_HEAT_COOL': {'severity': 'CRITICAL',
                   'score': 7.0,
                   'title': 'Soğutma Etkisi Düşük',
                   'description': 'Soğutma vanası çok açık (≥90%) ama üfleme havası sıcak (approach >10°C).',
-                  'steps': ["AHU SAT setpoint'i düşürün (örn. 12-14°C)",
+                  'steps': ["AHU SAT setpoint'i düşürün (örn. 15-16°C; soğutmada üfleme alt sınırı 15°C)",
                             "Kolektör/Transfer gidiş setpoint'i düşürün",
                             "Chiller setpoint'i düşürün (örn. 6-7°C)",
                             'Chiller çalışıyor mu ve hedef sıcaklıkta mı kontrol edin',
@@ -1071,6 +1071,106 @@ VERI_UYARI = {'GUNLUK_ARTIS_KRITIK': {'etkin': True,
                 'onem': 'WARNING',
                 'sinir': {'GUN': 5, 'TUTMAYAN_GUN': 3, 'PAY': 30}}}
 
+# Santral ve chiller özel kurallarının koşulları (kosul_motoru.py); sıraya göre ilk tutan kazanır
+KOSUL_TABLOSU = {'10': {'kural': 'SIMUL_HEAT_COOL',
+        'ekipman': 'AHU',
+        'mod': 'Tümü',
+        'eylem': 'KRİTİK: Isıtma ve Soğutma Aynı Anda Açık',
+        'neden': 'Soğutma ({sogutma_vanasi:.0f}%) ve ısıtma ({isitma_vanasi:.0f}%) vanaları aynı anda açık (Eşik: '
+                 '%{VALVE_SIMUL_THRESHOLD:g})',
+        'kosullar': [['sogutma_vanasi', '>=', 'VALVE_SIMUL_THRESHOLD'],
+                     ['isitma_vanasi', '>=', 'VALVE_SIMUL_THRESHOLD']]},
+ '20': {'kural': 'COOL_EFF_LOW',
+        'ekipman': 'AHU',
+        'mod': 'Soğutma',
+        'eylem': 'KRİTİK: Soğutma Etkisi Düşük (Üfleme Sıcak)',
+        'neden': 'Cool valve yüksek (%{sogutma_vanasi:.0f}) ama üfleme {serpantin_cikisi:.1f}°C. Giren su '
+                 '{su_girisi:.1f}°C → Approach {yaklasim:.1f}°C (limit ~{APPROACH_MAX:.1f}°C). Setpoint zinciri: AHU '
+                 'SAT setpoint ↓ → Kolektör/Transfer gidiş seti ↓ → Chiller seti ↓.',
+        'kosullar': [['ufleme_guvenilir', '=', 1.0],
+                     ['sogutma_vanasi', '>=', 'HIGH_VALVE_THRESHOLD'],
+                     ['yaklasim', '>', 'APPROACH_MAX']]},
+ '30': {'kural': 'AIR_DT_LOW_COOL',
+        'ekipman': 'AHU',
+        'mod': 'Soğutma',
+        'eylem': 'UYARI: Soğutma Etkisi Zayıf (Hava ΔT düşük)',
+        'neden': 'Cool valve yüksek (%{sogutma_vanasi:.0f}) ama hava ΔT düşük ({hava_dt:.1f}°C). Return {emis:.1f}°C '
+                 '→ Supply {serpantin_cikisi:.1f}°C. Önce AHU SAT setpoint ve sensörleri doğrula; sonra su tarafı '
+                 'setpoint zincirini kontrol et.',
+        'kosullar': [['ufleme_guvenilir', '=', 1.0],
+                     ['emis_guvenilir', '=', 1.0],
+                     ['sogutma_vanasi', '>=', 'HIGH_VALVE_THRESHOLD'],
+                     ['hava_dt', '<', 'HAVA_DT_DUSUK'],
+                     ['serpantin_cikisi', 'dolu', ''],
+                     ['emis', 'dolu', '']]},
+ '40': {'kural': 'HEAT_EFF_LOW',
+        'ekipman': 'AHU',
+        'mod': 'Isıtma',
+        'eylem': 'KRİTİK: Isıtma Etkisi Düşük (Üfleme Soğuk)',
+        'neden': 'Heat valve yüksek (%{isitma_vanasi:.0f}) ama üfleme {serpantin_cikisi:.1f}°C '
+                 '(<{ufleme_isitma_alt_siniri:g}°C = alt sınır {ufleme_isitma_siniri:g}°C − tolerans). Setpoint '
+                 'zinciri: AHU SAT setpoint ↑ → Kolektör/Transfer gidiş seti ↑ → Kazan seti ↑.',
+        'kosullar': [['ufleme_guvenilir', '=', 1.0],
+                     ['emis_inandirici', '=', 1.0],
+                     ['isitma_vanasi', '>=', 'HIGH_VALVE_THRESHOLD'],
+                     ['serpantin_cikisi', '<', 'ufleme_isitma_alt_siniri']]},
+ '50': {'kural': 'CHILLER_BYPASS',
+        'ekipman': 'Chiller',
+        'mod': 'Tümü',
+        'eylem': 'KRİTİK: Chiller Bypass / Arıza',
+        'neden': 'ΔT çok düşük ({su_dt:.1f}°C). Bypass açık veya kompresör yük almıyor.',
+        'kosullar': [['su_dt', '<', 'CHILLER_BYPASS_DT']]},
+ '60': {'kural': 'CHILLER_LOW_DT',
+        'ekipman': 'Chiller',
+        'mod': 'Tümü',
+        'eylem': 'Düşük ΔT Sendromu (Chiller)',
+        'neden': 'Chiller ΔT düşük ({su_dt:.1f}°C). Hedef ~{TARGET_DT_CHILLER:.1f}°C.',
+        'kosullar': [['su_dt', '<', 'CHILLER_LOW_DT_THRESHOLD']]},
+ '70': {'kural': 'COMFORT_CAPACITY_FAULT',
+        'ekipman': 'AHU',
+        'mod': 'Tümü',
+        'eylem': 'UYARI: Konfor Sağlanamıyor — Kapasite Yetersiz',
+        'neden': 'Oda-Setpoint sapması {sapma:.1f}°C, vana %{mod_vanasi:.0f} (tam açık). Santral kapasitesi '
+                 'yetmiyor.',
+        'kosullar': [['sapma', '>', 'COMFORT_CRITICAL_DEPARTURE'],
+                     ['calisiyor', '=', 1.0],
+                     ['mod_vanasi', '>=', 'COMFORT_CAPACITY_VALVE']]},
+ '80': {'kural': 'COMFORT_CONTROL_FAULT',
+        'ekipman': 'AHU',
+        'mod': 'Tümü',
+        'eylem': 'UYARI: Konfor Sağlanamıyor — Kontrol/Set Sorunu',
+        'neden': 'Oda-Setpoint sapması {sapma:.1f}°C ama vana yalnız %{mod_vanasi:.0f}. Kontrol döngüsü/set/vana '
+                 'aktüatörü kontrol edilmeli.',
+        'kosullar': [['sapma', '>', 'COMFORT_CRITICAL_DEPARTURE'], ['calisiyor', '=', 1.0]]},
+ '90': {'kural': 'TALEP_DISI',
+        'ekipman': 'AHU',
+        'mod': 'Tümü',
+        'eylem': 'UYARI: Gereksiz Soğutma — Mahal Setin Altında',
+        'neden': 'Mahal {mahal:.1f}°C, set {set:.1f}°C ama soğutma vanası %{sogutma_vanasi:.0f} açık, üfleme '
+                 '{ufleme:.1f}°C. Nem alma için değilse set ve vana kumandası kontrol edilmeli.',
+        'kosullar': [['ufleme_guvenilir', '=', 1.0],
+                     ['calisiyor', '=', 1.0],
+                     ['sogutma_vanasi', '>=', 'VALVE_THRESHOLD'],
+                     ['mahal', '<=', 'set - TALEP_MAHAL_FARK'],
+                     ['ufleme', '<', 'mahal - TALEP_UFLEME_FARK']]},
+ '100': {'kural': 'TALEP_DISI',
+         'ekipman': 'AHU',
+         'mod': 'Tümü',
+         'eylem': 'UYARI: Gereksiz Isıtma — Mahal Setin Üstünde',
+         'neden': 'Mahal {mahal:.1f}°C, set {set:.1f}°C ama ısıtma vanası %{isitma_vanasi:.0f} açık, üfleme '
+                  '{ufleme:.1f}°C. Set ve vana kumandası kontrol edilmeli.',
+         'kosullar': [['ufleme_guvenilir', '=', 1.0],
+                      ['calisiyor', '=', 1.0],
+                      ['isitma_vanasi', '>=', 'VALVE_SIMUL_THRESHOLD'],
+                      ['mahal', '>=', 'set + TALEP_MAHAL_FARK'],
+                      ['ufleme', '>', 'mahal + TALEP_UFLEME_FARK']]},
+ '110': {'kural': 'COMFORT_OVERRIDE',
+         'ekipman': 'AHU',
+         'mod': 'Tümü',
+         'eylem': 'Önce Konforu Sağlayın',
+         'neden': 'Oda-Setpoint sapması yüksek ({sapma:.1f}°C). ΔT optimizasyonu ertelendi.',
+         'kosullar': [['sapma', '>', 'COMFORT_DEPARTURE']]}}
+
 # Koşul metinleri; program okumaz, Excel'de koşul değişince fark edilsin diye durur
 KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı anda ≥ %5',
               'FAN_BASMIYOR': 'Start AÇIK, kanal basıncı 0–20 Pa arası (2 ardışık okuma)',
@@ -1154,10 +1254,12 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                     'kapalı / bekleme  5) ΔT kuralları (TERS_ΔT, DUSUK_ΔT, '
                                                     "YUKSEK_ΔT)  6) Üfleme kuralları ΔT'nin yerine geçer; TERS_ΔT "
                                                     'yalnız KRİTİK üfleme kuralına yer verir  7) Özel kurallar '
-                                                    'sırayla: ES_ZAMANLI_VANA_ORANI, SOĞUTMA_ETKISI_DUSUK, '
-                                                    'HAVA_ΔT_DUSUK, ISITMA_ETKISI_DUSUK, KONFOR_SAĞLANAMIYOR (iki '
-                                                    'türü), TALEP_DISI_CALISMA, KONFOR_ONCELIKLI. Özel kural '
-                                                    "SOĞUTMUYOR, ISITMIYOR, TERS_ΔT ve VERI_EKSIK'in yerine geçmez; "
+                                                    "'Koşullar' sayfasındaki sırayla denenir, ilk tutan yazılır "
+                                                    '(bugün: ES_ZAMANLI_VANA_ORANI, SOĞUTMA_ETKISI_DUSUK, '
+                                                    'HAVA_ΔT_DUSUK, ISITMA_ETKISI_DUSUK, CHILLER_BYPASS, '
+                                                    'CHILLER_ΔT_DUSUK, KONFOR_SAĞLANAMIYOR (iki türü), '
+                                                    'TALEP_DISI_CALISMA, KONFOR_ONCELIKLI). Özel kural SOĞUTMUYOR, '
+                                                    "ISITMIYOR, TERS_ΔT ve VERI_HATASI'nın yerine geçmez; "
                                                     "ES_ZAMANLI_VANA_ORANI (ve TALEP_DISI_CALISMA) TERS_ΔT'nin "
                                                     'yerine geçer',
                    'Skor hesabı': "Kuralın 'Skor' değeri en düşük skordur. Ayrıca: |ΔT − hedef| × SKOR_SAPMA_CARPANI "

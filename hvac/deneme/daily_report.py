@@ -238,7 +238,8 @@ class DailyReportGenerator:
                 kap("Isıtma", hvac.get("heating_capacity"), hvac.get("heating_valve_avg")),
             ], [40, 30, 30], ["L", "L", "R"])
             pdf.paragraf("Sağlık skoru = 100 − (kritik × 15 + uyarı × 5). Ortalama skor: "
-                         f"{tr_sayi(hvac.get('avg_score', 0), 1)} / 10 (düşük daha iyi).", 8, SOLUK)
+                         + (f"{tr_sayi(hvac['avg_score'], 1)} / 10" if hvac.get('avg_score') is not None else "—")
+                         + " (düşük daha iyi).", 8, SOLUK)
         else:
             pdf.paragraf("Bu gün için HVAC analiz kaydı bulunamadı.", 9, SOLUK)
 
@@ -287,7 +288,7 @@ class DailyReportGenerator:
             "warning": int(_sayi(row.get("Uyari_Adet")) or 0),
             "optimal": int(_sayi(row.get("Optimal_Adet")) or 0),
             "total_eq": int(_sayi(row.get("Toplam_Ekipman")) or 0),
-            "avg_score": float(_sayi(row.get("Ort_Skor")) or 0),
+            "avg_score": _sayi(row.get("Ort_Skor")),   # eski kayıtlarda yok → "—"
             "cooling_capacity": row.get("AHU_Sogutma_Kapasite") or "VERİ YOK",
             "heating_capacity": row.get("AHU_Isitma_Kapasite") or "VERİ YOK",
             "cooling_valve_avg": row.get("AHU_Ort_Sogutma_Vana"),

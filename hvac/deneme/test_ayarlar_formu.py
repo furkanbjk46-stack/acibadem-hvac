@@ -27,6 +27,10 @@ except Exception:
     pass
 
 PY = open(os.path.join(BURASI, "main_portal.py"), encoding="utf-8").read()
+# 22.12.2026: santral analizi ahu_*.py dosyalarına bölündü — motorun metni onlarla birlikte okunur
+for _f in sorted(os.listdir(BURASI)):
+    if _f.startswith("ahu_") and _f.endswith(".py") and _f != "ahu_collector.py":
+        PY += "\n" + open(os.path.join(BURASI, _f), encoding="utf-8").read()
 HTML = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
 ON_KOSUL = open(os.path.join(BURASI, "on_kosul.py"), encoding="utf-8").read()
 
@@ -86,10 +90,25 @@ _TUKETICILER = (PY, ON_KOSUL, _oku("app_portal.py"), _oku("daily_report.py"),
                 _oku("monthly_summary_report.py"))
 
 
+def _kosul_adlari():
+    """Kural Excel'inin Koşullar tablosunda sınır ya da metin olarak geçen adlar (kosul_motoru okur)."""
+    import string
+    import kosul_motoru
+    adlar = set()
+    for g in getattr(kt, "KOSUL_TABLOSU", {}).values():
+        for _, k, s in g["kosullar"]:
+            if k not in ("dolu", "boş"):
+                adlar |= {t for t in kosul_motoru.sinir_coz(s)[::2] if isinstance(t, str)}
+        for alan in ("eylem", "neden"):
+            adlar |= {x for _, x, _, _ in string.Formatter().parse(g.get(alan) or "") if x}
+    return adlar
+
+
 def _motor_okuyor_mu(anahtar):
-    """Ayar gerçekten okunuyor mu (CONFIG'teki tanım satırı sayılmaz)."""
+    """Ayar gerçekten okunuyor mu (CONFIG'teki tanım satırı sayılmaz). Koşullar tablosunda
+    kullanılan eşik de okunur sayılır: kosul_motoru onu lokasyonun ayarından (az.config) alır."""
     desen = re.compile(r'(\[\s*["\']%s["\']\s*\]|\.get\(\s*["\']%s["\'])' % (anahtar, anahtar))
-    return any(desen.search(k) for k in _TUKETICILER if k)
+    return anahtar in _kosul_adlari() or any(desen.search(k) for k in _TUKETICILER if k)
 
 
 _olu = [k for k in FORM if k in CONFIG_ANAHTARLARI and not _motor_okuyor_mu(k)]
@@ -153,7 +172,7 @@ for _k in ("PRESSURE_RUN_MIN_PA", "PRESSURE_FAULT_MAX_PA",
     c("ekranda: %s" % _k, _k in FORM)
 
 # Ön koşul kapısı ayarları motora GERÇEKTEN geçiyor mu
-c("ön koşul kapısına CONFIG aktarılıyor", "cfg=self.config" in PY)
+c("ön koşul kapısına CONFIG aktarılıyor", "cfg=self.config" in PY or "cfg=az.config" in PY)
 c("elle susturmaya CONFIG aktarılıyor", "elle_ok_suppress(_eq, _comp, kim=" in PY and "cfg=CONFIG" in PY)
 
 # Otomatik analiz sıklığı (16.12.2026): ekranda, 5'in katı, döngü ayardan okuyor
