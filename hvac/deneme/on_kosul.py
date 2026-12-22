@@ -342,7 +342,7 @@ def kapi_degerlendir(lokasyon: str, ahu_adi: str,
     """Ana giriş: santral için 3 kapılı ön koşul değerlendirmesi.
 
     ufleme_var/donus_var: nokta hiç TANIMLI değilse False geç — aralık kapısı o sensörü atlar
-    (eksik nokta VERI_EKSIK kuralının konusudur, sensör arızası değildir).
+    (eksik nokta VERI_HATASI kuralının konusudur, sensör arızası değildir).
 
     Dönüş: {karar, bulgu, notlar, onay, skip_gun, takili:{...}}
     Debounce: karar ancak 2 ardışık aynı ham sonuçta değişir."""
@@ -356,7 +356,7 @@ def kapi_degerlendir(lokasyon: str, ahu_adi: str,
     d_izle = _sensor_izle(kayit, "return", donus, cfg) if donus_var else None
 
     # null okuma (deger None) sensör ARIZASI değildir — 'veri gelmedi'dir; aralık
-    # kapısında atlanır (eksik/gelmeyen emiş VERI_EKSIK kuralının konusudur, sensör
+    # kapısında atlanır (eksik/gelmeyen emiş VERI_HATASI kuralının konusudur, sensör
     # arızası değil). SADECE değer VAR ama aralık dışıysa (örn. 0.04°C / 80°C) arıza sayılır.
     ufleme_ok = True
     if ufleme_var and ufleme is not None:

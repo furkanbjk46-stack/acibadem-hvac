@@ -99,7 +99,7 @@ def K08(r, p, az, rehber):
 
 def K09(r, p, az, rehber):
     """veri eksikliği yalnızca çalışan cihazda kritiktir"""
-    if r.rule != "MISSING_DATA":
+    if r.rule != "MISSING_DATA" or getattr(r, "kismi_veri", False):   # veri kısmen eksik: bilerek UYARI
         return
     calisiyor = _calisiyor(p, az)
     if r.severity == "CRITICAL" and not calisiyor:

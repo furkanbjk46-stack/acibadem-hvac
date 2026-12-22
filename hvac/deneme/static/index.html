@@ -1309,6 +1309,10 @@
                         <label>Tolerans (±°C)</label>
                         <input type="number" id="tolNormal" step="0.1" placeholder="Boşsa Ayarlar'daki ΔT toleransı">
                     </div>
+                    <div class="form-group">
+                        <label>Chiller Yükü (%)</label>
+                        <input type="number" id="chillerYuk" min="0" max="100" step="1" placeholder="Boşsa mevsimsel geçiş bakılmaz">
+                    </div>
                 </div>
                 <div class="file-upload">
                     <input type="file" id="csvUpload" accept=".csv,.xlsx,.xls" style="display: none;">
@@ -2324,6 +2328,7 @@
             formData.append('oat', document.getElementById('oatInput').value);
             formData.append('engine', document.getElementById('engineSelect').value);
             formData.append('tol_ahu_normal', document.getElementById('tolNormal').value);
+            formData.append('chiller_load_percent', document.getElementById('chillerYuk').value);
 
             showLoading(true);
 

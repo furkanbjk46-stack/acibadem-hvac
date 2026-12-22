@@ -119,8 +119,12 @@ bekle("[AIR_DT_LOW_COOL] soğutma vanası %95, üfleme bandında ama hava ΔT 2 
 
 # ══ 5. TALEP DIŞI ÇALIŞMA (mahalin ihtiyacı yokken soğutma / ısıtma) ═════
 kapsa("TALEP_DISI")
-bekle("[TALEP_DISI] mahal 20, set 22 ama soğutma vanası %100, üfleme 14 → gereksiz soğutma",
-      prof(mode="COOLING", sat=14.0, ret=20.0, setp=22.0, cv=100), "TALEP_DISI")
+# Sınırlar kural Excel'inden (Sabit Sınırlar): mahal setin TALEP_MAHAL_FARK altında, üfleme mahalden
+# TALEP_UFLEME_FARK'tan fazla soğuk
+_TM, _TU = mp.SABIT["TALEP_MAHAL_FARK"], mp.SABIT["TALEP_UFLEME_FARK"]
+_m = 26.0 - _TM - 0.5
+bekle("[TALEP_DISI] mahal %g, set 26 ama soğutma vanası %%100, üfleme %g → gereksiz soğutma" % (_m, _m - _TU - 1),
+      prof(mode="COOLING", sat=_m - _TU - 1, ret=_m, setp=26.0, cv=100), "TALEP_DISI")
 susmali("[TALEP_DISI] mahal sette (22) → uyarı yok",
         prof(mode="COOLING", sat=14.0, ret=22.0, setp=22.0, cv=100), "TALEP_DISI")
 
@@ -216,7 +220,7 @@ susmali("[KONFOR] sınır: sapma %g°C (eşik altı) → konfor kuralı çıkmaz
         ("COMFORT_OVERRIDE", "COMFORT_CAPACITY_FAULT", "COMFORT_CONTROL_FAULT"))
 
 # ══ 13. VERİ EKSİKLİĞİ ══════════════════════════════════════════════════
-kapsa("MISSING_DATA", "VERI_EKSIK")
+kapsa("MISSING_DATA")
 r = bekle("[VERİ] çalışan cihazdan veri gelmiyor → kritik",
           prof(mode="COOLING", cv=60), "MISSING_DATA")
 c("[VERİ] çalışan cihazda veri eksikliği KRİTİK ve skor ≥7",

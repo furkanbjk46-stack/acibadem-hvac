@@ -183,7 +183,7 @@ for _i in range(_ADET):
         p = prof(mode=_rnd.choice(("AUTO", "COOLING", "HEATING")), sat=_rt(10, 35), ret=_ret,
                  setp=_ret, cv=_rt(5, 100), hv=_rt(5, 100), start=1, basinc=450)
     elif _senaryo == "ters":                      # soğutmada üfleme emişten sıcak
-        p = prof(mode="COOLING", sat=_ret + _rt(1.5, 8), ret=_ret, setp=_ret,
+        p = prof(mode="COOLING", sat=_ret + mp.SABIT["TERS_DT_SINIR"] + _rt(0.5, 6), ret=_ret, setp=_ret,
                  cv=_rt(0.5, 69), hv=0, start=1, basinc=450)
     elif _senaryo == "sogutmuyor":                # vana TAM açık (≥%90) ama soğutmuyor
         _ust = float(mp.CONFIG["SAT_COOLING_MAX"]) + float(mp.CONFIG["SAT_TOLERANS"])

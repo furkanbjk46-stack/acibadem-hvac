@@ -240,22 +240,6 @@ KURALLAR = {'SIMUL_HEAT_COOL': {'severity': 'CRITICAL',
                              'Bağlantı kopukluğu',
                              'BMS iletişim hatası',
                              'Veri toplama sistemi arızası']},
- 'VERI_EKSIK': {'severity': 'WARNING',
-                'score': 5.0,
-                'title': 'Veri Eksik — Teşhis Doğrulanamıyor',
-                'description': 'Kritik teşhis için gereken sensör verisi sistemde yok. Bu bir arıza teşhisi DEĞİL, '
-                               'veri altyapısı uyarısıdır — nokta tamamlanana kadar bu santralde tam analiz '
-                               'yapılamaz.',
-                'steps': ["Eksik sensörün BMS'de nokta olarak tanımlı olup olmadığını kontrol edin",
-                          "BMS'de varsa: ahu_nokta_konfig.json'a noktayı ekleyin (gateway/dnet/mac/obj bilgileri "
-                          'ile)',
-                          "BMS'de yoksa: sensörün fiziksel montajı var mı sahada kontrol edin",
-                          'Sensör fiziksel olarak yoksa montaj planlaması yapın',
-                          'Nokta eklendikten sonra ilk okuma turunda satırın tam analize döndüğünü doğrulayın'],
-                'causes': ['Nokta konfigürasyona hiç eklenmemiş',
-                           'Sensör fiziksel olarak monte edilmemiş',
-                           "BMS'de nokta var ama adreslemesi yanlış",
-                           'İletişim kopukluğu (gateway/hat sorunu)']},
  'SAT_HIGH': {'severity': 'WARNING',
               'score': 5.0,
               'title': 'SAT Yüksek',
@@ -510,7 +494,6 @@ GORUNEN_KOD = {'SIMUL_HEAT_COOL': 'ES_ZAMANLI_VANA_ORANI',
  'CHILLER_LOW_DT': 'CHILLER_ΔT_DUSUK',
  'HIGH_DT': 'YUKSEK_ΔT',
  'MISSING_DATA': 'VERI_HATASI',
- 'VERI_EKSIK': 'VERI_EKSIK',
  'SAT_HIGH': 'UFLEME_SICAKLIĞI_YUKSEK',
  'SAT_LOW': 'UFLEME_SICAKLIĞI_DUSUK',
  'SAT_WARNING': 'UFLEME_SICAKLIK_UYARISI',
@@ -626,20 +609,19 @@ PARAMETRE_ADI = {'TARGET_AIR_DT_AHU_COOL': 'AHU_SOĞUTMA_HAVA_DT_HEDEFI',
 # Her lokasyonda aynı olan, Ayarlar ekranında bulunmayan sınırlar
 SABIT = {'VANA_KAPALI': 0.5,
  'FIILEN_CALISMA_FARK': 2.0,
- 'TERS_DT_SINIR': 1.0,
+ 'TERS_DT_SINIR': 2.0,
  'HAVA_DT_DUSUK': 3.0,
- 'VERI_EKSIK_FARK': 3.0,
- 'TALEP_MAHAL_FARK': 0.5,
- 'TALEP_UFLEME_FARK': 2.0,
+ 'TALEP_MAHAL_FARK': 3.0,
+ 'TALEP_UFLEME_FARK': 5.0,
  'AHU_HEDEF_DT_MIN': 4.0,
  'AHU_HEDEF_DT_MAX': 8.0,
  'OAT_SERIN': 15.0,
  'OAT_SICAK': 25.0,
  'ESANJOR_ISITMA_HEDEF': 8.0,
  'MOD_VANA': 15.0,
- 'MOD_UFLEME_FARK': 2.0,
- 'MOD_OAT_ISITMA': 12.0,
- 'MOD_OAT_SOGUTMA': 20.0,
+ 'MOD_UFLEME_FARK': 5.0,
+ 'MOD_OAT_ISITMA': 15.0,
+ 'MOD_OAT_SOGUTMA': 25.0,
  'MEVSIM_DIS_HAVA': 10.0,
  'MEVSIM_CHILLER_YUK': 80.0,
  'CIHAZ_CALISMA_DT': 0.5,
@@ -681,17 +663,17 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                'ad': 'MCC Tüketim Anomalisi',
                'onem': 'CRITICAL',
                'kategori': 'MCC',
-               'potansiyel': '10-20%',
+               'potansiyel': '5-10%',
                'mesaj': 'MCC tüketiminde anormal artış tespit edildi!\n'
                         'Geçen yıl: {prev_mcc:,.0f} kWh → Bu yıl: {cur_mcc:,.0f} kWh ({change_pct:+.1f}%)\n'
-                        'ÖNERİ: Sahada unutulmuş cihaz kontrolü yapın.\n'
-                        'Olası sebepler: Klima, ısıtıcı, makine vb. unutulmuş olabilir.',
+                        'ÖNERİ: Mevsimsel setleri ve cihaz ayarlarını kontrol edin.\n'
+                        'Olası sebepler: Cihaz ayarları ve setler değiştirilmiş veya manuel cihazlar olabilir.',
                'sinir': {'ARTIS_PCT': 50}},
  'SIMUL_HEAT_COOL': {'etkin': True,
                      'ad': 'Eş Zamanlı Isıtma-Soğutma',
                      'onem': 'WARNING',
                      'kategori': 'HVAC',
-                     'potansiyel': '5-15%',
+                     'potansiyel': '2-5%',
                      'mesaj': 'Aynı dönemde hem ısıtma hem soğutma tespit edildi!\n'
                               'Soğutma modu: %{cooling_pct:.0f} | Isıtma modu: %{heating_pct:.0f}\n'
                               'Bu durum enerji israfına yol açar.\n'
@@ -712,7 +694,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                          'ad': 'Yüksek Kritik Sorun Sayısı',
                          'onem': 'CRITICAL',
                          'kategori': 'HVAC',
-                         'potansiyel': '5-10%',
+                         'potansiyel': '2-5%',
                          'mesaj': 'Bu ay toplam {critical_count} kritik HVAC sorunu tespit edildi.\n'
                                   'Geçen yıla göre {change_text}.\n'
                                   'ÖNERİ: Bakım planını gözden geçirin, arızalı ekipmanları tespit edin.',
@@ -721,7 +703,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                 'ad': 'Toplam Tüketim Artışı',
                                 'onem': 'WARNING',
                                 'kategori': 'Enerji',
-                                'potansiyel': '5-15%',
+                                'potansiyel': '10-15%',
                                 'mesaj': 'Toplam hastane tüketimi geçen yıla göre arttı.\n'
                                          'Geçen yıl: {prev_total:,.0f} kWh → Bu yıl: {cur_total:,.0f} kWh '
                                          '({change_pct:+.1f}%)\n'
@@ -747,7 +729,8 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                      '1. Pompa hızlarını kontrol edin (VFD ayarları)\n'
                                      '2. Vana açıklıklarını ve aktüatörleri kontrol edin\n'
                                      '3. Borularda tıkanıklık/kirlenme kontrolü yapın\n'
-                                     '4. Basınç farkını ölçün',
+                                     '4. Basınç farkını ölçün\n'
+                                     '5. Chiller rem seti kontrol edin',
                             'sinir': {'DT_SINIR': 4, 'ARTIS_PCT': 10}},
  'CHILLER_SET_VS_CONSUMPTION': {'etkin': True,
                                 'ad': 'Chiller Set ↓ + Tüketim ↑ = Set Sıcaklığı Optimizasyonu',
@@ -766,7 +749,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                          'ÖNERİ:\n'
                                          '1. Konfor şikayetleri var mı kontrol edin\n'
                                          '2. Yoksa set sıcaklığını kademeli olarak yükseltin\n'
-                                         '3. İç ortam sıcaklıklarını monitör edin',
+                                         '3. İç ortam sıcaklıklarını kontrol edin',
                                 'sinir': {'SET_DUSUS': 0.3, 'ARTIS_PCT': 5, 'TASARRUF_PCT': 4}},
  'SIMUL_HEAT_COOL_HIGH_CONSUMPTION': {'etkin': True,
                                       'ad': 'Isıtma-Soğutma Eşzamanlı + Yüksek Tüketim = Dead-band Ayarı',
@@ -787,7 +770,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                                '1. Dead-band ayarlarını kontrol edin (min 3°C aralık olmalı)\n'
                                                '2. Oda termostatlarını kalibre edin\n'
                                                '3. BMS set değerlerini gözden geçirin\n'
-                                               '4. Mevsim geçişlerinde kontrol stratejisi uygulayın',
+                                               '4. Mevsim geçişlerinde sistemi kontrol edin',
                                       'sinir': {'MOD_PCT': 30, 'ARTIS_PCT': 5}},
  'SAT_OPTIMIZATION': {'etkin': True,
                       'ad': 'Üfleme Sıcaklığı (SAT) Optimizasyonu',
@@ -803,7 +786,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                '\n'
                                'ÖNERİ: HVAC Analiz sayfasındaki "Recommended SAT" değerlerini uygulayın.\n'
                                'Potansiyel tasarruf: %5-15 (sistem verimliliğine bağlı)',
-                      'sinir': {'SORUN_ADET': 0}},
+                      'sinir': {'SORUN_ADET': 5}},
  'CHILLER_SET_DYNAMIC': {'etkin': False,
                          'ad': 'Dinamik Chiller Set Optimizasyonu',
                          'onem': 'INFO',
@@ -845,26 +828,26 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                   'ÖNERİ:\n'
                                   '1. Sahada açık kalan split klimaları tespit edin\n'
                                   '2. VRF/Split kullanım politikası belirleyin\n'
-                                  '3. Merkezi sistem yeterliliğini kontrol edin\n'
-                                  '4. İzinsiz split klima montajını engelleyin',
+                                  '3. Merkezi sistem yeterliliğini kontrol edin',
                          'sinir': {'ARTIS_PCT': 15}},
  'FREE_COOLING_POTENTIAL': {'etkin': True,
                             'ad': 'Free Cooling Fırsatı',
                             'onem': 'WARNING',
                             'kategori': 'HVAC + Enerji',
-                            'potansiyel': '15-30%',
+                            'potansiyel': '10-15%',
                             'mesaj': 'Ücretsiz Soğutma Fırsatı Kaçırılıyor!\n'
                                      '🌡️ Ortalama Dış Hava: {outdoor_temp:.1f}°C\n'
                                      '❄️ Soğutma Modunda Santral: %{cooling_pct:.0f}\n'
                                      '\n'
                                      'Dış hava yeterince serin ama mekanik soğutma kullanılıyor!\n'
-                                     "Free cooling ile Chiller'lar kapatılıp dış hava ile soğutma yapılabilir.\n"
+                                     "Free cooling ile Chiller'lar kapatılıp dış hava ile soğutma "
+                                     'yapılabilir.(nem/entalpi koşulları uygunsa)\n'
                                      '\n'
                                      'ÖNERİ:\n'
-                                     '1. Ekonomizer damperlerini kontrol edin\n'
+                                     '1. Taze hava damperlerini kontrol edin\n'
                                      '2. Free cooling set noktalarını gözden geçirin\n'
-                                     "3. Dış hava <15°C'de mekanik soğutmayı kapatın\n"
-                                     '4. Geçiş mevsimi kontrol stratejisi uygulayın',
+                                     "3. Dış hava <15°C'de mekanik soğutmayı gözden geçirin\n"
+                                     '4. Mevsimsel geçiş sistemini uygulayın',
                             'sinir': {'DIS_HAVA': 15, 'SOGUTMA_PCT': 30}},
  'EFFICIENCY_INDEX_DROP': {'etkin': True,
                            'ad': 'Enerji Verimlilik İndeksi Düşmüş',
@@ -885,7 +868,7 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                    'ad': 'Merkez Santral Sıcaklık Dengesizliği',
                    'onem': 'INFO',
                    'kategori': 'HVAC',
-                   'potansiyel': '3-5%',
+                   'potansiyel': '1-3%',
                    'mesaj': 'Santral Sıcaklık Dengesizliği Tespit Edildi!\n'
                             '{hat_satirlari}\n'
                             '📏 Fark: {temp_diff:.1f}°C\n'
@@ -909,13 +892,13 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                         '❄️ Soğutma Tüketimi Değişimi: {cooling_change:+.1f}%\n'
                                         '\n'
                                         'Su tüketimi artmış ama soğutma tüketimi aynı/azalmış!\n'
-                                        'Bu cooling tower verimsizliği veya su kaçağı olabilir.\n'
+                                        'Bu soğutma kulesi verimsizliği veya su kaçağı olabilir.\n'
                                         '\n'
                                         'ÖNERİ:\n'
-                                        '1. Cooling tower blowdown oranını kontrol edin\n'
+                                        '1. Kule local modda olabilir kontrol edin\n'
                                         '2. Su kaçağı tespiti yapın\n'
-                                        '3. Makeup water hattını inceleyin\n'
-                                        '4. Su kalitesini kontrol edin (scaling/fouling)',
+                                        '3. Kule pompalarını kontrol edin\n'
+                                        '4. Bahçe sulama hatlarını kontrol edin',
                                'sinir': {'SU_ARTIS_PCT': 20, 'SOGUTMA_PCT': 5}},
  'MEVSIMSEL_CHILLER': {'etkin': True,
                        'ad': 'Mevsimsel Chiller Geçiş Uyarısı (KURAL 8)',
@@ -1110,8 +1093,6 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
               'HIGH_DT': "AHU hava ΔT'si > hedef + 5 °C. Skor sapmayla yükselse de önem Uyarı kalır",
               'MISSING_DATA': 'ΔT hesaplanamıyor: santralde üfleme ve emiş, merkezi ekipmanda su sıcaklıkları yok '
                               '(cihaz çalışıyorsa KRİTİK, skor 7,5)',
-              'VERI_EKSIK': 'Çalışan santralde yalnız emiş okunamıyor; ya da bir vana okunamıyor, öteki kapalı ve '
-                            'üfleme–emiş farkı ≥ 3 °C',
               'SAT_HIGH': 'Isıtmada vana ≥ %30 ve SAT > 33 °C (30 + 3)',
               'SAT_LOW': 'Soğutmada vana ≥ %30 ve SAT < 12 °C (15 − 3)',
               'SAT_WARNING': 'a) Vana %30–%89 iken üfleme santralin çalışma aralığının dışında: soğutmada > 30 °C '

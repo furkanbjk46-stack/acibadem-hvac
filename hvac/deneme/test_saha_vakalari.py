@@ -73,8 +73,13 @@ c("vana tam açık, ΔT 7,9 (hedefte) → düşük ΔT sorunu yok", r["Rule"] ==
 r = tek("A2", 26.5, 24.0, 25.0, 0, 100)
 c("vana tam açık, ΔT 2,5 (hedef − tolerans içinde) → kaldırılan kural çıkmaz", r["Rule"] != "LOW_DT_SYNDROME", r["Rule"])
 
+# Talep sınırları kural Excel'inden (22.12.2026: mahal–set 0,5 → 3 °C, üfleme farkı 2 → 5 °C kullanıcı
+# kararı). Sahadaki ilk okumalar (mahal 19,8 / set 22; 25 / 23; 23,4 / 25) bu sınırlarla artık uyarı
+# vermez; vakalar aynı durumu Excel'deki sınırların hemen ötesinde kurar.
+_TM, _TU = mp.SABIT["TALEP_MAHAL_FARK"], mp.SABIT["TALEP_UFLEME_FARK"]
+
 # 2) Yaklaşım işareti ve üfleme önerisi
-r = tek("B1", 17.9, 23.4, 25.0, 0, 63)
+r = tek("B1", 17.9, 25.0 - _TM - 0.4, 25.0, 0, 63)
 c("ısıtan santralde yaklaşım pozitif (giren su − üfleme)", float(r["Approach_Supply (°C)"]) > 50,
   r["Approach_Supply (°C)"])
 c("mahal üşürken öneri mahalden ve setten sıcak", oneri(r) is not None and oneri(r) > 25.0, oneri(r))
@@ -99,13 +104,15 @@ r = tek("D4", 16.0, 30.0, 23.0, 95, 0)
 c("emiş 30 °C (sıcak ama mümkün) sensör sayılmaz", r["Rule"] != "SENSOR_FAULT", r["Rule"])
 
 # 5) Gereksiz soğutma / ısıtma
-r = tek("E1", 13.9, 19.8, 22.0, 100, 0)
-c("mahal 19,8 / set 22 iken soğutma %100 → gereksiz soğutma", r["Rule"] == "TALEP_DISI", r["Rule"])
-r = tek("E2", 30.0, 25.0, 23.0, 0, 60)
-c("mahal 25 / set 23 iken ısıtma %60 → gereksiz ısıtma", r["Rule"] == "TALEP_DISI", r["Rule"])
+_e1 = 24.0 - _TM - 0.2
+r = tek("E1", _e1 - _TU - 1, _e1, 24.0, 100, 0)
+c("mahal setin %g altında iken soğutma %%100 → gereksiz soğutma" % (24.0 - _e1), r["Rule"] == "TALEP_DISI", r["Rule"])
+_e2 = 23.0 + _TM + 0.2
+r = tek("E2", _e2 + _TU + 1, _e2, 23.0, 0, 60)
+c("mahal setin %g üstünde iken ısıtma %%60 → gereksiz ısıtma" % (_e2 - 23.0), r["Rule"] == "TALEP_DISI", r["Rule"])
 
 # 6) Isıtma isterken soğuk üfleme; mahal setteyse taze hava ılıtma = normal
-r = tek("F1", 17.4, 23.4, 25.0, 0, 78)
+r = tek("F1", 17.4, 25.0 - _TM - 0.2, 25.0, 0, 78)
 c("ısıtma isterken 17 °C üfleniyor → söylenir", r["Rule"] == "SAT_WARNING" and "Soğuk" in r["Action"], r["Action"])
 r = tek("F2", 19.4, 24.1, 24.0, 0, 41)
 c("mahal setteyken taze hava ılıtma → normal", r["Rule"] == "NORMAL", (r["Rule"], r["Action"]))
@@ -116,7 +123,7 @@ c("üfleme okunamadı → analiz dışı, nedeni yazar",
   r["Rule"] == "SKIP_VERI_YOK" and "Üfleme" in r["Action"], (r["Rule"], r["Action"]))
 r = tek("G2", 15.0, 22.2, 22.0, None, 0)
 c("soğutma vanası okunamıyor, ΔT 7 → 'talep yok' denmez",
-  r["Rule"] == "VERI_EKSIK" and "Soğutma Vanası" in r["Action"], (r["Rule"], r["Action"]))
+  r["Rule"] == "MISSING_DATA" and r["Severity"] == "WARNING" and "Soğutma Vanası" in r["Action"], (r["Rule"], r["Action"]))
 r = tek("G3", 23.0, 22.2, 22.0, None, 0)
 c("beklemede satırı okunamayan vanaya %0 yazmaz", r["Rule"] == "STANDBY" and "okunamıyor" in r["Reason"], r["Reason"])
 
@@ -131,7 +138,7 @@ c("3 okumada kesinleşir; 'fan durmuş da olabilir' yazar",
   r["Rule"] == "SKIP_BASINC_SENSOR_ARIZA" and "fan durmuş" in r["Reason"], (r["Rule"], r["Reason"]))
 
 # 9) Sıralama: önce kritik, sonra uyarı, sonra normal
-s = analiz(satir("I1", 14.9, 22.8, 22.0, 100, 0), satir("I2", 13.9, 19.8, 22.0, 100, 0),
+s = analiz(satir("I1", 14.9, 22.8, 22.0, 100, 0), satir("I2", _e1 - _TU - 1, _e1, 24.0, 100, 0),
            satir("I3", 24.3, 24.0, 22.0, 100, 0))
 c("liste önem sırasında", [x["Severity"] for x in s] == ["CRITICAL", "WARNING", "OPTIMAL"],
   [(x["Name"], x["Severity"], x["Score"]) for x in s])
@@ -159,7 +166,7 @@ r = tek("K4", 22.4, 23.1, 23.0, 0, 0)
 c("vanalar kapalı → saha uyarısı yok", r["Field Experience Issues"] == [], r["Field Experience Issues"])
 
 # 12) Maslak 18:51 analizi (14.40): kısık vanada da söylenir, kapalı vana "talep yok" sayılmaz
-r = tek("L1", 15.3, 23.91, 25.0, 0, 34.07)
+r = tek("L1", 15.3, 25.0 - _TM - 0.2, 25.0, 0, 34.07)
 c("ısıtma isterken 15 °C üfleniyor, vana %34 → söylenir", "Soğuk" in r["Action"], (r["Rule"], r["Action"]))
 r = tek("L2", 16.95, 20.97, 21.0, 0, 7.68)
 c("mahal sette, vana %8 → taze hava ılıtma, normal", r["Rule"] == "NORMAL", (r["Rule"], r["Action"]))
@@ -199,7 +206,7 @@ c("sürekli cevapsız nokta turu uzatmaz (tekrar denenmez)", _cagri.count(2) == 
 for ad, sat, cv, hv in (("soğutma, üfleme iyi", 17.0, 100, 0), ("soğutma, üfleme kötü", 26.0, 100, 0),
                         ("ısıtma, üfleme iyi", 29.0, 0, 100), ("ısıtma, üfleme kötü", 18.0, 0, 100)):
     r = tek("E" + ad, sat, None, 22.0, cv, hv)
-    c("emiş yok (%s) → UYARI" % ad, r["Rule"] == "VERI_EKSIK" and r["Severity"] == "WARNING" and float(r["Score"]) < 7.0,
+    c("emiş yok (%s) → VERI_HATASI, UYARI" % ad, r["Rule"] == "MISSING_DATA" and r["Severity"] == "WARNING" and float(r["Score"]) < 7.0,
       (r["Rule"], r["Severity"], r["Score"]))
 r = tek("E5", 18.0, None, 22.0, 60, 60)
 c("emiş yokken de iki vana birden açıksa kritik", r["Rule"] == "SIMUL_HEAT_COOL", (r["Rule"], r["Severity"]))

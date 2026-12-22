@@ -84,20 +84,22 @@ esit("iki vana da fiilen kapalı (%0.3) → vanadan karar çıkmaz, dış havaya
      mod("AUTO", cv=0.3, hv=0.3, oat=25.0), "COOLING (OAT-Inferred)")
 
 # ── 5) Üfleme-emiş farkı ────────────────────────────────────────────────
-esit("vana yok + üfleme emişten 5°C sıcak → ısıtma (sensörden)",
-     mod("AUTO", sat=27.0, ret=22.0), "HEATING (Auto-Detected)")
-esit("vana yok + üfleme emişten 5°C soğuk → soğutma (sensörden)",
-     mod("AUTO", sat=17.0, ret=22.0), "COOLING (Auto-Detected)")
-esit("sınır: fark tam 2°C (eşiğe eşit) → karar çıkmaz", mod("AUTO", sat=24.0, ret=22.0), "UNKNOWN")
+# Sınırlar kural Excel'inden (Sabit Sınırlar: MOD_UFLEME_FARK, MOD_OAT_ISITMA, MOD_OAT_SOGUTMA)
+_UF, _OI, _OS = mp.SABIT["MOD_UFLEME_FARK"], mp.SABIT["MOD_OAT_ISITMA"], mp.SABIT["MOD_OAT_SOGUTMA"]
+esit("vana yok + üfleme emişten %g°C sıcak → ısıtma (sensörden)" % (_UF + 1),
+     mod("AUTO", sat=22.0 + _UF + 1, ret=22.0), "HEATING (Auto-Detected)")
+esit("vana yok + üfleme emişten %g°C soğuk → soğutma (sensörden)" % (_UF + 1),
+     mod("AUTO", sat=22.0 - _UF - 1, ret=22.0), "COOLING (Auto-Detected)")
+esit("sınır: fark tam %g°C (eşiğe eşit) → karar çıkmaz" % _UF, mod("AUTO", sat=22.0 + _UF, ret=22.0), "UNKNOWN")
 c("sensör kararı dış havayı ezer (daha güvenilir kaynak)",
-  mod("AUTO", sat=27.0, ret=22.0, oat=30.0) == "HEATING (Auto-Detected)")
+  mod("AUTO", sat=22.0 + _UF + 1, ret=22.0, oat=_OS + 5) == "HEATING (Auto-Detected)")
 
 # ── 6) Dış hava son çare ────────────────────────────────────────────────
-esit("veri yok + dış hava 5°C → ısıtma varsayılır", mod("AUTO", oat=5.0), "HEATING (OAT-Inferred)")
-esit("veri yok + dış hava 30°C → soğutma varsayılır", mod("AUTO", oat=30.0), "COOLING (OAT-Inferred)")
-esit("ara mevsim: dış hava 16°C → karar verilmez", mod("AUTO", oat=16.0), "UNKNOWN")
-esit("sınır: dış hava tam 12°C → ısıtma", mod("AUTO", oat=12.0), "HEATING (OAT-Inferred)")
-esit("sınır: dış hava tam 20°C → soğutma", mod("AUTO", oat=20.0), "COOLING (OAT-Inferred)")
+esit("veri yok + dış hava %g°C → ısıtma varsayılır" % (_OI - 7), mod("AUTO", oat=_OI - 7), "HEATING (OAT-Inferred)")
+esit("veri yok + dış hava %g°C → soğutma varsayılır" % (_OS + 5), mod("AUTO", oat=_OS + 5), "COOLING (OAT-Inferred)")
+esit("ara mevsim: dış hava %g°C → karar verilmez" % ((_OI + _OS) / 2), mod("AUTO", oat=(_OI + _OS) / 2), "UNKNOWN")
+esit("sınır: dış hava tam %g°C → ısıtma" % _OI, mod("AUTO", oat=_OI), "HEATING (OAT-Inferred)")
+esit("sınır: dış hava tam %g°C → soğutma" % _OS, mod("AUTO", oat=_OS), "COOLING (OAT-Inferred)")
 
 # ── 7) Hiçbir kaynak yok ────────────────────────────────────────────────
 esit("hiç veri yok → UNKNOWN (üfleme analizi atlanır)", mod("AUTO"), "UNKNOWN")

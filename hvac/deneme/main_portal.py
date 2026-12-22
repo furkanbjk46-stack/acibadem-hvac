@@ -841,7 +841,7 @@ class HVACAnalyzer:
             return None
         if effective_mode and effective_mode.upper() in ["AMBIGUOUS", "UNKNOWN"]:
             return None
-        if rule in ("NORMAL", "IN_BAND", "TALEP_DISI", "VERI_EKSIK", "SENSOR_FAULT"):
+        if rule in ("NORMAL", "IN_BAND", "TALEP_DISI", "MISSING_DATA", "SENSOR_FAULT"):
             return None
 
         if effective_mode:
@@ -1282,6 +1282,22 @@ class HVACAnalyzer:
         _h = profile.valves.heating if profile.valves else None
         return (_c or 0) >= SABIT["VANA_KAPALI"] or (_h or 0) >= SABIT["VANA_KAPALI"]
 
+    def _kismi_veri(self, result: AnalysisResult, action: str, reason: str):
+        """Veri kısmen eksik, teşhis doğrulanamıyor → VERI_HATASI, UYARI (22.12.2026).
+
+        Emiş yok / bir vana okunamıyor / üfleme kötü ama emiş yok. Eskiden ayrı VERI_EKSIK kuralıydı;
+        kural Excel'inden çıkarıldı. Çalışan santralde hiç veri yoksa VERI_HATASI KRİTİK'tir
+        (_veri_eksik_siddeti); burada santral kör değildir, önem rehberdeki gibi Uyarı kalır."""
+        _ig = INSTRUCTION_GUIDE["MISSING_DATA"]
+        result.status = "MISSING_DATA"
+        result.band = "N/A"
+        result.rule = "MISSING_DATA"
+        result.action = action
+        result.reason = reason
+        result.severity = _ig["severity"]
+        result.score = _ig["score"]
+        result.kismi_veri = True
+
     def _veri_eksik_siddeti(self, profile: EquipmentProfile):
         """MISSING_DATA için (önem, skor). Çalışıyorsa kritik, değilse uyarı."""
         if self._cihaz_calisiyor(profile):
@@ -1423,7 +1439,7 @@ class HVACAnalyzer:
         # (SAT-Return) olmalı. Su ΔT'si sadece Chiller/Kazan/Kolektör gibi
         # merkezi ekipman satırlarında kullanılır.
         # S1 SAĞLAMLAŞTIRMA: AHU metriği DAİMA hava ΔT'sidir. Emiş yoksa hava ΔT
-        # hesaplanamaz → ΔT boş kalır (MISSING_DATA / VERI_EKSIK yolu). ESKİDEN emiş
+        # hesaplanamaz → ΔT boş kalır (VERI_HATASI yolu). ESKİDEN emiş
         # yokken enjekte edilen kolektör suyuna düşülüp sahte su-tarafı TERS_DT/
         # LOW_DT_SYNDROME üretiliyordu; artık su ΔT'sine ASLA düşülmez.
         if eq_type == EquipmentType.AHU:
@@ -1763,15 +1779,9 @@ class HVACAnalyzer:
         elif delta_t is None and sat is not None and profile.temperatures.return_ is None and self._cihaz_calisiyor(profile):
             # Üfleme geliyor, yalnız emiş yok: santral kör değil, teşhis doğrulanamıyor → UYARI. Eskiden
             # üfleme iyiyken KRİTİK, kötüyken UYARI yazılıyordu (17.12.2026, öz test G1).
-            _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
-            result.status = "MISSING_DATA"
-            result.band = "N/A"
-            result.rule = "VERI_EKSIK"
-            result.action = "UYARI: Veri Eksik — Emiş Sıcaklığı Okunamıyor"
-            result.reason = (f"Üfleme {sat:.1f}°C okunuyor ama emiş verisi gelmiyor; hava ΔT hesaplanamadı. "
+            self._kismi_veri(result, "UYARI: Veri Eksik — Emiş Sıcaklığı Okunamıyor",
+                             f"Üfleme {sat:.1f}°C okunuyor ama emiş verisi gelmiyor; hava ΔT hesaplanamadı. "
                              "Emiş noktasını (BACnet adresi) kontrol edin.")
-            result.severity = _ig_ve.get("severity", "WARNING")
-            result.score = _ig_ve.get("score", 5.0)
         elif delta_t is None:
             result.status = "MISSING_DATA"
             result.band = "N/A"
@@ -1798,17 +1808,11 @@ class HVACAnalyzer:
             _bilinmeyen = [ad for ad, deger, nokta in (("Soğutma", profile.valves.cooling, "sogutma"),
                                                         ("Isıtma", profile.valves.heating, "isitma"))
                            if deger is None and _n.get(nokta, True)]
-            if _vanalar_kapali and _bilinmeyen and abs(delta_t) >= SABIT["VERI_EKSIK_FARK"]:
-                _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
+            if _vanalar_kapali and _bilinmeyen and abs(delta_t) >= SABIT["FIILEN_CALISMA_FARK"]:
                 _ad = " ve ".join(_bilinmeyen)
-                result.status = "MISSING_DATA"
-                result.band = "N/A"
-                result.rule = "VERI_EKSIK"
-                result.action = f"UYARI: Veri Eksik — {_ad} Vanası Okunamıyor"
-                result.reason = (f"{_ad} vanasının değeri gelmiyor; üfleme ile emiş arasında {abs(delta_t):.1f}°C fark var. "
+                self._kismi_veri(result, f"UYARI: Veri Eksik — {_ad} Vanası Okunamıyor",
+                                 f"{_ad} vanasının değeri gelmiyor; üfleme ile emiş arasında {abs(delta_t):.1f}°C fark var. "
                                  "Santralin soğutup ısıtmadığı doğrulanamıyor: vana noktasını (BACnet adresi) kontrol edin.")
-                result.severity = _ig_ve.get("severity", "WARNING")
-                result.score = _ig_ve.get("score", 5.0)
                 result.sat_status = "NO DATA"
                 return self.tutarlilik_kontrol(result, profile, effective_mode)
             # İki vana kapalı olması talep olmadığı anlamına gelmez: mahal setten belirgin uzaksa ve
@@ -1981,23 +1985,15 @@ class HVACAnalyzer:
                     # hedefe çıkamıyor mu? Emiş verisi varsa ve üfleme emişten en az
                     # 2°C sıcaksa santral fiilen ISITIYOR demektir → KRİTİK değil UYARI.
                     _isitiyor = (not skip_return and ret is not None and sat > ret + SABIT["FIILEN_CALISMA_FARK"])
-                    # S2 (simetrik): Emiş verisi yoksa ısıtma doğrulanamaz — VERI_EKSIK.
+                    # S2 (simetrik): Emiş verisi yoksa ısıtma doğrulanamaz — VERI_HATASI (Uyarı).
                     if emis_supheli and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
                         # Satırın asıl bulgusu emiş sensörüdür; üfleme bilgisi nedene eklenir
                         result.sat_status = "NO DATA"
                         result.reason += f" Üfleme ({sat:.1f}°C) hedef altında, vana %{relevant_valve:.0f}: santralin ısıttığı doğrulanamadı."
                     elif ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
-                        _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
                         result.sat_status = "NO DATA"
-                        result.action = "UYARI: Veri Eksik — Isıtma Doğrulanamıyor"
-                        result.reason = f"Üfleme ({sat:.1f}°C) hedef altında ama EMİŞ verisi yok — 'ısıtmıyor' teşhisi doğrulanamaz. Emiş noktası tamamlanmalı."
-                        result.rule = "VERI_EKSIK"
-                        result.severity = _ig_ve.get("severity", "WARNING")
-                        # Skor önemle AYNI kaynaktan gelir: VERI_EKSIK bilinçli olarak
-                        # UYARI'dır (teşhis doğrulanamıyor), bu yüzden skoru da uyarı
-                        # seviyesine ÇEKİLİR. max() kullanılırsa ΔT yokluğundan gelen
-                        # 7.5'lik kritik skor kalıp "uyarı ama skor kritik" çelişkisi doğar.
-                        result.score = _ig_ve.get("score", 5.0)
+                        self._kismi_veri(result, "UYARI: Veri Eksik — Isıtma Doğrulanamıyor",
+                                         f"Üfleme ({sat:.1f}°C) hedef altında ama EMİŞ verisi yok — 'ısıtmıyor' teşhisi doğrulanamaz. Emiş noktası tamamlanmalı.")
                     elif relevant_valve >= HIGH_VALVE_FOR_CRITICAL and not _isitiyor:
                         # Vana yüksek açık ve hava ısınmıyor → gerçek sorun
                         result.sat_status = "NOT_HEATING"
@@ -2048,23 +2044,15 @@ class HVACAnalyzer:
                     # hedefe inemiyor mu? Emiş verisi varsa ve üfleme emişten en az
                     # 2°C soğuksa santral fiilen SOĞUTUYOR demektir → KRİTİK değil UYARI.
                     _sogutuyor = (not skip_return and ret is not None and sat < ret - SABIT["FIILEN_CALISMA_FARK"])
-                    # S2: Emiş verisi hiç YOKSA soğutma doğrulanamaz — KRİTİK yerine VERI_EKSIK.
+                    # S2: Emiş verisi hiç YOKSA soğutma doğrulanamaz — KRİTİK yerine VERI_HATASI (Uyarı).
                     if emis_supheli and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
                         # Satırın asıl bulgusu emiş sensörüdür; üfleme bilgisi nedene eklenir
                         result.sat_status = "NO DATA"
                         result.reason += f" Üfleme ({sat:.1f}°C) hedef üstünde, vana %{relevant_valve:.0f}: santralin soğuttuğu doğrulanamadı."
                     elif ret is None and relevant_valve >= HIGH_VALVE_FOR_CRITICAL:
-                        _ig_ve = INSTRUCTION_GUIDE.get("VERI_EKSIK", {})
                         result.sat_status = "NO DATA"
-                        result.action = "UYARI: Veri Eksik — Soğutma Doğrulanamıyor"
-                        result.reason = f"Üfleme ({sat:.1f}°C) hedef üstünde ama EMİŞ verisi yok — 'soğutmuyor' teşhisi doğrulanamaz. Emiş noktası tamamlanmalı."
-                        result.rule = "VERI_EKSIK"
-                        result.severity = _ig_ve.get("severity", "WARNING")
-                        # Skor önemle AYNI kaynaktan gelir: VERI_EKSIK bilinçli olarak
-                        # UYARI'dır (teşhis doğrulanamıyor), bu yüzden skoru da uyarı
-                        # seviyesine ÇEKİLİR. max() kullanılırsa ΔT yokluğundan gelen
-                        # 7.5'lik kritik skor kalıp "uyarı ama skor kritik" çelişkisi doğar.
-                        result.score = _ig_ve.get("score", 5.0)
+                        self._kismi_veri(result, "UYARI: Veri Eksik — Soğutma Doğrulanamıyor",
+                                         f"Üfleme ({sat:.1f}°C) hedef üstünde ama EMİŞ verisi yok — 'soğutmuyor' teşhisi doğrulanamaz. Emiş noktası tamamlanmalı.")
                     elif relevant_valve >= HIGH_VALVE_FOR_CRITICAL and not _sogutuyor:
                         # Vana yüksek açık ve hava soğumuyor → gerçek soğutma sorunu
                         result.sat_status = "NOT_COOLING"
@@ -2113,20 +2101,22 @@ class HVACAnalyzer:
         # Aşırı soğuk üfleme (donma riski) uyarısı "gereksiz soğutma" ile örtülmez
         if special["rule"] == "TALEP_DISI" and result.rule == "SAT_LOW":
             special = {"action": "", "reason": "", "rule": ""}
-        # NOT_COOLING / NOT_HEATING / TERS_DT / VERI_EKSIK — özel durum tarafından ezilmez
+        # NOT_COOLING / NOT_HEATING / TERS_DT / kısmi veri eksikliği — özel durum tarafından ezilmez
         # İstisna: SIMUL_HEAT_COOL, TERS_DT'nin kök nedenidir (ısıtma+soğutma birlikte) — o kazanır.
         # TALEP_DISI de öyle: ısıtma vanası açıksa üflemenin sıcak olması "ters" değil, gereksiz ısıtmadır.
-        # VERI_EKSIK'i de emişe dayanmayan KRİTİK bulgu ezer (iki vana birden açık gibi); üfleme kötü
+        # Kısmi veri eksikliğini de emişe dayanmayan KRİTİK bulgu ezer (iki vana birden açık gibi); üfleme kötü
         # ama doğrulanamıyorsa ("NO DATA") yalnız iki vananın birden açık olması ezer.
-        _ve_ezer = (result.rule == "VERI_EKSIK"
+        _kismi = getattr(result, "kismi_veri", False)
+        _ve_ezer = (_kismi
                     and (special["rule"] == "SIMUL_HEAT_COOL"
                          or (result.sat_status != "NO DATA"
                              and INSTRUCTION_GUIDE.get(special["rule"], {}).get("severity") == "CRITICAL")))
-        if special["rule"] and (result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT", "VERI_EKSIK") or _ve_ezer
+        if special["rule"] and ((result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT") and not _kismi) or _ve_ezer
                                 or (result.rule == "TERS_DT" and special["rule"] in ("SIMUL_HEAT_COOL", "TALEP_DISI"))):
             result.action = special["action"]
             result.reason = special["reason"]
             result.rule = special["rule"]
+            result.kismi_veri = False
             # Severity ve skor TEK KAYNAKTAN (INSTRUCTION_GUIDE) gelir — eski kırılgan
             # "KRİTİK metinde var mı" kontrolü ve blanket 8.0 kaldırıldı.
             # Böylece HEAT_EFF_LOW=CRITICAL, AIR_DT_LOW_COOL=WARNING gibi tutarsızlıklar giderildi.

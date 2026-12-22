@@ -179,11 +179,11 @@ for cv in (45, 60, 69):
 # set 22.0 → mahal setin ÜSTÜNDE, yani soğutma talebi var. Isıtma vanasının %9
 # açık olması santralin minimum üflemesini korumak içindir, ısıtma modu demek
 # değildir. Vana "Yüksek Vana Eşiği"ne (%90) ulaşmadıkça mod talepten okunur.
-p26 = _prof(sat=22.0, ret=22.5, setp=22.0, hv=9.44, cv=0)
+p26 = _prof(sat=22.0, ret=22.0 + mp.SABIT["TALEP_MAHAL_FARK"] + 0.5, setp=22.0, hv=9.44, cv=0)
 p26.temperatures.oat = 21.7
 c("[Ahu-26] mahal setin üstünde → SOĞUTMA talebi (vana %9 min üfleme koruması)",
   "COOL" in az.determine_effective_mode(p26), az.determine_effective_mode(p26))
-_p26h = _prof(sat=22.0, ret=21.0, setp=22.0, hv=9.44, cv=0)
+_p26h = _prof(sat=22.0, ret=22.0 - mp.SABIT["TALEP_MAHAL_FARK"] - 0.5, setp=22.0, hv=9.44, cv=0)
 c("[Ahu-26] mahal setin altında → ISITMA talebi", "HEAT" in az.determine_effective_mode(_p26h),
   az.determine_effective_mode(_p26h))
 _p26t = _prof(sat=35.0, ret=22.5, setp=22.0, hv=95, cv=0)
