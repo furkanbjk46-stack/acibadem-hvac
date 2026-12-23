@@ -185,8 +185,6 @@ c("geçmiş kaydı ısıtma alanlarını alıyor",
   "isitma_uretilen_kw" in _imza and "isitma_talep_kw" in _imza)
 c("ısıtma alanları opsiyonel (eski çağrı kırılmaz)",
   _imza["isitma_uretilen_kw"].default is None)
-c("ekran eksik ısıtma değerini 0 değil null sayıyor",
-  "typeof g.isitma_uretilen_kw === 'number') ? g.isitma_uretilen_kw : null" in HTML)
 
 # ── 5) Analiz sonucuna bağlanıyor mu ─────────────────────────────────────
 for _alan in ("uretilen_isitma_kw", "talep_isitma_kw", "calisan_kazan_adet",
@@ -238,12 +236,13 @@ c("talebin yalnızca AHU'yu kapsadığı yazıyor",
 c("ekran ΔT eşiği hesapla ile aynı (0.5)",
   "if (dt < 0.5) return;" in HTML and "if dt < 0.5:" in _kaynak)
 
-# Isıtma grafiği soğutmadan ayrı (dört eğri bir grafikte okunmuyor)
-c("ısıtma canlı grafiği ayrı", 'id="isitmaUretimTuketimChart"' in HTML
-  and "isitmaUretimTuketimChart = _kwGrafikKur(" in HTML)
-c("iki grafik aynı kurucuyu paylaşıyor", HTML.count("function _kwGrafikKur(") == 1)
-c("ısıtma verisi yoksa grafik gizleniyor",
-  "isitmaContainer.style.display = isitmaVeriVar ? 'block' : 'none'" in HTML)
+# 23.12.2026: tek grafik çizicisi, yalnız son 24 saat; ısıtma ve soğutma ayrı ayrı çizilir
+c("grafik yalnız son 24 saati çizer", "x.z > l[l.length - 1].z - 864e5" in HTML)
+c("sık kayıt 2 saatlik ortalamaya iner", "if (l.length <= 16) return l;" in HTML)
+c("ısıtma ve soğutma aynı çiziciyi, ayrı alanlarla kullanır", HTML.count("function mzKwCiz(") == 1
+  and "['isitma_uretilen_kw', 'isitma_talep_kw'] : ['uretilen_kw', 'talep_kw']" in HTML)
+c("eksik ısıtma alanı 0 değil boş sayılır", "typeof v === 'number' ? v : null" in HTML)
+c("eski, bütün geçmişi çizen grafik kalmadı", "_kwGrafikKur" not in HTML and "uretimTuketimChart" not in HTML)
 
 for ad, ok, detay in T:
     print(("PASS " if ok else "FAIL ") + ad + ("" if ok else "   " + str(detay)))

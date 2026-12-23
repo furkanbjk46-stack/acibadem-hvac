@@ -1093,7 +1093,14 @@
         .mz-ikili button { border: 0; background: none; border-radius: 999px; padding: 4px 13px; font-size: 11.5px; font-weight: 700; color: var(--y-ikinci); cursor: pointer; } .mz-ikili button.acik { background: #047857; color: #fff; }
         .mz-uc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; } .mz-uc b { display: block; font-size: 17px; font-weight: 800; } .mz-uc small { font-size: 10.5px; color: var(--y-soluk); }
         .mz-grafik-kutu { background: var(--y-ic); border: 1px solid var(--y-cizgi); border-radius: 14px; padding: 10px 13px; margin-bottom: 10px; }
-        .mz-gb { font-size: 12px; font-weight: 700; margin-bottom: 4px; } .mz-gn { font-size: 10.5px; color: var(--y-soluk); margin-top: 5px; } .mz-tuval { position: relative; height: 230px; }
+        .mz-gb { font-size: 12px; font-weight: 700; margin-bottom: 4px; } .mz-gn { font-size: 10.5px; color: var(--y-soluk); margin-top: 5px; } 
+        .mz-kwb { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .mz-kwb .mz-gb { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; } .mz-kwb i, .mz-kwb svg { color: #0d9488; flex-shrink: 0; }
+        .mz-kwd { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: rgba(16,185,129,.14); color: #047857; border: 1px solid rgba(16,185,129,.28); }
+        .mz-kwl { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--y-ikinci); margin-top: 6px; } .mz-kwl span::before { content: ''; display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--kr); margin-right: 5px; vertical-align: middle; }
+        #mzKw { position: relative; height: 250px; } #mzKw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        #mzKw text { font-size: 10px; fill: #64748b; font-family: inherit; } #mzKw line { stroke: #e2e8f0; }
+        #mzKw .et { font-weight: 700; font-size: 11px; opacity: 0; pointer-events: none; paint-order: stroke; stroke: #f8fafc; stroke-width: 3px; } #mzKw .ni:hover circle { r: 6; }
+        #mzKw .ni:hover .et, #mzKw .ni.son .et { opacity: 1; } #mzKw svg:has(.ni:hover) .ni.son:not(:hover) .et { opacity: 0; }
         .chart-container { box-shadow: none; }
 
         /* Geniş ekran: sayfa pencereye sığar, listeler kendi içinde kayar */
@@ -1358,22 +1365,12 @@
             </div></div>
             <div class="instruction-modal-body">
                 <div id="mzGrafikOzet" class="mz-uc"></div>
-                <div class="mz-grafik-kutu" data-mod="sogutma">
-                    <div id="uretimTuketimChartContainer" style="display:none;">
-                        <div class="mz-gb">Üretilen / Talep Edilen Soğutma (kW) — Canlı</div>
-                        <div class="mz-tuval"><canvas id="uretimTuketimChart"></canvas></div>
-                    </div>
-                </div>
-                <!-- Soğutmayla AYNI grafiğe konmadı: dört eğri birlikte okunmuyor. -->
-                <div class="mz-grafik-kutu" data-mod="isitma">
-                    <div id="isitmaUretimTuketimChartContainer" style="display:none;">
-                        <div class="mz-gb">Üretilen / Talep Edilen Isıtma (kW) — Canlı</div>
-                        <div class="mz-tuval"><canvas id="isitmaUretimTuketimChart"></canvas></div>
-                        <div class="mz-gn">
-                            Üretim kazan ΔT'sinden tahmin edilir (yüzdelik modülasyon noktası eklenince
-                            gerçek yükten hesaplanacak). Talep yalnızca AHU'ları kapsar.
-                        </div>
-                    </div>
+                <!-- Yalnız son 24 saat: bütün geçmiş çizilince eğri okunmuyordu (23.12.2026). Isıtma ve soğutma ayrı. -->
+                <div class="mz-grafik-kutu" id="mzKwKutu">
+                    <div class="mz-kwb"><div class="mz-gb"><i class="fas fa-chart-line"></i><span id="mzKwAd"></span></div><span class="mz-kwd" id="mzKwDegisim"></span></div>
+                    <div class="mz-kwl" id="mzKwLejant"></div>
+                    <div id="mzKw"></div>
+                    <div class="mz-gn" id="mzKwNot"></div>
                 </div>
                 <div id="mzGrafikGun"></div>
             </div>
@@ -2012,7 +2009,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             // Her adım ayrı korunur: biri hata verirse (ör. grafik kütüphanesi yüklenemedi)
             // diğerleri yine çalışır. Eskiden ilk grafik hatası talep/üretim grafiğini de durduruyordu.
-            [checkConnection, initChart, initUretimTuketimChart, loadUretimTuketimGecmis]
+            [checkConnection, initChart, loadUretimTuketimGecmis]
                 .forEach(function (adim) {
                     try { adim(); } catch (e) { console.error('Açılış adımı hata verdi: ' + adim.name, e); }
                 });
@@ -2021,102 +2018,13 @@
             }, 60000); // canlı: her 1 dk
         });
 
-        // ─── Üretilen / Talep Edilen kW - canlı çizgi grafikler (soğutma + ısıtma) ───
-        let uretimTuketimChart = null;
-        let isitmaUretimTuketimChart = null;
-
-        function _kwGrafikKur(canvasId, uretimEtiket, talepEtiket, uretimRenk, talepRenk) {
-            const ctx = document.getElementById(canvasId).getContext('2d');
-            return new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: [],
-                    datasets: [
-                        {
-                            label: uretimEtiket,
-                            data: [],
-                            borderColor: `rgb(${uretimRenk})`,
-                            backgroundColor: `rgba(${uretimRenk}, 0.15)`,
-                            tension: 0.3,
-                            fill: true,
-                            pointRadius: 0,
-                            spanGaps: true,
-                        },
-                        {
-                            label: talepEtiket,
-                            data: [],
-                            borderColor: `rgb(${talepRenk})`,
-                            backgroundColor: `rgba(${talepRenk}, 0.1)`,
-                            tension: 0.3,
-                            fill: true,
-                            pointRadius: 0,
-                            spanGaps: true,
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        legend: { display: true, position: 'top', labels: { color: '#24324d', font: { size: 11 } } }
-                    },
-                    scales: {
-                        x: { ticks: { color: '#24324d', maxTicksLimit: 12 }, grid: { color: '#e8e7e3' } },
-                        y: { ticks: { color: '#24324d' }, grid: { color: '#e8e7e3' }, title: { display: true, text: 'kW', color: '#24324d' } }
-                    }
-                }
-            });
-        }
-
-        function initUretimTuketimChart() {
-            uretimTuketimChart = _kwGrafikKur('uretimTuketimChart',
-                'Üretilen Soğutma (kW)', 'Talep Edilen Soğutma (kW)', '109,167,236', '250,178,25');
-            isitmaUretimTuketimChart = _kwGrafikKur('isitmaUretimTuketimChart',
-                'Üretilen Isıtma (kW)', 'Talep Edilen Isıtma (kW)', '208,59,59', '201,133,0');
-        }
-
+        // ─── Üretilen / talep edilen kW geçmişi (grafik: mzKwCiz) ───
         async function loadUretimTuketimGecmis() {
             try {
-                const resp = await fetch('/api/uretim_tuketim_gecmis');
-                const data = await resp.json();
-                const container = document.getElementById('uretimTuketimChartContainer');
-                const isitmaContainer = document.getElementById('isitmaUretimTuketimChartContainer');
-                if (!data.success || !data.gecmis || data.gecmis.length === 0) {
-                    container.style.display = 'none';
-                    isitmaContainer.style.display = 'none';
-                    return;
-                }
-                _mzGecmis = data.gecmis;
-                const labels = data.gecmis.map(g => (g.timestamp || '').replace(/^\d+-(\d+)-(\d+)[T ](\d+:\d+).*/, '$2.$1 $3')); // gg.aa ss:dd
-                const uretim = data.gecmis.map(g => g.uretilen_kw);
-                const talep = data.gecmis.map(g => g.talep_kw);
-
-                container.style.display = 'block';
-                uretimTuketimChart.data.labels = labels;
-                uretimTuketimChart.data.datasets[0].data = uretim;
-                uretimTuketimChart.data.datasets[1].data = talep;
-                uretimTuketimChart.resize();
-                uretimTuketimChart.update();
-
-                // Isıtma alanları SONRADAN eklendi: eski kayıtlarda yok. Eksik alan
-                // 0 değil null olur — yoksa ısıtma eğrisi geçmişin tamamında tabana
-                // yapışır ve "veri yok" ile "üretim yok" ayırt edilemez.
-                const isitmaUretim = data.gecmis.map(g =>
-                    (typeof g.isitma_uretilen_kw === 'number') ? g.isitma_uretilen_kw : null);
-                const isitmaTalep = data.gecmis.map(g =>
-                    (typeof g.isitma_talep_kw === 'number') ? g.isitma_talep_kw : null);
-                const isitmaVeriVar = isitmaUretim.some(v => v !== null) || isitmaTalep.some(v => v !== null);
-
-                isitmaContainer.style.display = isitmaVeriVar ? 'block' : 'none';
-                if (isitmaVeriVar) {
-                    isitmaUretimTuketimChart.data.labels = labels;
-                    isitmaUretimTuketimChart.data.datasets[0].data = isitmaUretim;
-                    isitmaUretimTuketimChart.data.datasets[1].data = isitmaTalep;
-                    isitmaUretimTuketimChart.resize();
-                    isitmaUretimTuketimChart.update();
-                }
+                const data = await (await fetch('/api/uretim_tuketim_gecmis')).json();
+                _mzGecmis = (data.success && data.gecmis) || [];
+                const p = _mz('mzGrafik');
+                if (p.style.display === 'flex') mzGrafikAc(p.querySelector('.mz-ikili .acik').dataset.mod);
             } catch (e) {
                 console.error('Üretim/talep geçmişi yüklenirken hata:', e);
             }
@@ -3189,18 +3097,13 @@
         function mzPencereKapat(id) { _mz(id).style.display = 'none'; }
         function mzPencereDisi(olay) { if (olay.target === olay.currentTarget) olay.currentTarget.style.display = 'none'; }
 
-        // Talep / üretim penceresi: canlı grafik + kayıtlı son 7 günün ortalaması
+        // Talep / üretim penceresi: son 24 saatin grafiği + kayıtlı son 7 günün günlük ortalaması
         let _mzGecmis = [];
         function mzGrafikAc(mod) {
             const p = _mz('mzGrafik'), isi = mod === 'isitma';
             p.style.display = 'flex';
             _mz('mzGrafikAd').textContent = isi ? 'Isıtma Talep / Üretim' : 'Soğutma Talep / Üretim';
             p.querySelectorAll('.mz-ikili button').forEach(b => b.classList.toggle('acik', b.dataset.mod === mod));
-            p.querySelectorAll('.mz-grafik-kutu').forEach(k => {
-                k.style.display = k.dataset.mod === mod && k.firstElementChild.style.display !== 'none' ? '' : 'none';
-            });
-            const grafik = isi ? isitmaUretimTuketimChart : uretimTuketimChart;
-            if (grafik) grafik.resize();
             const [uA, tA] = isi ? ['isitma_uretilen_kw', 'isitma_talep_kw'] : ['uretilen_kw', 'talep_kw'], gun = new Map();
             _mzGecmis.forEach(g => {
                 const d = String(g.timestamp || '').slice(0, 10);
@@ -3210,18 +3113,106 @@
                 if (typeof g[tA] === 'number') gun.get(d).t.push(g[tA]);
             });
             const son = [...gun].sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-7), kw = v => mzSayi(v, 0, 'kW');
+            const gunluk = mzKwSon24(_mzGecmis, uA, tA);
             const vana = [_mz(isi ? 'heatingVana' : 'coolingVana').textContent, _mz(isi ? 'heatingCapacityValue' : 'coolingCapacityValue').textContent.replace(/ \(.*/, '')];
             const kutu = (ad, deger, alt) => `<div class="mz-ik"><div class="mz-et">${ad}</div><b>${deger}</b><small>${alt}</small></div>`;
-            const tT = son.flatMap(x => x[1].t), tU = son.flatMap(x => x[1].u), ureten = isi ? 'Kazan' : 'Chiller';
-            const enCok = l => l.length ? 'En yüksek ' + kw(Math.max(...l)) : 'Kayıt yok';
+            const tT = gunluk.map(x => x.t).filter(v => v !== null), tU = gunluk.map(x => x.u).filter(v => v !== null), ureten = isi ? 'Kazan' : 'Chiller';
+            const enCok = l => l.length ? 'En yüksek ' + kw(Math.max(...l)) + ' · son 24 saat' : 'Kayıt yok';
+            mzKwCiz(gunluk, isi, ureten);
             _mz('mzGrafikOzet').innerHTML = kutu('Ort. talep (AHU)', kw(mzOrt(tT)), enCok(tT)) + kutu(`Ort. üretim (${ureten})`, kw(mzOrt(tU)), enCok(tU)) + kutu('AHU ort. vana (son analiz)', vana[0], vana[1]);
             _mz('mzGrafikGun').innerHTML = !son.length ? '<div class="mz-bos">Bu taraf için kayıtlı talep / üretim geçmişi yok.</div>'
-                : `<div class="table-container"><table><thead><tr><th>Tarih</th><th>Ort. talep (AHU)</th><th>Ort. üretim (${ureten})</th><th>Üretim − talep</th></tr></thead><tbody>`
+                : `<div class="mz-gb">Günlük ortalama · son 7 gün</div><div class="table-container"><table><thead><tr><th>Tarih</th><th>Ort. talep (AHU)</th><th>Ort. üretim (${ureten})</th><th>Üretim − talep</th></tr></thead><tbody>`
                 + son.slice().reverse().map(([d, v]) => {
                     const t = mzOrt(v.t), u = mzOrt(v.u);
                     return `<tr><td>${mzKacir(d.split('-').reverse().join('.'))}</td><td>${kw(t)}</td><td>${kw(u)}</td><td>${t === null || u === null ? '—' : mzSayi(u - t, 0, 'kW', true)}</td></tr>`;
                 }).join('') + '</tbody></table></div>';
         }
+
+        // Son kayıttan geriye 24 saat. Eksik alan 0 değil null: "veri yok" ile "üretim yok" karışmaz.
+        function mzKwSon24(gecmis, uA, tA) {
+            const say = v => typeof v === 'number' ? v : null;
+            const l = gecmis.map(g => ({ z: new Date(String(g.timestamp || '').replace(' ', 'T')).getTime(), u: say(g[uA]), t: say(g[tA]) }))
+                .filter(x => !isNaN(x.z) && (x.u !== null || x.t !== null)).sort((a, b) => a.z - b.z);
+            return l.length ? l.filter(x => x.z > l[l.length - 1].z - 864e5) : [];
+        }
+        // Sık kayıtta (16'dan çok) nokta kalabalığı olmasın: 2 saatlik dilimlerin ortalaması
+        function mzKwNoktalar(l) {
+            if (l.length <= 16) return l;
+            const dilim = new Map();
+            l.forEach(x => {
+                const d = new Date(x.z); d.setHours(d.getHours() - d.getHours() % 2, 0, 0, 0);
+                if (!dilim.has(+d)) dilim.set(+d, []);
+                dilim.get(+d).push(x);
+            });
+            const ort = (g, a) => mzOrt(g.map(x => x[a]).filter(v => v !== null));
+            return [...dilim].map(([z, g]) => ({ z, u: ort(g, 'u'), t: ort(g, 't') }));
+        }
+        // Noktalardan geçen, aralarında taşma yapmayan (monoton) eğri
+        function mzKwYol(p) {
+            const n = p.length, e = [], t = [];
+            for (let i = 0; i < n - 1; i++) e.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+            for (let i = 0; i < n; i++) t.push(i === 0 ? e[0] : i === n - 1 ? e[n - 2] : e[i - 1] * e[i] <= 0 ? 0 : 2 * e[i - 1] * e[i] / (e[i - 1] + e[i]));
+            let yol = `M${p[0][0]} ${p[0][1]}`;
+            for (let i = 0; i < n - 1; i++) {
+                const dx = (p[i + 1][0] - p[i][0]) / 3;
+                yol += `C${p[i][0] + dx} ${p[i][1] + t[i] * dx} ${p[i + 1][0] - dx} ${p[i + 1][1] - t[i + 1] * dx} ${p[i + 1][0]} ${p[i + 1][1]}`;
+            }
+            return yol;
+        }
+        function mzKwCiz(ham, isi, ureten) {
+            const l = mzKwNoktalar(ham), kutu = _mz('mzKw');
+            _mz('mzKwKutu').style.display = l.length ? '' : 'none';
+            if (!l.length) return;
+            const iki = v => String(v).padStart(2, '0'), saat = z => { const d = new Date(z); return iki(d.getHours()) + ':' + iki(d.getMinutes()); };
+            const tarih = z => { const d = new Date(z); return iki(d.getDate()) + '.' + iki(d.getMonth() + 1) + ' ' + saat(z); };
+            const RT = '#0d9488', RU = isi ? '#d03b3b' : '#2563eb', seri = [['t', RT], ['u', RU]];
+            _mz('mzKwAd').textContent = `Son 24 Saat · ${isi ? 'Isıtma' : 'Soğutma'} (kW) · ${tarih(ham[0].z)} – ${tarih(ham[ham.length - 1].z)}`;
+            _mz('mzKwLejant').innerHTML = `<span style="--kr:${RT}">Talep (AHU)</span><span style="--kr:${RU}">Üretim (${ureten})</span>`;
+            const tl = l.map(x => x.t).filter(v => v !== null), fark = tl.length > 1 && tl[0] > 0 ? (tl[tl.length - 1] / tl[0] - 1) * 100 : null;
+            _mz('mzKwDegisim').style.display = fark === null ? 'none' : '';
+            if (fark !== null) _mz('mzKwDegisim').textContent = `Talep ${fark < 0 ? '▼' : '▲'} %${mzSayi(Math.abs(fark), 1)} · 24 saat`;
+            // Isıtma üretimi yüzdelik modülasyon noktası eklenene kadar ΔT'den tahmin edilir
+            _mz('mzKwNot').textContent = (l !== ham ? 'Her nokta 2 saatlik ortalamadır. ' : '')
+                + (isi ? "Üretim kazan ΔT'sinden tahmin edilir (yüzdelik modülasyon noktası eklenince gerçek yükten hesaplanacak). " : '') + "Talep yalnızca AHU'ları kapsar.";
+            const W = kutu.clientWidth, H = kutu.clientHeight;
+            if (W < 60 || H < 60) return;
+            const dolu = l.flatMap(x => [x.u, x.t]).filter(v => v !== null), a = Math.min(...dolu), b = Math.max(...dolu), pay = (b - a) * .12 || Math.abs(b) * .05 || 1;
+            const hamAd = (b - a + 2 * pay) / 4, us = Math.pow(10, Math.floor(Math.log10(hamAd)));
+            const ad = Math.max(1, [1, 2, 2.5, 5, 10].map(x => x * us).find(x => x >= hamAd) || 10 * us);
+            const lo = Math.max(a >= 0 ? 0 : -Infinity, Math.floor((a - pay) / ad) * ad), hi = Math.max(lo + ad, Math.ceil((b + pay) / ad) * ad), bic = v => mzSayi(v, 0);
+            const sol = Math.max(bic(lo).length, bic(hi).length) * 6 + 10, ust = 18, al = H - 22, sag = W - 14, z0 = l[0].z, z1 = l[l.length - 1].z;
+            const X = z => z1 === z0 ? (sol + sag) / 2 : sol + 14 + (sag - sol - 24) * (z - z0) / (z1 - z0), Y = v => al - (v - lo) / (hi - lo) * (al - ust);
+            let o = `<svg role="img" aria-label="Son 24 saat talep ve üretim"><defs><linearGradient id="mzKwDolgu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${RT}" stop-opacity=".28"/><stop offset="1" stop-color="${RT}" stop-opacity=".02"/></linearGradient></defs>`;
+            for (let v = lo; v <= hi + ad / 1e6; v += ad) o += `<line x1="${sol}" x2="${sag}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${sol - 6}" y="${Y(v) + 3}" text-anchor="end">${bic(v)}</text>`;
+            let sonX = -99;                                        // saat etiketleri dar ekranda birbirine binmesin
+            l.forEach(x => { if (X(x.z) - sonX < 36) return; sonX = X(x.z); o += `<text x="${sonX}" y="${H - 4}" text-anchor="middle">${saat(x.z)}</text>`; });
+            const ara = l.slice(1).map((x, i) => x.z - l[i].z).sort((x, y) => x - y), bosluk = 2.5 * (ara[ara.length >> 1] || 0);
+            seri.forEach(([k, r]) => {
+                const parca = []; let p = [], once = 0;            // ölçülmeyen aralık boş kalır, çizgi uydurulmaz
+                l.forEach(x => {
+                    if (p.length && (x[k] === null || x.z - once > bosluk)) { parca.push(p); p = []; }
+                    if (x[k] !== null) { p.push([X(x.z), Y(x[k])]); once = x.z; }
+                });
+                if (p.length) parca.push(p);
+                parca.filter(q => q.length > 1).forEach(q => {
+                    const yol = mzKwYol(q);
+                    if (k === 't') o += `<path d="${yol}L${q[q.length - 1][0]} ${al}L${q[0][0]} ${al}Z" fill="url(#mzKwDolgu)"/>`;
+                    o += `<path d="${yol}" fill="none" stroke="${r}" stroke-width="2.2"/>`;
+                });
+            });
+            l.forEach((x, i) => {
+                const x0 = i ? (X(l[i - 1].z) + X(x.z)) / 2 : sol, x1 = i < l.length - 1 ? (X(x.z) + X(l[i + 1].z)) / 2 : sag;
+                o += `<g class="ni${i === l.length - 1 ? ' son' : ''}"><rect x="${x0}" y="${ust - 14}" width="${Math.max(0, x1 - x0)}" height="${al - ust + 14}" fill="transparent"/>`;
+                seri.forEach(([k, r]) => {
+                    if (x[k] === null) return;
+                    const oteki = x[k === 't' ? 'u' : 't'], alta = oteki !== null && (x[k] < oteki || (x[k] === oteki && k === 'u')) && Y(x[k]) + 20 < al;
+                    o += `<circle cx="${X(x.z)}" cy="${Y(x[k])}" r="4" fill="#fff" stroke="${r}" stroke-width="2"/><text class="et" style="fill:${r}" x="${X(x.z)}" y="${Y(x[k]) + (alta ? 19 : -10)}" text-anchor="${i === 0 ? 'start' : i === l.length - 1 ? 'end' : 'middle'}">${bic(x[k])}</text>`;
+                });
+                o += '</g>';
+            });
+            kutu.innerHTML = o + '</svg>';
+        }
+        window.addEventListener('resize', () => { const p = _mz('mzGrafik'); if (p.style.display === 'flex') mzGrafikAc(p.querySelector('.mz-ikili .acik').dataset.mod); });
 
         document.addEventListener('click', olay => {
             if (!olay.target.closest('.mz-menu') || olay.target.closest('.mz-menu-ic')) mzMenuKapat();
