@@ -622,6 +622,8 @@ SABIT = {'VANA_KAPALI': 0.5,
  'MOD_UFLEME_FARK': 5.0,
  'MOD_OAT_ISITMA': 15.0,
  'MOD_OAT_SOGUTMA': 25.0,
+ 'SU_ISITMA_SINIRI': 30,
+ 'SU_SOGUTMA_SINIRI': 20,
  'MEVSIM_DIS_HAVA': 10.0,
  'MEVSIM_CHILLER_YUK': 80.0,
  'CIHAZ_CALISMA_DT': 0.5,
@@ -1233,9 +1235,11 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                       '±2 °C',
               'AHU — ısıtma (hava)': '10 °C',
               'Chiller': '5 °C',
-              'Kollektör': '10 °C (KOLLEKTOR_HEDEF_DT)',
-              'Kazan': '10 °C (KAZAN_ESANJOR_HEDEF_DT)',
-              'Eşanjör': '10 °C (KAZAN_ESANJOR_HEDEF_DT)',
+              'Kollektör': 'Soğutmada 10 °C (KOLLEKTOR_HEDEF_DT), ısıtmada 15 °C (ISITMA_HEDEF_DT)',
+              'Kazan': "Isıtmada 15 °C (ISITMA_HEDEF_DT); kazan 'Diğer' tipte sayılır, soğutma modunda 5 °C "
+                       '(DEFAULT_HEDEF_DT)',
+              'Eşanjör': 'Soğutmada 10 °C (KAZAN_ESANJOR_HEDEF_DT), ısıtmada 8 °C (ESANJOR_ISITMA_HEDEF, Sabit '
+                         'Sınırlar)',
               'Diğer': '5 °C (DEFAULT_HEDEF_DT)',
               'FCU': 'Analiz edilmez (16.12.2026)'},
  'Ek Kontroller': {'Üfleme Ayarlar aralığının dışında': 'Yalnız AHU. Üfleme, o moddaki ayarlı aralığın (± '
@@ -1243,11 +1247,15 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                         'yükte, veri/sensör sorununda ve duran santralde bakılmaz',
                    'Su sıcaklığı hedeften uzak': 'Yalnız AHU. Açık olan vananın giriş suyu SU_ISITMA_HEDEF / '
                                                  "SU_SOGUTMA_HEDEF değerinden SU_TOLERANS'tan fazla sapıyorsa yazar",
-                   'Çalışma modu nasıl bulunur': "Sırayla: 1) BMS modu ısıtma/soğutma ise o  2) AUTO'da iki vana da "
-                                                 '≥ MOD_VANA → belirsiz  3) bir vana tam açık → o vana  4) mahal-set '
-                                                 'farkı ≥ TALEP_MAHAL_FARK → mahal sıcaksa soğutma, soğuksa ısıtma  '
-                                                 '5) açık olan vana  6) üfleme-emiş farkı > MOD_UFLEME_FARK  7) dış '
-                                                 'hava (MOD_OAT_ISITMA / MOD_OAT_SOGUTMA). Hiçbiri olmazsa üfleme '
+                   'Çalışma modu nasıl bulunur': 'Sırayla: 1) BMS modu ya da dosyadaki Mode ısıtma/soğutma ise o '
+                                                 '(vanası olmayan santral AUTO sayılır; kollektör, eşanjör ve '
+                                                 "chiller'de yazılan mod kullanılır)  1b) AUTO'da santral dışı su "
+                                                 'ekipmanı: su ≥ SU_ISITMA_SINIRI ısıtma, iki su da ≤ '
+                                                 "SU_SOGUTMA_SINIRI soğutma  2) AUTO'da iki vana da ≥ MOD_VANA → "
+                                                 'belirsiz  3) bir vana tam açık → o vana  4) mahal-set farkı ≥ '
+                                                 'TALEP_MAHAL_FARK → mahal sıcaksa soğutma, soğuksa ısıtma  5) açık '
+                                                 'olan vana  6) üfleme-emiş farkı > MOD_UFLEME_FARK  7) dış hava '
+                                                 '(MOD_OAT_ISITMA / MOD_OAT_SOGUTMA). Hiçbiri olmazsa üfleme '
                                                  'kontrolü yapılmaz',
                    'Santralde hangi kural yazılır': '1) Bakım kartı  2) Ön kontrol: kapalı, fan, basınç, sensör, '
                                                     'veri yok  3) Veri eksik / inandırıcı olmayan emiş  4) Vana '
@@ -1260,8 +1268,9 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                     'CHILLER_ΔT_DUSUK, KONFOR_SAĞLANAMIYOR (iki türü), '
                                                     'TALEP_DISI_CALISMA, KONFOR_ONCELIKLI). Özel kural SOĞUTMUYOR, '
                                                     "ISITMIYOR, TERS_ΔT ve VERI_HATASI'nın yerine geçmez; "
-                                                    "ES_ZAMANLI_VANA_ORANI (ve TALEP_DISI_CALISMA) TERS_ΔT'nin "
-                                                    'yerine geçer',
+                                                    'istisnalar: ES_ZAMANLI_VANA_ORANI SOĞUTMUYOR, ISITMIYOR ve '
+                                                    "TERS_ΔT'nin yerine geçer (eski teşhis nedende kalır), "
+                                                    "TALEP_DISI_CALISMA TERS_ΔT'nin yerine geçer",
                    'Skor hesabı': "Kuralın 'Skor' değeri en düşük skordur. Ayrıca: |ΔT − hedef| × SKOR_SAPMA_CARPANI "
                                   '(en çok SKOR_SAPMA_TAVAN); vana > SKOR_VANA_ESIK ise × SKOR_VANA_CARPANI; üfleme '
                                   'sorunluysa + SKOR_UFLEME_EK. İkisinden büyük olan yazılır, en çok 10. Uyarı '

@@ -648,8 +648,12 @@ class HVACAnalyzer:
         cooling_valve = valves.cooling if valves.cooling is not None else 0
         heating_valve = valves.heating if valves.heating is not None else 0
         
-        if mode.upper() == "AUTO" or (cooling_valve == 0 and heating_valve == 0):
-            # Mode AUTO olarak ayarla
+        # Vanası olmayan santral AUTO sayılır. Kollektör, eşanjör ve chiller'in vanası yoktur; onlarda
+        # yazılan mod korunur (22.12.2026: ısıtma kollektörü "HEATING" yazılsa da AUTO'ya çevrilip
+        # dış havaya göre soğutma yönünde hesaplanıyor, ΔT eksi çıkıyordu).
+        if mode.upper() == "AUTO" or (
+                cooling_valve == 0 and heating_valve == 0
+                and self.classify_equipment_type(equipment_type) == EquipmentType.AHU):
             mode = "AUTO"
         
         # DEBUG: SAT, Room, Set değerlerini logla
@@ -1170,6 +1174,14 @@ class HVACAnalyzer:
 
         # 2. AUTO veya boş mod → sensör/vana ile tespit et
         if raw_mode == "AUTO" or not raw_mode:
+            # 2-0. Santral dışı su ekipmanı (kollektör, eşanjör, kazan): su sıcaklığı yönü söyler —
+            # sıcak su ısıtma, soğuk su soğutmadır (dış havadan tahmin etmeye gerek yok)
+            if self.classify_equipment_type(profile.type) != EquipmentType.AHU:
+                _su = [x for x in (profile.temperatures.inlet, profile.temperatures.outlet) if x is not None]
+                if _su and max(_su) >= SABIT["SU_ISITMA_SINIRI"]:
+                    return "HEATING (Su sıcaklığı)"
+                if _su and max(_su) <= SABIT["SU_SOGUTMA_SINIRI"]:
+                    return "COOLING (Su sıcaklığı)"
             heat_v = profile.valves.heating or 0
             cool_v = profile.valves.cooling or 0
 

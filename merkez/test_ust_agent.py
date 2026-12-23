@@ -104,6 +104,103 @@ c("açık raporun kanıtı tazelenir (görülme sayısı)", k["guncelle"] and k[
 k = U.kararlar([bulgu()], [rapor()], [], AN)
 c("değişiklik yoksa yazma yapılmaz", k == {"yeni": [], "guncelle": []}, k)
 
+print("kararlar: döngü korumaları (22.12.2026)")
+_kok = lambda i=10, durum="acik", acilma=3, **ic: rapor(i=i, durum=durum, acilma=acilma, tekrarlayan=True,
+                                                       kontrol="portal_sagligi", **ic)
+_b = lambda **ek: bulgu(kontrol="portal_sagligi", **ek)
+k = U.kararlar([_b(acilma=4)], [], [], AN, gecmis=[_kok(durum="kapandi")])
+c("4. açılışta yeni iş emri açılmaz, kök neden iş emri yeniden açılır",
+  k["yeni"] == [] and [(i, a["durum"], a["kapanma"], a["icerik"]["acilma"]) for i, a in k["guncelle"]]
+  == [(10, "acik", None, 4)], k)
+c("elle kapatılan kök neden iş emri aynı açılışta sessiz kalır",
+  U.kararlar([_b(acilma=4)], [], [], AN, gecmis=[_kok(durum="kapandi", acilma=4)]) == {"yeni": [], "guncelle": []})
+k = U.kararlar([_b(durum="kapandi", acilma=3, kapanma=iso(10))], [_kok()], [tur_satiri()], AN)
+c("tekrarlayan sorun bir tur görülmeyince kapanmaz, gözleme alınır", k["guncelle"][0][1]["durum"] == "dogrulaniyor"
+  and k["guncelle"][0][1]["icerik"]["gozlem_baslangic"] == iso(10), k)
+_goz = lambda dk, **ic: _kok(durum="dogrulaniyor", gozlem_baslangic=iso(dk), **ic)
+_kap = _b(durum="kapandi", acilma=3, kapanma=iso(2000))
+c("gözlem 24 saati doldurmadan kapanmaz", U.kararlar([_kap], [_goz(1400)], [tur_satiri()], AN)["guncelle"] == [])
+k = U.kararlar([_kap], [_goz(1500)], [tur_satiri()], AN)
+c("24 saat hiç görülmedi → kapanır; yama yoksa 'doğrulandı' denmez", k["guncelle"][0][1]["durum"] == "kapandi"
+  and "doğrulandı" not in k["guncelle"][0][1]["cozum"], k)
+k = U.kararlar([_kap], [_goz(1500, dogrulama_zamani=iso(1600))], [tur_satiri()], AN)
+c("yama sonrası 24 saat temiz → 'doğrulandı'", k["guncelle"][0][1]["olaylar"][-1]["olay"] == "dogrulandi", k)
+c("gözlem sırasında agent sustuysa süre dolmuş sayılmaz",
+  not [1 for i, _ in U.kararlar([_kap], [_goz(1500)], [tur_satiri(dk=300)], AN)["guncelle"] if i == 10])
+k = U.kararlar([_b(acilma=4)], [_goz(300, dogrulama_zamani=iso(400))], [], AN)
+g = k["guncelle"][0][1]
+c("gözlemde yeniden çıktı → yama tutmadı, aynı iş emri, ikinci iş emri yok", k["yeni"] == [] and len(k["guncelle"]) == 1
+  and g["durum"] == "acik" and g["icerik"]["deneme"] == 1 and "gozlem_baslangic" not in g["icerik"], k)
+k = U.kararlar([_b(acilma=4)], [_goz(10, dogrulama_zamani=iso(20))], [], AN)
+g = k["guncelle"][0][1]
+c("yama henüz ulaşmamışken yeniden çıktı → tutmadı sayılmaz, doğrulama sürer",
+  g["durum"] == "dogrulaniyor" and not g["icerik"].get("deneme"), k)
+k = U.kararlar([_b(acilma=5)], [_goz(300, dogrulama_zamani=iso(400), deneme=1, yama_sayisi=2)], [], AN)
+g = k["guncelle"][0][1]
+c("2. düzeltme de tutmadı → iş emri kilitlenir", g["icerik"].get("kilit") and g["olaylar"][-1]["olay"] == "kilit", k)
+c("kilit iş emri kartında görünür", any(a[0] == "Kilitli" for a in G.rapor_karti(dict(_kok(deneme=2, kilit=True)))["alanlar"]))
+k = U.kararlar([_b(acilma=2)], [], [], AN,
+               gecmis=[rapor(durum="kapandi", kontrol="portal_sagligi", dogrulama_zamani=iso(900), yama_sayisi=1)])
+c("2. açılışın yeni iş emri yama sayısını devralır, önceki yama tutmadı sayılır",
+  k["yeni"][0]["icerik"]["yama_sayisi"] == 1 and k["yeni"][0]["icerik"]["deneme"] == 1
+  and "dogrulama_zamani" not in k["yeni"][0]["icerik"], k)
+k = U.kararlar([_b(acilma=3)], [], [], AN, gecmis=[rapor(i=n, durum="kapandi", acilma=n, deneme=n - 1) for n in (1, 2)])
+c("yamasız yeniden açılmada deneme artmaz, sayaç korunur", k["yeni"][0]["icerik"]["deneme"] == 1, k)
+k = U.kararlar([_b(acilma=4)], [_goz(300, gozlem_oncesi="duzeltiliyor")], [], AN)
+c("başlanmış düzeltme gözlemden sonra 'düzeltiliyor' kalır", k["guncelle"][0][1]["durum"] == "duzeltiliyor", k)
+k = U.kararlar([_b(acilma=9, onem="bilgi")], [_goz(300)], [], AN)
+c("tekrarlayan bulgu 'bilgi'ye indiyse iş emri kapanır", k["guncelle"][0][1]["durum"] == "kapandi", k)
+k = U.kararlar([dict(_b(acilma=9), agent="enerji")], [], [], AN,
+               gecmis=[dict(_kok(durum="kapandi"), olaylar=[{"zaman": iso(1), "olay": "acildi", "metin": "x"}] * 90)])
+c("iş emri geçmişi sınırlı kalır", len(k["guncelle"][0][1]["olaylar"]) == U.OLAY_SINIRI)
+a = U.eylem_alanlari(_goz(300, yama_sayisi=1), "yama", "f", an=AN)
+c("yama düğmesi yama sayısını artırır, temiz süreyi baştan başlatır",
+  a["icerik"]["yama_sayisi"] == 2 and "gozlem_baslangic" not in a["icerik"])
+k = U.kararlar([_kap], [_kok(durum="dogrulaniyor", dogrulama_zamani=iso(30))], [tur_satiri()], AN)
+c("gözlemde gelen yamadan sonra süre yamadan başlar", k["guncelle"][0][1]["icerik"]["gozlem_baslangic"] == iso(30), k)
+c("gözlemdeki iş emri agent kutusunu kırmızı yakmaz",
+  "gözlemde" in G.gorunum([dict(tur_satiri(), kontroller=[])], [], [_goz(300)], AN)["agentlar"][G.DUGUM["enerji"]]["rozet"])
+
+print("eleme: iş emri kime gider (is_emri_eleme)")
+import is_emri_eleme as EL  # noqa: E402
+
+
+def ie(i, anahtar, dk=300, durum="acik", agent="enerji", lok="maslak", onem="orta", **ic):
+    return dict(rapor(i=i, bulgu_id=i, durum=durum, anahtar=anahtar, kontrol=anahtar.split(":")[0], **ic),
+                agent=agent, lokasyon_id=lok, onem=onem, olusturma=iso(dk))
+
+
+_y = lambda r, *baska: EL.yonlendir(r, [r, *baska], AN)[0]
+c("her agent kontrolünün sınıfı var", set(G.KONTROL_AD) <= {k.split(":")[0] for k in EL.SINIF},
+  set(G.KONTROL_AD) - {k.split(":")[0] for k in EL.SINIF})
+c("sayaç okunamıyor / çevrimdışı → size", _y(ie(1, "sayac_erisimi:KULE-1")) == "size" and _y(ie(1, "lokasyon_baglanti:maslak")) == "size")
+c("oto-set ve kural motoru → size", _y(ie(1, "oto_set:gecis")) == "size" and _y(ie(1, "sensor_mantigi:optimal")) == "size")
+c("tanınmayan kontrol → size (güvenli taraf)", _y(ie(1, "yeni_kontrol:x")) == "size")
+c("aynı kontrolün özel arızası ayrı sınıflanır", _y(ie(1, "portal_api:8005")) == "size" and _y(ie(1, "portal_api:uclar")) == "claude")
+c("tarihli anahtar kontrol adına düşer", _y(ie(1, "yerel_bulut:yok:2026-12-02")) == "claude" and _y(ie(1, "yerel_bulut:erisim")) == "size")
+c("kod arızası 2 saat dolmadan izlenir, dolunca Claude'a uygun",
+  _y(ie(1, "ekran_rapor:x", 110)) == "izle" and _y(ie(1, "ekran_rapor:x", 125)) == "claude")
+c("tekrarlayan kod arızası beklemeden Claude'a uygun", _y(ie(1, "portal_api:uclar", 5, tekrarlayan=True)) == "claude")
+c("kilitli iş emri → size", _y(ie(1, "ekran_rapor:x", kilit=True, deneme=2)) == "size")
+c("gözlemdeki iş emri izlenir", _y(ie(1, "portal_api:uclar", durum="dogrulaniyor", tekrarlayan=True, gozlem_baslangic=iso(5))) == "izle")
+c("yaması doğrulanan / düzeltilen iş ikinci kez alınmaz", _y(ie(1, "ekran_rapor:x", durum="dogrulaniyor")) == "suruyor"
+  and _y(ie(1, "ekran_rapor:x", durum="duzeltiliyor")) == "suruyor")
+_kes = ie(2, "lokasyon_baglanti:maslak", agent="synapse", lok="merkez")
+c("lokasyon çevrimdışıyken kod arızası beklemede", _y(ie(1, "otomatik_analiz:gecikti"), _kes) == "izle")
+c("başka lokasyonun kesintisi etkilemez", _y(ie(1, "otomatik_analiz:gecikti", lok="atasehir"), _kes) == "claude")
+_cap = dict(ie(3, "x"), icerik={"capraz": "yama_sonrasi:maslak"})
+c("yama sonrası portal açılmadı → size; o sırada diğer işler bekler", _y(_cap) == "size" and _y(ie(1, "ekran_rapor:x"), _cap) == "izle")
+c("anahtarı olmayan eski iş emri kontrol adıyla sınıflanır", _y(dict(ie(1, "ekran_rapor"), icerik={"kontrol": "ekran_rapor"})) == "claude")
+_is = EL.is_kuyrugu([ie(n, "ekran_detay:g%d" % n, 200 + n % 2, agent="synapse", lok="merkez") for n in range(1, 14)]
+                    + [ie(50, "ekran_rapor:x", 200, onem="yuksek"), ie(51, "sayac_erisimi:K", 900)], AN)
+c("aynı anda açılan 13 ekran arızası tek iş; önemli olan önce; saha arızası kuyrukta yok",
+  [len(x["raporlar"]) for x in _is] == [1, 13] and _is[0]["raporlar"] == [50], _is)
+c("ayrı zamanda açılanlar ayrı iştir", len(EL.is_kuyrugu([ie(n, "ekran_rapor:%d" % n, 200 * n) for n in (1, 2, 3)], AN)) == 3)
+_g = G.gorunum([tur_satiri()], [], [ie(1, "sayac_erisimi:K")], AN)
+c("iş emri kartında yönlendirme görünür", ["Yönlendirme", "Size · saha / bağlantı arızası"] in _g["raporlar"][0]["alanlar"], _g["raporlar"][0]["alanlar"])
+k = U.kararlar([bulgu()], [], [], AN)
+c("yeni iş emri arıza anahtarını taşır", k["yeni"][0]["icerik"]["anahtar"] == "diyagram_toplami:kural:2026-11-09")
+
 print("kararlar: doğrulama penceresi (kontrole göre)")
 _y = datetime(2026, 11, 10, 13, 25, tzinfo=timezone.utc)            # 16:25 İstanbul
 _ist = lambda z: z.astimezone(U.IST).strftime("%d.%m %H:%M")
@@ -318,7 +415,7 @@ if os.path.exists(_ea):
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(_mz, encoding="utf-8").read()))
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(os.path.join(BURASI, "synapse_agent.py"),
                                                                encoding="utf-8").read()))
-    c("üç agent'ın 47 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) and len(_kodlar) == 47,
+    c("üç agent'ın 49 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) and len(_kodlar) == 49,
       _kodlar ^ set(G.KONTROL_AD))
     _sayfa_kod = set(re.findall(r'\["([a-z_]+)"[\],]', sablon.split("var KONTROL_KOD")[1].split("var DURUM_SIRA")[0]))
     _sayfa_kod |= set(re.findall(r', "([a-z_]+)"\]', sablon.split("var KONTROL_KOD")[1].split("var DURUM_SIRA")[0]))

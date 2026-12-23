@@ -15,12 +15,17 @@ KURALLAR (her turda, sırayla)
   1. Topla   : açık bulgular, açık raporlar, agent turları okunur.
   2. Rapor   : açık bulgu için o açılışa ait rapor yoksa yeni rapor açılır
                (RPR-YYYY-AAGG-NNN). Bulgu 3. kez açılıyorsa "tekrarlayan sorun"
-               işaretlenir ve önemi yükseltilir (kod incelemesi önerilir).
+               işaretlenir ve önemi yükseltilir (kod incelemesi önerilir). Sonraki
+               açılışlarda yeni rapor AÇILMAZ: aynı "kök neden" raporu yeniden açılır.
   3. Takip   : bulgu kapandıysa rapor kapanır:
                  - sen düzeltip yamayı gönderdiysen → "agent tekrar kontrolü geçti"
                  - kimse dokunmadıysa → "sorun kendiliğinden geçti"
                Yamadan sonra (DOGRULAMA_PAYI_DK geçince) bulgu hâlâ görülüyorsa
                → "düzeltme tutmadı", rapor yeniden açılır, deneme sayısı artar.
+               Yamadan sonra geçip YENİDEN çıkan sorun da "tutmadı" sayılır.
+               Tekrarlayan sorun, agent onu GOZLEM_SAAT boyunca hiç görmeden kapanmaz.
+               Yama ve deneme sayıları bulguya aittir, yeni raporda sıfırlanmaz;
+               AZAMI_DENEME düzeltme tutmadıysa rapor kilitlenir (22.12.2026).
   4. Çapraz  : turunu bitirmeyen (susan) agent ayrı rapor açar; agent yeniden
                tur atınca kapanır.
   5. Yama sonrası: lokasyonun son yamasından (24 sa) sonraki ilk turda Enerji (8501)
@@ -54,6 +59,9 @@ GECE_OKUMA_KONTROLLERI = {"sayac_erisimi"}            # sayaçlar 23:59'da okunu
 GUNLUK_KONTROLLER = {"gunluk_dongu", "donmus_veri", "veri_kalitesi", "diyagram_toplami",
                      "yerel_bulut", "hava_durumu"}    # köprü 00:05, BACnet 07:05, eşitleme 08:00 → 09:00
 TEKRAR_ESIGI = 3              # bulgu bu kadar kez açıldıysa tekrarlayan sorun
+GOZLEM_SAAT = 24              # tekrarlayan sorun bu kadar saat görülmezse kapanır
+AZAMI_DENEME = 2              # bu kadar düzeltme tutmadıysa iş emri kilitlenir (karar insanda)
+OLAY_SINIRI = 60              # yeniden açılan raporun geçmişi sınırsız büyümesin
 ONEM = {"kritik": "yuksek", "uyari": "orta", "bilgi": "dusuk"}
 AGENT_AD = {"enerji": "Enerji Portal Agent'ı", "mekanik_zeka": "Mekanik Zeka Agent'ı",
             "synapse": "Synapse Agent'ı", "ust": "Üst agent"}
@@ -96,6 +104,48 @@ def olay(an, kod, metin):
     return {"zaman": an.isoformat(timespec="seconds"), "olay": kod, "metin": metin}
 
 
+def _acilma(r):
+    return (r.get("icerik") or {}).get("acilma", 1) or 1
+
+
+def _tutmadi(ic, olaylar, an, metin):
+    """Son yama tutmadı: deneme artar, doğrulama düşer, sınır dolduysa iş emri kilitlenir."""
+    ic["deneme"] = (ic.get("deneme") or 0) + 1
+    ic["yama_sayisi"] = max(ic.get("yama_sayisi") or 0, ic["deneme"])
+    olaylar.append(olay(an, "tutmadi", "%s (%d. deneme tutmadı)" % (metin, ic["deneme"])))
+    ic.pop("dogrulama_zamani", None)
+    ic.pop("dogrulama_sinir", None)
+    if ic["deneme"] >= AZAMI_DENEME and not ic.get("kilit"):
+        ic["kilit"] = True
+        olaylar.append(olay(an, "kilit", "%d düzeltme tutmadı → kilitlendi, kök neden insan tarafından "
+                                         "incelenmeli" % ic["deneme"]))
+
+
+def _dogrulama_siniri(ic):
+    dz = zaman(ic.get("dogrulama_zamani"))
+    return zaman(ic.get("dogrulama_sinir")) or (dogrulama_siniri(ic.get("kontrol"), dz) if dz else None)
+
+
+def _yeniden_cikti(ic, olaylar, an):
+    """Sorun geçip yeniden çıktı: önceki yama tutmadı mı? Dönüş: raporun yeni durumu.
+
+    Doğrulama sınırı dolmadıysa yama sahaya henüz ulaşmamış olabilir → doğrulama sürer."""
+    ic.pop("gozlem_baslangic", None)
+    if not ic.get("dogrulama_zamani"):
+        return "acik"
+    if an <= _dogrulama_siniri(ic):
+        return "dogrulaniyor"
+    _tutmadi(ic, olaylar, an, "Yamadan sonra geçen sorun yeniden çıktı")
+    return "acik"
+
+
+def _son_tur(turlar, r):
+    """Raporun agent'ının son turu (önce aynı lokasyon; synapse agent'ı merkezde tur atar)."""
+    t = [x for x in turlar if x.get("agent") == r.get("agent")]
+    t = [x for x in t if x.get("lokasyon_id") == r.get("lokasyon_id")] or t
+    return max((z for z in (zaman(x.get("tur_zamani")) for x in t) if z), default=None)
+
+
 # ══════════════════════════════════════════════════════════════════════════
 # KARAR — saf fonksiyon: veriden yapılacak işler (test edilir, ağ yok)
 # ══════════════════════════════════════════════════════════════════════════
@@ -108,6 +158,7 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
     gecmis   : açık bulgulara ait KAPANMIŞ raporlar. Aynı açılış için kapanmış rapor
                varsa yenisi açılmaz: elle kapatılan iş emri, sorun gerçekten geçip
                yeniden çıkana (açılma sayısı artana) kadar sessiz kalır.
+               Yama / deneme sayıları ve kök neden raporu da buradan bulunur.
     yamalar  : son 24 saatte "tamamlandi" olan yamalar (guncellemeler: id, versiyon, hedef, created_at)
     """
     an = an or simdi_utc()
@@ -117,6 +168,10 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
     for r in gecmis or []:
         if r.get("bulgu_id") is not None:
             rapor_bulgu[(r["bulgu_id"], (r.get("icerik") or {}).get("acilma", 1))] = r
+    bulgu_raporlari = {}                               # bulgu → bütün raporları (açılış sırasıyla)
+    for r in sorted(list(gecmis or []) + list(raporlar), key=_acilma):
+        if r.get("bulgu_id") is not None:
+            bulgu_raporlari.setdefault(r["bulgu_id"], []).append(r)
     capraz = {}
     for r in raporlar:
         ic = r.get("icerik") or {}
@@ -133,22 +188,42 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
         if (b["id"], acilma) in rapor_bulgu:
             continue
         tekrar = acilma >= TEKRAR_ESIGI
+        onceki = bulgu_raporlari.get(b["id"], [])
+        kok = [r for r in onceki if (r.get("icerik") or {}).get("tekrarlayan")]
+        if tekrar and kok:
+            kok = kok[-1]
+            if kok.get("durum") in ACIK_DURUMLAR:
+                continue                               # açık kök neden raporu: 3. adımda güncellenir
+            guncelle.append((kok["id"], _kok_yeniden_ac(kok, b, an)))
+            continue
         icerik = {
             "agent_ad": AGENT_AD.get(b.get("agent"), b.get("agent")),
             "lokasyon": b.get("lokasyon_id"), "bolum": b.get("bolum"), "kontrol": b.get("kontrol"),
+            "anahtar": b.get("anahtar"),               # is_emri_eleme: kime gidecek
             "beklenen": b.get("beklenen"), "bulunan": b.get("bulunan"), "denenen": b.get("denenen"),
             "tekrar_adimi": b.get("tekrar_adimi"), "olasi_yer": b.get("olasi_yer"),
             "ilk_gorulme": b.get("ilk_gorulme"), "son_gorulme": b.get("son_gorulme"),
             "gorulme_sayisi": b.get("gorulme_sayisi") or 1, "acilma": acilma, "deneme": 0,
         }
         olaylar = [olay(an, "acildi", "%s bildirdi" % icerik["agent_ad"])]
+        durum = "acik"
+        if onceki:                                     # sayaçlar bulguya ait: yeni raporda sıfırlanmaz
+            oic = [r.get("icerik") or {} for r in onceki]
+            icerik["deneme"] = max(i.get("deneme") or 0 for i in oic)
+            icerik["yama_sayisi"] = max(i.get("yama_sayisi") or 0 for i in oic)
+            if any(i.get("kilit") for i in oic):
+                icerik["kilit"] = True
+            for a in ("dogrulama_zamani", "dogrulama_sinir"):
+                if oic[-1].get(a):
+                    icerik[a] = oic[-1][a]
+            durum = _yeniden_cikti(icerik, olaylar, an)
         if tekrar:
             icerik["tekrarlayan"] = True
             olaylar.append(olay(an, "tekrarlayan",
                                 "%d. kez açıldı → kod incelemesi önerilir" % acilma))
         yeni.append({"bulgu_id": b["id"], "lokasyon_id": b.get("lokasyon_id"), "agent": b.get("agent"),
                      "tur": "ariza", "onem": "yuksek" if tekrar else ONEM.get(b.get("onem"), "orta"),
-                     "durum": "acik", "baslik": b.get("baslik"), "icerik": icerik, "olaylar": olaylar})
+                     "durum": durum, "baslik": b.get("baslik"), "icerik": icerik, "olaylar": olaylar})
 
     # 3) Takip: bulguya bağlı açık raporlar
     for r in raporlar:
@@ -160,16 +235,37 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
         ic = dict(r.get("icerik") or {})
         olaylar = list(r.get("olaylar") or [])
         bu_acilma = (b.get("acilma_sayisi") or 1) == ic.get("acilma", 1)
-        if b.get("onem") == "bilgi" and b.get("durum") == "acik" and bu_acilma:
+        kok = bool(ic.get("tekrarlayan"))
+        if b.get("onem") == "bilgi" and b.get("durum") == "acik" and (bu_acilma or kok):
             # Bulgu sonradan "bilgi" seviyesine indirildi: iş emri gerekmez
             cozum = "Bulgu bilgi seviyesine indirildi (veri doğru, yalnız yerel kayıt eski); iş emri gerekmez."
             olaylar.append(olay(an, "bilgi", cozum))
             guncelle.append((r["id"], {"durum": "kapandi", "kapanma": an.isoformat(), "cozum": cozum,
                                        "olaylar": olaylar, "guncelleme": an.isoformat()}))
             continue
+        if kok and b.get("durum") == "acik" and not bu_acilma:
+            guncelle.append((r["id"], _kok_yeniden_ac(r, b, an)))      # gözlemde yeniden çıktı
+            continue
+        if kok and b.get("durum") == "kapandi":
+            # Gidip gelen sorun: bir tur görülmemesi yetmez. Süre agent'ın turuyla ölçülür:
+            # susan agent "görmedi" sayılmaz.
+            bas = zaman(ic.get("gozlem_baslangic"))
+            if bas is None:
+                bas = max(zaman(b.get("kapanma")) or an, zaman(ic.get("dogrulama_zamani")) or zaman(b.get("kapanma")) or an)
+                ic["gozlem_oncesi"] = r["durum"]
+                ic["gozlem_baslangic"] = bas.isoformat()
+                olaylar.append(olay(an, "gozlem", "Sorun bu turda görülmedi → %d saat gözlemde" % GOZLEM_SAAT))
+                guncelle.append((r["id"], {"durum": "dogrulaniyor", "icerik": ic, "olaylar": olaylar,
+                                           "guncelleme": an.isoformat()}))
+                continue
+            son = _son_tur(turlar, r)
+            if son is None or son - bas < timedelta(hours=GOZLEM_SAAT):
+                continue
         if b.get("durum") == "kapandi" or not bu_acilma:
             # Bulgu kapandı (ya da kapanıp yeni bir açılışa geçti): bu rapor kapanır
-            if r["durum"] == "dogrulaniyor":
+            if kok and not ic.get("dogrulama_zamani"):
+                cozum, kod = ("Sorun %d saat boyunca görülmedi (düzeltme kaydı yok)." % GOZLEM_SAAT, "kendiliginden")
+            elif r["durum"] == "dogrulaniyor":
                 cozum, kod = "Düzeltme sahada doğrulandı: agent tekrar kontrolü geçti.", "dogrulandi"
             elif r["durum"] == "duzeltiliyor":
                 cozum, kod = ("Sorun düzeltme işaretlenmeden geçti; agent tekrar kontrolü geçti.",
@@ -184,15 +280,10 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
 
         degisti = False
         # Yamadan sonra sorun sürüyor → düzeltme tutmadı
-        dz = zaman(ic.get("dogrulama_zamani"))
         sg = zaman(b.get("son_gorulme"))
-        sinir = zaman(ic.get("dogrulama_sinir")) or (dogrulama_siniri(ic.get("kontrol"), dz) if dz else None)
+        sinir = _dogrulama_siniri(ic)
         if r["durum"] == "dogrulaniyor" and sinir and sg and sg > sinir:
-            ic["deneme"] = (ic.get("deneme") or 0) + 1
-            olaylar.append(olay(an, "tutmadi", "Yama sonrası agent sorunu yine gördü → rapor yeniden açıldı "
-                                               "(%d. deneme tutmadı)" % ic["deneme"]))
-            ic.pop("dogrulama_zamani", None)
-            ic.pop("dogrulama_sinir", None)
+            _tutmadi(ic, olaylar, an, "Yama sonrası agent sorunu yine gördü → rapor yeniden açıldı")
             guncelle.append((r["id"], {"durum": "acik", "icerik": dict(ic, son_gorulme=b.get("son_gorulme"),
                                                                         gorulme_sayisi=b.get("gorulme_sayisi"),
                                                                         bulunan=b.get("bulunan")),
@@ -257,6 +348,25 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
                                        "cozum": "Yamadan sonra portallar açıldı.", "olaylar": olaylar,
                                        "guncelleme": an.isoformat()}))
     return {"yeni": yeni, "guncelle": guncelle}
+
+
+def _kok_yeniden_ac(r, b, an):
+    """Tekrarlayan sorunun tek raporu yeni açılışla yeniden açılır (ikinci iş emri doğmaz)."""
+    ic, olaylar = dict(r.get("icerik") or {}), list(r.get("olaylar") or [])
+    ic["acilma"] = b.get("acilma_sayisi") or 1
+    ic["acilis"], ic["anahtar"] = an.isoformat(), b.get("anahtar") or ic.get("anahtar")
+    olaylar.append(olay(an, "yeniden", "%d. kez açıldı → aynı iş emri yeniden açıldı" % ic["acilma"]))
+    durum = _yeniden_cikti(ic, olaylar, an)
+    if durum == "acik" and "duzeltiliyor" in (r.get("durum"), ic.get("gozlem_oncesi")):
+        durum = "duzeltiliyor"                         # başlanmış düzeltme gözlem yüzünden unutulmasın
+    ic.pop("gozlem_oncesi", None)
+    for a in ("bulunan", "ilk_gorulme", "son_gorulme", "gorulme_sayisi"):
+        if b.get(a) is not None:
+            ic[a] = b[a]
+    if len(olaylar) > OLAY_SINIRI:
+        olaylar = olaylar[:1] + olaylar[-(OLAY_SINIRI - 1):]
+    return {"durum": durum, "kapanma": None, "cozum": None, "baslik": b.get("baslik") or r.get("baslik"),
+            "icerik": ic, "olaylar": olaylar, "guncelleme": an.isoformat()}
 
 
 # Yama sonrası çapraz kontrol: her portal agent'ının "portal açık mı" kontrolü
@@ -390,7 +500,7 @@ def tur(db, an=None, kaynak="merkez"):
         logger.warning("Yama listesi okunamadı: %s", e)
         yamalar = []
     acik_id = sorted({b["id"] for b in acik_bulgu})
-    gecmis = db.oku("agent_raporlar?select=id,bulgu_id,icerik,durum&durum=eq.kapandi&bulgu_id=in.(%s)"
+    gecmis = db.oku("agent_raporlar?select=id,bulgu_id,icerik,durum,baslik,olaylar&durum=eq.kapandi&bulgu_id=in.(%s)"
                     % ",".join(str(i) for i in acik_id)) if acik_id else []
     k = kararlar(acik_bulgu + ek, raporlar, turlar, an, gecmis, yamalar)
 
@@ -433,6 +543,8 @@ def eylem_alanlari(rapor, eylem, kim, not_=None, an=None, testler=None):
                        + " (%s)" % kim))
     alanlar = {"durum": durum, "olaylar": olaylar, "duzelten": kim, "guncelleme": an.isoformat()}
     if eylem == "yama":
+        ic["yama_sayisi"] = max(ic.get("yama_sayisi") or 0, ic.get("deneme") or 0) + 1
+        ic.pop("gozlem_baslangic", None)               # yeni yama: temiz süre baştan sayılır
         ic["dogrulama_zamani"] = an.isoformat()
         ic["dogrulama_sinir"] = dogrulama_siniri(ic.get("kontrol"), an).isoformat()
         if testler:

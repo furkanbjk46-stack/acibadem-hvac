@@ -22,6 +22,8 @@ KONTROLLER
   dis_hava          analiz gerçek dış havayla mı yapıldı (20 °C varsayılan değil)
   ahu_veri          santrallerden veri geliyor mu ("Veri Alınamadı" oranı)
   sensor_mantigi    sensör arızalı satır OPTİMAL sayılıyor mu (kural motoru hatası)
+  tutarsiz          son analizde çıkış denetimine (değişmez kurallar) uymayan "Tutarsız" satır var mı
+  ort_skor          son analiz kaydına ortalama risk skoru (Ort_Skor) yazılmış mı (günlük rapor okur)
   donmus_ahu        AHU okumaları son 4 analizde birebir aynı mı (donmuş BACnet)
   talep_uretim      canlı talep/üretim grafiğinin verisi güncel mi
   oz_test           Mekanik Zeka öz testi (kurallar, eşik–talimat tutarlılığı) geçti mi
@@ -219,6 +221,73 @@ def k_sensor_mantigi(o):
         "; ".join("%s: %s / %s" % (r.get("Location"), r.get("Status"), r.get("Severity")) for r in hatali[:4]),
         tekrar_adimi="Mekanik Zeka → Analiz Dışı filtresi; ilgili santral satırı",
         olasi_yer="main_portal.py analiz kapısı (ANALIZ_DISI ataması), kural_denetim.py")]
+
+
+def k_tutarsiz(o):
+    # Çıkış denetimi (kural_denetim.py) her satırı değişmez kurallardan geçirir; uymayan satır
+    # sonucu değiştirilmeden "Tutarsız" işaretlenir. Kural mantığı Excel'den geldiği için
+    # (Koşullar sayfası, 22.12.2026) gerçek veride çıkan çelişki burada görünür.
+    _, satirlar = _analiz(o)
+    if not satirlar:
+        raise Atla("analiz satırı yok")
+    if not any("Denetim" in r for r in satirlar):
+        raise Atla("analiz sonucunda denetim alanı yok (eski sürüm)")
+    tutarsiz = [r for r in satirlar if str(r.get("Denetim") or "").strip()]
+    if not tutarsiz:
+        return []
+    kodlar = sorted({p.split(":")[0].strip() for r in tutarsiz for p in str(r["Denetim"]).split(" | ") if p.strip()})
+    return [bulgu(
+        "tutarsiz", "satir", "uyari", "Kural motoru",
+        "Son analizde %d santral sonucu değişmez kurallara uymuyor (Tutarsız)" % len(tutarsiz),
+        "her sonuç çıkış denetiminden geçer", "; ".join(
+            "%s: %s" % (r.get("Name") or r.get("Location") or "?", str(r["Denetim"])[:120]) for r in tutarsiz[:4]),
+        tekrar_adimi="Mekanik Zeka → Tutarsız filtresi",
+        olasi_yer="kural Excel'i Koşullar sayfası / kosul_motoru.py / ahu_oncelik.py; denetim kodları: %s"
+                  % ", ".join(kodlar[:8]),
+        kanit={"santraller": [r.get("Name") for r in tutarsiz][:30], "kodlar": kodlar})]
+
+
+def _kayit_kodu_zamani():
+    """Ort_Skor'u yazan kodun kurulduğu an: ondan önce yazılmış satırda sütun boş olur (hata değil)."""
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "monthly_report", "hvac_history.py")))
+    except OSError:
+        return None
+
+
+def k_ort_skor(o):
+    yol = o.yol("hvac_analysis_history.csv")
+    if not os.path.exists(yol):
+        raise Atla("analiz geçmişi yok")
+    with open(yol, newline="", encoding="utf-8-sig") as f:
+        okuyucu = csv.DictReader(f)
+        son = None
+        for son in okuyucu:
+            pass
+        sutunlar = okuyucu.fieldnames or []
+    if son is None:
+        raise Atla("analiz geçmişi boş")
+    zaman = _zaman(son.get("Analiz_Zamani"))
+    kurulum = _kayit_kodu_zamani()
+    if zaman is not None and kurulum is not None and zaman < kurulum:
+        raise Atla("son kayıt, Ort_Skor'u yazan koddan önce")
+    if "Ort_Skor" in sutunlar and str(son.get("Ort_Skor") or "").strip():
+        return []
+    try:
+        analiz = int(float(son.get("Kritik_Sorun_Adet") or 0)) + int(float(son.get("Uyari_Adet") or 0)) \
+            + int(float(son.get("Optimal_Adet") or 0))
+    except ValueError:
+        analiz = 0
+    if analiz == 0:
+        return []                       # analiz edilen santral yoksa ortalama da yoktur
+    return [bulgu(
+        "ort_skor", "bos", "uyari", "Raporlar",
+        "Son analiz kaydına ortalama risk skoru yazılmamış",
+        "her analizde Ort_Skor sütunu dolu (günlük rapor buradan okur)",
+        "%s: %s" % (son.get("Analiz_Zamani") or "?", "sütun yok" if "Ort_Skor" not in sutunlar else "boş"),
+        tekrar_adimi="hvac_analysis_history.csv son satır, Ort_Skor sütunu",
+        olasi_yer="monthly_report/hvac_history.py (ortalama_skor / kayıt)")]
 
 
 def k_donmus_ahu(o):
@@ -597,6 +666,8 @@ KONTROLLER = [
     ("dis_hava", "Dış hava kaynağı", k_dis_hava),
     ("ahu_veri", "AHU verisi", k_ahu_veri),
     ("sensor_mantigi", "Sensör arızası mantığı", k_sensor_mantigi),
+    ("tutarsiz", "Tutarsız sonuçlar", k_tutarsiz),
+    ("ort_skor", "Ortalama skor kaydı", k_ort_skor),
     ("donmus_ahu", "Donmuş AHU okuması", k_donmus_ahu),
     ("talep_uretim", "Talep / üretim grafiği", k_talep_uretim),
     ("oz_test", "Öz test", k_oz_test),

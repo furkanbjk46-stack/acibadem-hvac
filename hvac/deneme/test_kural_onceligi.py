@@ -97,6 +97,19 @@ kazanan("[KÖK NEDEN] ısıtma+soğutma birlikte açıkken ters ΔT değil, çak
         prof(mode="COOLING", sat=26.0, ret=23.0, setp=23.0, cv=60, hv=60),
         "SIMUL_HEAT_COOL", "TERS_DT")
 
+# 22.12.2026 (dış test AHU-S02): soğutma %95 + ısıtma %10 → hava soğumuyor ama kök neden
+# iki vananın birlikte açık olması; ısıtıyor iken soğutma vanası açıksa da aynı
+r = kazanan("[KÖK NEDEN] soğutma %95 + ısıtma %10 açık, hava soğumuyor → çakışma yazılır",
+            prof(mode="AUTO", sat=23.0, ret=24.0, room=24.0, setp=21.0, cv=95, hv=10),
+            "SIMUL_HEAT_COOL", "NOT_COOLING")
+c("  └ 'soğutmuyor' teşhisi nedende kalır", "Ayrıca:" in (r.reason or "") and "soğumuyor" in r.reason, r.reason)
+kazanan("[KÖK NEDEN] ısıtma %95 + soğutma %10 açık, hava ısınmıyor → çakışma yazılır",
+        prof(mode="AUTO", sat=18.0, ret=21.0, room=21.0, setp=22.0, cv=10, hv=95),
+        "SIMUL_HEAT_COOL", "NOT_HEATING")
+kazanan("[KÖK NEDEN] ikinci vana eşiğin altındaysa (%4) 'soğutmuyor' kalır",
+        prof(mode="AUTO", sat=23.0, ret=24.0, room=24.0, setp=21.0, cv=95, hv=4),
+        "NOT_COOLING", "SIMUL_HEAT_COOL")
+
 # ══ 4) KRİTİK TEŞHİS, uyarıyı ezer ══════════════════════════════════════
 # Dün düzeltilen vaka: üfleme uyarısı, ters ΔT kritiğini eziyordu.
 for _cv in (45, 60, 69):

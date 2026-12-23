@@ -22,6 +22,8 @@ def oncelik_ve_skor(az, mp, profile, effective_mode, result, b):
         special = {"action": "", "reason": "", "rule": ""}
     # NOT_COOLING / NOT_HEATING / TERS_DT / kısmi veri eksikliği — özel durum tarafından ezilmez
     # İstisna: SIMUL_HEAT_COOL, TERS_DT'nin kök nedenidir (ısıtma+soğutma birlikte) — o kazanır.
+    # 22.12.2026: SOĞUTMUYOR / ISITMIYOR'un da kök nedeni olabilir (soğutma %95 + ısıtma %10: ısıtma
+    # serpantini havayı ısıtır) — o da kazanır; eski teşhis nedene eklenir.
     # TALEP_DISI de öyle: ısıtma vanası açıksa üflemenin sıcak olması "ters" değil, gereksiz ısıtmadır.
     # Kısmi veri eksikliğini de emişe dayanmayan KRİTİK bulgu ezer (iki vana birden açık gibi); üfleme kötü
     # ama doğrulanamıyorsa ("NO DATA") yalnız iki vananın birden açık olması ezer.
@@ -31,9 +33,11 @@ def oncelik_ve_skor(az, mp, profile, effective_mode, result, b):
                      or (result.sat_status != "NO DATA"
                          and INSTRUCTION_GUIDE.get(special["rule"], {}).get("severity") == "CRITICAL")))
     if special["rule"] and ((result.rule not in ("NOT_COOLING", "NOT_HEATING", "TERS_DT") and not _kismi) or _ve_ezer
-                            or (result.rule == "TERS_DT" and special["rule"] in ("SIMUL_HEAT_COOL", "TALEP_DISI"))):
+                            or (result.rule == "TERS_DT" and special["rule"] in ("SIMUL_HEAT_COOL", "TALEP_DISI"))
+                            or (result.rule in ("NOT_COOLING", "NOT_HEATING") and special["rule"] == "SIMUL_HEAT_COOL")):
+        _ezilen = result.reason if result.rule in ("NOT_COOLING", "NOT_HEATING") else ""
         result.action = special["action"]
-        result.reason = special["reason"]
+        result.reason = special["reason"] + (" | Ayrıca: " + _ezilen if _ezilen else "")
         result.rule = special["rule"]
         result.kismi_veri = False
         # Severity ve skor TEK KAYNAKTAN (INSTRUCTION_GUIDE) gelir — eski kırılgan

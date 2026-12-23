@@ -122,6 +122,30 @@ p = _prof("AUTO", sat=16.0, ret=23.0, cv=80)
 dt = az.calculate_air_delta_t(p, az.determine_effective_mode(p))
 c("soğutmada ΔT pozitif (emiş − üfleme)", dt is not None and abs(dt - 7.0) < 0.01, dt)
 
+# ── Santral dışı su ekipmanı (22.12.2026, dış test "Ana-Isitma-Kollektor") ──
+def _su(tip, mode, inlet, outlet, oat=20.0):
+    p = az.extract_equipment_profile({"Location": "L", "Name": "K", "Type": tip, "Mode": mode,
+                                      "Inlet (°C)": inlet, "Outlet (°C)": outlet, "OAT (°C)": oat})
+    m = az.determine_effective_mode(p)
+    return m, az.calculate_delta_t(p, m)[0]
+
+
+m, dt = _su("Collector", "HEATING", 60.0, 50.0)
+c("kollektörde yazılan HEATING korunur, ΔT pozitif", "HEAT" in m and dt == 10.0, (m, dt))
+m, dt = _su("Collector", "", 60.0, 50.0, oat=24.0)
+c("modsuz sıcak su kollektörü ısıtma sayılır (dış hava 24 °C olsa da)", "HEAT" in m and dt == 10.0, (m, dt))
+m, dt = _su("Collector", "", 7.0, 12.0, oat=5.0)
+c("modsuz soğuk su kollektörü soğutma sayılır (dış hava 5 °C olsa da)", "COOL" in m and dt == 5.0, (m, dt))
+m, dt = _su("Collector", "COOLING", 7.0, 12.0, oat=5.0)
+c("kollektörde yazılan COOLING korunur", "COOL" in m and dt == 5.0, (m, dt))
+m, dt = _su("Collector", "", 22.0, 26.0, oat=5.0)
+c("ılık suda (20–30 °C) dış havaya bakılır", "OAT" in m, (m, dt))
+m, dt = _su("Chiller", "", 12.0, 7.0)
+c("chiller ΔT yönü moddan bağımsız (giren − çıkan)", dt == 5.0, (m, dt))
+p = az.extract_equipment_profile({"Location": "L", "Name": "A", "Type": "AHU", "Mode": "COOLING",
+                                  "SAT (°C)": 16.0, "Return (°C)": 24.0, "Cool Valve (%)": 0, "Heat Valve (%)": 0})
+c("vanaları kapalı santral eskisi gibi AUTO sayılır", p.mode == "AUTO", p.mode)
+
 gecen = sum(1 for _, k, _ in T if k)
 for ad, k, d in T:
     print(("PASS " if k else "FAIL ") + ad + ("" if k else "   [%s]" % (d,)))

@@ -124,7 +124,7 @@ def durumlar(s):
 k = Kur()
 s = k.tur()
 c("sağlıklı Mekanik Zeka'da bulgu yok", s["bulgular"] == [], anahtarlar(s))
-c("on altı kontrolün hepsi geçti (watchdog elle çalıştırmada atlanır)", set(durumlar(s).values()) <= {"gecti", "atlandi"} and durumlar(s)["watchdog"] == "atlandi" and len(s["kontroller"]) == 16, durumlar(s))
+c("on sekiz kontrolün hepsi geçti (watchdog elle çalıştırmada atlanır)", set(durumlar(s).values()) <= {"gecti", "atlandi"} and durumlar(s)["watchdog"] == "atlandi" and len(s["kontroller"]) == 18, durumlar(s))
 c("arayüz ve talimat/PDF (aşama 3) gerçek index.html ile geçti",
   durumlar(s)["arayuz"] == "gecti" and durumlar(s)["talimat_pdf"] == "gecti", durumlar(s))
 post = [g for y, u, g in k.istekler if y == "POST" and "agent_turlar" in u]
@@ -200,6 +200,51 @@ c("aynı satır OPTİMAL görünüyorsa yakalanır (Maslak MAS-2 vakası)",
   "sensor_mantigi:optimal" in anahtarlar(Kur(satirlar=sat).tur()))
 c("STOP santralleri (SKIP_STOP, OPTIMAL) normaldir", Kur(satirlar=[satir("A", "ANALIZ_DISI", "OPTIMAL", "SKIP_STOP", "STANDBY")] * 20).tur()["bulgular"] == [])
 
+# 5b) Tutarsız satırlar ve ortalama skor kaydı (22.12.2026)
+def _den(ad, denetim=""):
+    r = satir(ad)
+    r["Name"], r["Denetim"] = ad, denetim
+    return r
+
+
+c("denetim alanı yoksa (eski sürüm) tutarsız kontrolü atlanır", durumlar(Kur().tur())["tutarsiz"] == "atlandi")
+c("hiç tutarsız satır yoksa bulgu yok",
+  "tutarsiz:satir" not in anahtarlar(Kur(satirlar=[_den("AHU-%d" % i) for i in range(5)]).tur()))
+s = Kur(satirlar=[_den("AHU-1"), _den("AHU-2", "K07: ısıtma modunda soğutma alarmı | K14: skor önemle uyuşmuyor")]).tur()
+b = [x for x in s["bulgular"] if x["anahtar"] == "tutarsiz:satir"]
+c("tutarsız satır varsa uyarı, santral ve denetim kodları bulguda",
+  b and b[0]["onem"] == "uyari" and "AHU-2" in b[0]["bulunan"] and "AHU-1" not in b[0]["bulunan"]
+  and "K07" in b[0]["olasi_yer"] and "K14" in b[0]["olasi_yer"], b)
+
+M._kayit_kodu_zamani = lambda: SIMDI - timedelta(days=1)
+
+
+def _gecmis(k, satirlar, sutun=True):
+    alanlar = ["Tarih", "Analiz_Zamani", "Kritik_Sorun_Adet", "Uyari_Adet", "Optimal_Adet"] + (["Ort_Skor"] if sutun else [])
+    with open(os.path.join(k.d, "hvac_analysis_history.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=alanlar, extrasaction="ignore")
+        w.writeheader()
+        for r in satirlar:
+            w.writerow(r)
+    return k
+
+
+_SON = {"Tarih": "2026-11-11", "Analiz_Zamani": "2026-11-11 11:00:00", "Kritik_Sorun_Adet": 2, "Uyari_Adet": 5, "Optimal_Adet": 40}
+c("geçmiş dosyası yoksa ortalama skor kontrolü atlanır", durumlar(Kur().tur())["ort_skor"] == "atlandi")
+c("son kayıtta ortalama skor varsa bulgu yok",
+  "ort_skor:bos" not in anahtarlar(_gecmis(Kur(), [dict(_SON, Ort_Skor=3.4)]).tur()))
+b = [x for x in _gecmis(Kur(), [dict(_SON, Ort_Skor=3.1), dict(_SON, Ort_Skor="")]).tur()["bulgular"] if x["anahtar"] == "ort_skor:bos"]
+c("son kayıtta ortalama skor boşsa uyarı", b and b[0]["onem"] == "uyari" and "boş" in b[0]["bulunan"], b)
+c("sütun hiç yoksa da uyarı",
+  "ort_skor:bos" in anahtarlar(_gecmis(Kur(), [_SON], sutun=False).tur()))
+c("analiz edilen santral yoksa boş ortalama normaldir",
+  "ort_skor:bos" not in anahtarlar(_gecmis(Kur(), [dict(_SON, Kritik_Sorun_Adet=0, Uyari_Adet=0, Optimal_Adet=0)]).tur()))
+M._kayit_kodu_zamani = lambda: SIMDI
+k = _gecmis(Kur(), [dict(_SON, Ort_Skor="")])
+c("kod kurulmadan önce yazılmış kayıt sayılmaz (yayın sonrası ilk analizi bekler)",
+  "ort_skor:bos" not in anahtarlar(k.tur()) and durumlar(k.tur())["ort_skor"] == "atlandi")
+M._kayit_kodu_zamani = lambda: SIMDI - timedelta(days=1)
+
 # 6) Donmuş okuma, grafik, öz test
 s = Kur(donmus=True).tur()
 c("son 4 okuma birebir aynıysa donmuş AHU kritik", any(x["anahtar"] == "donmus_ahu:son_okumalar" and x["onem"] == "kritik" for x in s["bulgular"]))
@@ -237,7 +282,8 @@ _govde = _kod.split('"""', 2)[2]
 c("agent oto_set / bacnet_writer'ı içe aktarmaz ve yazmaz",
   "import oto_set" not in _govde and "from oto_set" not in _govde and "bacnet_writer" not in _govde)
 c("agent süreç başlatmaz / durdurmaz, dosyaya yazmaz", "subprocess" not in _govde and "to_csv" not in _govde
-  and "open(" not in _govde.replace("with open(p, encoding", "").replace("with open(os.path.join(klasor, f), newline", ""))
+  and "open(" not in _govde.replace("with open(p, encoding", "").replace("with open(os.path.join(klasor, f), newline", "")
+  .replace('with open(yol, newline="", encoding="utf-8-sig") as f', ""))   # ort_skor: yalnız okur
 
 # 8) İnternet: bilgi (iş emri açmaz)
 k = Kur()

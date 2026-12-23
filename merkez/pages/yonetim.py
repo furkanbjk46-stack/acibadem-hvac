@@ -542,6 +542,33 @@ with _sekme_agent:
         else:
             st.info("Agent katmanları sayfası bulunamadı (merkez/sunum/agent_katmanlari.html).")
 
+        # ── Otomatik düzeltme anahtarı (sürüm 2; koşullar: araclar/otomatik_kapi.py) ──
+        # Kayıt yoksa ya da okunamıyorsa KAPALI. Geri alınan otomatik yama da kapatır.
+        _od = _agent_oku("ayarlar?key=eq.claude_duzeltme_aktif&select=value")
+        _od_acik = bool(_od) and str(_od[0].get("value")).lower() == "true"
+        _o1, _o2 = st.columns([3, 1])
+        with _o1:
+            st.markdown("**Otomatik düzeltme: %s**" % ("AÇIK" if _od_acik else "KAPALI"))
+            st.caption("Açıkken Claude, 'Claude'a uygun' iş emirleri için yama gönderebilir: arıza başına en çok 2, "
+                       "lokasyon başına günde 1. Kapalıyken yama yalnız sizin onayınızla gider.")
+        with _o2:
+            _od_onay = _od_acik or st.checkbox("Açmayı onaylıyorum", key="ag_oto_onay")
+            if st.button("⏹ Durdur" if _od_acik else "▶ Aç", use_container_width=True, key="ag_oto_dugme",
+                         disabled=not _od_onay or _od is None):
+                try:
+                    _p = _ureq.Request(url.rstrip("/") + "/rest/v1/ayarlar?on_conflict=key", method="POST",
+                                       data=_json.dumps({"key": "claude_duzeltme_aktif",
+                                                         "value": "false" if _od_acik else "true",
+                                                         "updated_at": _dt.now(_tz.utc).isoformat()}).encode(),
+                                       headers={"apikey": _anahtar, "Authorization": "Bearer " + _anahtar,
+                                                "Content-Type": "application/json",
+                                                "Prefer": "resolution=merge-duplicates,return=minimal"})
+                    _ureq.urlopen(_p, timeout=20).close()
+                    st.session_state.pop("ag_oto_onay", None)
+                    st.rerun(scope="fragment")
+                except Exception as _oe:
+                    st.error("Otomatik düzeltme ayarı yazılamadı: %s" % _oe)
+
         # ── İş emri düğmeleri (sürüm 1: düzelten sensin) ──
         st.markdown(f"<div style='font-size:12px;font-weight:650;color:{_T.LACIVERT};margin:10px 0 4px;'>"
                     f"İş emri işlemleri</div>", unsafe_allow_html=True)
@@ -569,7 +596,8 @@ with _sekme_agent:
                    "tekrar çalıştırır, sorun görülmezse iş emri kendiliğinden kapanır. Sorun doğrulama sınırından "
                    "sonra hâlâ görülürse 'düzeltme tutmadı' diye yeniden açılır. Sınır kontrole göre: anlık "
                    "kontroller %d dk, sayaçlar ertesi gece 00:30 (23:59 okuması), günlük veri kontrolleri "
-                   "ertesi 09:00." % _UA.DOGRULAMA_PAYI_DK)
+                   "ertesi 09:00. Tekrarlayan sorun ancak %d saat hiç görülmezse kapanır."
+                   % (_UA.DOGRULAMA_PAYI_DK, _UA.GOZLEM_SAAT))
         if _eylem:
             _r = _secenek[_sec]
             try:                                     # tek kullanıcılı giriş: ayardaki kullanıcı adı

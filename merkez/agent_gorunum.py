@@ -15,6 +15,8 @@ import html
 import json
 from datetime import datetime, timedelta, timezone
 
+import is_emri_eleme as EL
+
 IST = timezone(timedelta(hours=3))
 SUSMA_DK = 45
 UST_BAYAT_DK = 10
@@ -27,7 +29,7 @@ KONTROL_AD = {
     "yerel_bulut": "Yerel ↔ bulut", "hava_durumu": "Hava durumu", "portal_sagligi": "Portal sağlığı",
     # Mekanik Zeka agent'ı (hvac/deneme/mekanik_zeka_agent.py)
     "portal_api": "API uçları (8005)", "otomatik_analiz": "Otomatik analiz", "dis_hava": "Dış hava kaynağı",
-    "ahu_veri": "AHU verisi", "sensor_mantigi": "Sensör arızası mantığı", "donmus_ahu": "Donmuş AHU okuması",
+    "ahu_veri": "AHU verisi", "sensor_mantigi": "Sensör arızası mantığı", "tutarsiz": "Tutarsız sonuçlar", "ort_skor": "Ortalama skor kaydı", "donmus_ahu": "Donmuş AHU okuması",
     "talep_uretim": "Talep / üretim grafiği", "oz_test": "Öz test", "oto_set": "Oto-set geçişi",
     "internet": "İnternet erişimi",
     "giris_qr": "Giriş ekranı", "watchdog": "Watchdog", "bakim_karti": "Bakım kartları",
@@ -73,8 +75,10 @@ def _dk(z, an):
     return (an - z).total_seconds() / 60 if z else None
 
 
-def rapor_karti(r):
-    """agent_raporlar satırı → sayfanın rapor kartı (değerler kaçırılmış)."""
+def rapor_karti(r, aciklar=(), an=None, gruplar=None):
+    """agent_raporlar satırı → sayfanın rapor kartı (değerler kaçırılmış).
+
+    aciklar, an, gruplar: verilirse iş emrinin kime gideceği de yazılır (is_emri_eleme)."""
     ic = r.get("icerik") or {}
     alanlar = []
 
@@ -98,9 +102,20 @@ def rapor_karti(r):
         ekle("Tekrarlayan", "%s. kez açıldı → kod incelemesi önerilir" % ic.get("acilma"))
     if ic.get("deneme"):
         ekle("Tutmayan düzeltme", "%s" % ic.get("deneme"))
+    if an is not None and r.get("durum") != "kapandi":
+        hedef, neden = EL.yonlendir(r, aciklar, an)
+        ekle("Yönlendirme", "%s · %s" % (EL.HEDEF_METIN[hedef], neden))
+        birlikte = len((gruplar or {}).get(r.get("id"), []))
+        if birlikte:
+            ekle("Birlikte açılanlar", "%d iş emri aynı anda açıldı, büyük olasılıkla tek hata" % birlikte)
+    if ic.get("kilit"):
+        ekle("Kilitli", "%s düzeltme tutmadı → yeni yama yerine kök neden incelenmeli" % ic.get("deneme"))
+    if gozlemde(r):
+        ekle("Gözlem", "sorun şu an görülmüyor · 24 saat hiç görülmezse kapanır · başlangıç %s"
+             % saat(ic.get("gozlem_baslangic")))
     if ic.get("testler"):
         ekle("Yama öncesi testler", ic.get("testler"))
-    if r.get("durum") == "dogrulaniyor" and ic.get("dogrulama_sinir"):
+    if r.get("durum") == "dogrulaniyor" and ic.get("dogrulama_sinir") and not gozlemde(r):
         ekle("Doğrulama", "agent aynı kontrolü tekrar çalıştırıyor · sorun görülmezse kapanır · "
                           "en geç %s" % saat(ic.get("dogrulama_sinir")))
     if r.get("cozum"):
@@ -112,6 +127,11 @@ def rapor_karti(r):
     return {"id": r.get("id"), "no": e(r.get("rapor_no")), "onem": r.get("onem") if r.get("onem") in ONEM_SIRA
             else "orta", "durum": r.get("durum"), "durum_metin": DURUM_METIN.get(r.get("durum"), e(r.get("durum"))),
             "baslik": e(r.get("baslik")), "tur": r.get("tur"), "alanlar": alanlar}
+
+
+def gozlemde(r):
+    """Tekrarlayan sorun şu an görülmüyor, 24 saatlik gözlemde (kutuyu kırmızı yakmaz)."""
+    return r.get("durum") == "dogrulaniyor" and bool((r.get("icerik") or {}).get("gozlem_baslangic"))
 
 
 def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
@@ -139,11 +159,13 @@ def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
         son = max(t, key=lambda x: str(x.get("tur_zamani")))
         # Kutu İŞ EMİRLERİNE göre renklenir (11.11.2026): açık bulgu olup iş emri olmayanlar
         # ya "bilgi"dir ya da iş emri elle kapatılmış (bilinen) sorundur — kırmızı yakmaz.
-        is_emri = [r for r in acik_rapor if r.get("agent") == ad]
+        is_emri = [r for r in acik_rapor if r.get("agent") == ad and not gozlemde(r)]
+        gozlem = sum(1 for r in acik_rapor if r.get("agent") == ad and gozlemde(r))
         bilgi = sum(1 for x in b if x.get("onem") == "bilgi")
         bilinen = len(b) - bilgi - len({r.get("bulgu_id") for r in is_emri if r.get("bulgu_id") is not None}
                                         & {x.get("id") for x in b})
-        ek = (" · %d bilinen" % bilinen if bilinen > 0 else "") + (" · %d bilgi" % bilgi if bilgi else "")
+        ek = (" · %d bilinen" % bilinen if bilinen > 0 else "") + (" · %d bilgi" % bilgi if bilgi else "") \
+            + (" · %d gözlemde" % gozlem if gozlem else "")
         tur_saat = saat(son.get("tur_zamani"), False)
         if susan:
             agentlar[dugum] = {"durum": "bekle", "rozet": "● susuyor: " + ", ".join(susan), "renk": "var(--sari)"}
@@ -173,6 +195,12 @@ def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
     sinirlar = sorted(str((r.get("icerik") or {}).get("dogrulama_sinir") or "") for r in dog_r)
     sinirlar = [x for x in sinirlar if x]
 
+    # ── Eleme: iş emri kime gidiyor (yalnız gösterim) ──
+    grup = EL.gruplar(acik_rapor)
+
+    def kart(r):
+        return rapor_karti(r, acik_rapor, an, grup)
+
     # ── Şu an ──
     olaylar = []
     for r in raporlar:
@@ -191,10 +219,10 @@ def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
                          "Enerji Portal Agent'ı lokasyona yama ile gidince turları burada görünür.")
     anlik = None
     if acik_rapor:
-        anlik = rapor_karti(sorted(acik_rapor, key=lambda r: str(r.get("guncelleme") or r.get("olusturma")),
+        anlik = kart(sorted(acik_rapor, key=lambda r: str(r.get("guncelleme") or r.get("olusturma")),
                                    reverse=True)[0])
     elif kapali:
-        anlik = rapor_karti(sorted(kapali, key=lambda r: str(r.get("kapanma") or ""), reverse=True)[0])
+        anlik = kart(sorted(kapali, key=lambda r: str(r.get("kapanma") or ""), reverse=True)[0])
 
     # ── Agent kontrolleri: şema düğümüne göre, her lokasyonun son turundaki durum (en kötüsü) ──
     kontroller = {d: {} for d in DUGUM.values()}
@@ -221,7 +249,7 @@ def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
         "su_an": {"baslik": e(baslik), "metin": metin,          # metin içindeki başlık zaten kaçırıldı
                   "gecmis": [{"no": e(n), "zaman": e(saat(z)), "metin": e(m)} for z, n, m in olaylar[:8]]},
         "anlik": anlik, "kontroller": kontroller,
-        "raporlar": [rapor_karti(r) for r in kartlar],
+        "raporlar": [kart(r) for r in kartlar],
         "acik_sayisi": len(acik_rapor),
     }
 
@@ -249,7 +277,7 @@ def matris(turlar, bulgular, raporlar, lokasyonlar, an=None):
     an = (an or datetime.now(timezone.utc)).astimezone(IST)
     idler = [l.get("lokasyon_id") for l in lokasyonlar if l.get("lokasyon_id") and l.get("lokasyon_id") != MERKEZ]
     bulgu_id = {b.get("id"): b for b in bulgular}
-    acik = [r for r in raporlar if r.get("durum") != "kapandi"]
+    acik = [r for r in raporlar if r.get("durum") != "kapandi" and not gozlemde(r)]
     syn_tur = next((t for t in turlar if t.get("agent") == "synapse"), None)
     satirlar = []
     for l in lokasyonlar:
