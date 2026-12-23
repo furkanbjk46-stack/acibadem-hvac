@@ -1399,6 +1399,13 @@ def hvac_analiz_calistir() -> dict | None:
         uretim["uretilen_kw"], uretim["calisan_adet"], uretim["ortalama_yuzde"]
     )
 
+    # Her chiller'ın yükü kalıcı kayda (aylık rapordaki min / max / ortalama yük)
+    try:
+        import chiller_yuk
+        chiller_yuk.kaydet(enerji_verileri)
+    except Exception as e:
+        logger.warning("Chiller yükü kaydedilemedi: %s", e)
+
     # Kazan tarafı: yüzdelik modülasyon noktası olmadığı için ΔT'den tahmin
     isitma = kazan_uretim_hesapla(enerji_verileri)
     logger.info(

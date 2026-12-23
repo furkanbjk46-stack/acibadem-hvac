@@ -85,7 +85,7 @@ try:
     eski_ozet = {k: s[k] for k in ("avg_mas1_cooling_temp", "avg_mas2_cooling_temp", "avg_mas1_heating_temp",
                                    "avg_mas2_heating_temp")}
     c("Maslak: kural mesajı hat listesiyle de eski özetle de aynı",
-      mesaj(s) is not None and mesaj(s) == mesaj(eski_ozet) and "🏭 MAS1 Ortalama: 8.5°C\n🏭 MAS2 Ortalama: 15.0°C" in mesaj(s),
+      mesaj(s) is not None and mesaj(s) == mesaj(eski_ozet) and "🏭 MAS1 Ortalama: 8,5°C\n🏭 MAS2 Ortalama: 15,0°C" in mesaj(s),
       mesaj(s))
 
     # Üç hatlı lokasyon: ilk iki hat yakın, üçüncüsü uzak → dengesizlik yine bulunur
@@ -95,7 +95,7 @@ try:
     c("3 hat: üç hat ortalaması", [(h["ad"], h["isitma"]) for h in s["hat_ortalamalari"]]
       == [("ATA-A", 60), ("ATA-B", 61), ("ATA-C", 70)], s["hat_ortalamalari"])
     m3 = mesaj(s)
-    c("3 hat: en sıcak / en soğuk farkı (ilk ikisi yakın olsa da)", m3 and "Fark: 10.0°C" in m3 and "ATAC Ortalama: 70.0°C" in m3, m3)
+    c("3 hat: en sıcak / en soğuk farkı (ilk ikisi yakın olsa da)", m3 and "Fark: 10.0°C" in m3 and "ATAC Ortalama: 70,0°C" in m3, m3)
 
     # Tek hat: dengesizlik kuralı çalışmaz, rapor hata vermez
     p = csv_yaz("tek.csv", ["A_Isi", "A_Sog"], [[60, 10], [80, 30]])

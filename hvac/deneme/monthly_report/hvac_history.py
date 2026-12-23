@@ -162,7 +162,19 @@ class HVACHistoryManager:
         
         # Mod sayımları — effective_mode varsa onu kullan, yoksa Mode'a bak
         def get_eff_mode(r):
-            return str(r.get("Effective_Mode") or r.get("effective_mode") or r.get("Mode") or "").upper()
+            mod = str(r.get("Effective_Mode") or r.get("effective_mode") or r.get("Mode") or "").upper()
+            if "COOL" in mod or "HEAT" in mod:
+                return mod
+            # BMS mod vermiyor (alan boş / AUTO): daha çok açık olan vananın modu
+            def vana(ad):
+                try:
+                    return float(str(r.get(ad) or 0).replace('%', '').replace(',', '.'))
+                except ValueError:
+                    return 0.0
+            sog, isi = vana("Cool Valve (%)"), vana("Heat Valve (%)")
+            if max(sog, isi) < 5 or sog == isi:
+                return ""
+            return "COOLING" if sog > isi else "HEATING"
         cooling_count = sum(1 for r in results if "COOL" in get_eff_mode(r))
         heating_count = sum(1 for r in results if "HEAT" in get_eff_mode(r))
         
@@ -340,6 +352,18 @@ class HVACHistoryManager:
                 "total_analyses": 0,
             }
         
+        def mod_pct(sutun):
+            """Mod dağılımı bilinen günlerin ortalaması; hiç bilinmiyorsa None (iki mod da 0 = kayıt yok)."""
+            if not {"Sogutma_Modu_Yuzde", "Isitma_Modu_Yuzde"} <= set(df.columns):
+                return None
+            d = df[["Sogutma_Modu_Yuzde", "Isitma_Modu_Yuzde"]].apply(pd.to_numeric, errors="coerce").fillna(0)
+            d = d[d.sum(axis=1) > 0]
+            return float(d[sutun].mean()) if len(d) else None
+
+        def en_sik(sutun):
+            m = df[sutun].dropna().mode() if sutun in df else []
+            return m.iloc[0] if len(m) else "VERİ YOK"
+
         return {
             "days_with_data": len(df),
             "total_analyses": len(df),
@@ -348,14 +372,14 @@ class HVACHistoryManager:
             "avg_delta_t": df["Ort_Delta_T"].mean() if "Ort_Delta_T" in df else None,
             "total_critical": df["Kritik_Sorun_Adet"].sum() if "Kritik_Sorun_Adet" in df else 0,
             "total_warning": df["Uyari_Adet"].sum() if "Uyari_Adet" in df else 0,
-            "avg_cooling_pct": df["Sogutma_Modu_Yuzde"].mean() if "Sogutma_Modu_Yuzde" in df else 0,
-            "avg_heating_pct": df["Isitma_Modu_Yuzde"].mean() if "Isitma_Modu_Yuzde" in df else 0,
+            "avg_cooling_pct": mod_pct("Sogutma_Modu_Yuzde"),
+            "avg_heating_pct": mod_pct("Isitma_Modu_Yuzde"),
             "simul_heat_cool_days": df["Esit_Zamanli_Isitma_Sogutma"].sum() if "Esit_Zamanli_Isitma_Sogutma" in df else 0,
             "low_delta_t_total": df["Dusuk_DeltaT_Adet"].sum() if "Dusuk_DeltaT_Adet" in df else 0,
             "sat_issues_total": df["SAT_Sorun_Adet"].sum() if "SAT_Sorun_Adet" in df else 0,
             # AHU Kapasite Analizi
             "ahu_avg_cooling_valve": df["AHU_Ort_Sogutma_Vana"].mean() if "AHU_Ort_Sogutma_Vana" in df else None,
             "ahu_avg_heating_valve": df["AHU_Ort_Isitma_Vana"].mean() if "AHU_Ort_Isitma_Vana" in df else None,
-            "ahu_cooling_capacity": df["AHU_Sogutma_Kapasite"].mode().iloc[0] if "AHU_Sogutma_Kapasite" in df and not df["AHU_Sogutma_Kapasite"].empty else "VERİ YOK",
-            "ahu_heating_capacity": df["AHU_Isitma_Kapasite"].mode().iloc[0] if "AHU_Isitma_Kapasite" in df and not df["AHU_Isitma_Kapasite"].empty else "VERİ YOK",
+            "ahu_cooling_capacity": en_sik("AHU_Sogutma_Kapasite"),
+            "ahu_heating_capacity": en_sik("AHU_Isitma_Kapasite"),
         }

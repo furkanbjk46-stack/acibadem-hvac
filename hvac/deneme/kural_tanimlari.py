@@ -697,8 +697,8 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                          'onem': 'CRITICAL',
                          'kategori': 'HVAC',
                          'potansiyel': '2-5%',
-                         'mesaj': 'Bu ay toplam {critical_count} kritik HVAC sorunu tespit edildi.\n'
-                                  'Geçen yıla göre {change_text}.\n'
+                         'mesaj': 'Bu ay günde ortalama {critical_count:.1f} kritik HVAC sorunu tespit edildi.\n'
+                                  'Geçen yıla göre: {change_text}.\n'
                                   'ÖNERİ: Bakım planını gözden geçirin, arızalı ekipmanları tespit edin.',
                          'sinir': {'KRITIK_ADET': 10}},
  'TOTAL_CONSUMPTION_INCREASE': {'etkin': True,
@@ -780,13 +780,13 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                       'kategori': 'HVAC',
                       'potansiyel': '5-15%',
                       'mesaj': 'SAT Optimizasyon Fırsatı Tespit Edildi!\n'
-                               'Toplam {sat_issues} adet santralde SAT iyileştirmesi yapılabilir.\n'
+                               'Günde ortalama {sat_issues:.0f} santralde SAT iyileştirmesi yapılabilir.\n'
                                'Bu santrallerde üfleme sıcaklığı set değerleri optimize edilerek:\n'
                                '1. Isıtmada/Soğutmada aşırı tüketim önlenebilir\n'
                                '2. Konfor artırılabilir\n'
                                '3. Enerji tasarrufu sağlanabilir\n'
                                '\n'
-                               'ÖNERİ: HVAC Analiz sayfasındaki "Recommended SAT" değerlerini uygulayın.\n'
+                               'ÖNERİ: HVAC Analiz sayfasındaki "Önerilen Üfleme" değerlerini uygulayın.\n'
                                'Potansiyel tasarruf: %5-15 (sistem verimliliğine bağlı)',
                       'sinir': {'SORUN_ADET': 5}},
  'CHILLER_SET_DYNAMIC': {'etkin': False,
@@ -852,16 +852,15 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                      '4. Mevsimsel geçiş sistemini uygulayın',
                             'sinir': {'DIS_HAVA': 15, 'SOGUTMA_PCT': 30}},
  'EFFICIENCY_INDEX_DROP': {'etkin': True,
-                           'ad': 'Enerji Verimlilik İndeksi Düşmüş',
+                           'ad': 'Beklenenin Üstünde Tüketim',
                            'onem': 'WARNING',
                            'kategori': 'Enerji',
                            'potansiyel': '5-10%',
                            'mesaj': '⚠️ Verimlilik Kaybı Tespit Edildi!\n'
                                     '\n'
-                                    '📊 Karşılaştırma: Aynı dış hava koşullarında enerji tüketimi geçen yıla göre '
+                                    '📊 Karşılaştırma: Tüketim, aynı hava ve takvim koşulları için beklenenden '
                                     '%{index_change:.0f} daha fazla!\n'
-                                    '(Bu yıl: {current_index:,.0f} kWh/°C | Geçen yıl: {previous_index:,.0f} '
-                                    'kWh/°C)\n'
+                                    '(Gerçekleşen: {gerceklesen:,.0f} kWh | Beklenen: {beklenen:,.0f} kWh)\n'
                                     '\n'
                                     '🔍 OLASI SEBEPLER VE ÖNERİLER:\n'
                                     '{dynamic_advice}',
@@ -929,7 +928,26 @@ TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
                                     'SET_3': 7,
                                     'SET_4': 6.5,
                                     'FARK': 0.4,
-                                    'KRITIK_FARK': 1}}}
+                                    'KRITIK_FARK': 1}},
+ 'CHILLER_YUK_YUKSEK': {'etkin': True,
+                        'ad': 'Chiller Yükü Yüksek',
+                        'onem': 'WARNING',
+                        'kategori': 'Chiller',
+                        'potansiyel': 'Orta',
+                        'mesaj': 'Chiller yükü {gun} gün %{yuk_sinir:g} sınırının üstüne çıktı (en yüksek '
+                                 "%{en_yuksek:.0f}, {tarih}). Yüksek yükte chiller'ın verimi (COP) düşer.\n"
+                                 'ÖNERİ: {oneri}',
+                        'sinir': {'YUK_UST': 80, 'SURE_SAAT': 2}},
+ 'CHILLER_YUK_DUSUK': {'etkin': True,
+                       'ad': 'Chiller Yükü Düşük',
+                       'onem': 'WARNING',
+                       'kategori': 'Chiller',
+                       'potansiyel': 'Düşük',
+                       'mesaj': 'En az {adet_sinir:g} chiller çalışırken yük {gun} gün %{yuk_sinir:g} sınırının '
+                                "altında kaldı (en düşük %{en_dusuk:.0f}, {tarih}). Yük birden çok chiller'a "
+                                'bölününce verim (COP) düşer, pompalar boşuna çalışır.\n'
+                                'ÖNERİ: {oneri}',
+                       'sinir': {'YUK_ALT': 40, 'CHILLER_ADET': 2, 'SURE_SAAT': 2}}}
 
 # Aylık rapordaki alışkanlık bulguları (tasarruf/aliskanlik.py, gun_ici.py)
 ALISKANLIK = {'HAFTA_SONU_ISITMA': {'etkin': True,
@@ -1350,18 +1368,19 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                         'MCC_SPIKE': "Toplam MCC tüketimi geçen yılın aynı ayına göre ARTIS_PCT'den fazla artmış",
                         'SIMUL_HEAT_COOL': 'Ay ortalamasında hem soğutma hem ısıtma modundaki santral oranı '
                                            "MOD_PCT'den fazla",
-                        'LOW_DELTA_T': 'Ay ortalaması ΔT < DT_SINIR',
-                        'HIGH_CRITICAL_COUNT': 'Aydaki kritik bulgu sayısı > KRITIK_ADET',
+                        'LOW_DELTA_T': 'Ay ortalaması su ΔT (su sıcaklıkları okunmuyorsa bakılmaz) < DT_SINIR',
+                        'HIGH_CRITICAL_COUNT': 'Günde ortalama kritik bulgu sayısı > KRITIK_ADET',
                         'TOTAL_CONSUMPTION_INCREASE': 'Toplam hastane tüketimi geçen yılın aynı ayına göre '
                                                       "ARTIS_PCT'den fazla artmış",
-                        'CHILLER_HIGH_DELTA_LOW': 'Ay ortalaması ΔT < DT_SINIR ve soğutma tüketimi geçen yıla göre '
-                                                  "ARTIS_PCT'den fazla artmış",
+                        'CHILLER_HIGH_DELTA_LOW': 'Ay ortalaması su ΔT (su sıcaklıkları okunmuyorsa bakılmaz) < '
+                                                  "DT_SINIR ve soğutma tüketimi geçen yıla göre ARTIS_PCT'den fazla "
+                                                  'artmış',
                         'CHILLER_SET_VS_CONSUMPTION': "Chiller seti geçen yıldan SET_DUSUS °C'den fazla düşük ve "
                                                       "soğutma tüketimi ARTIS_PCT'den fazla artmış. Tahmini "
                                                       'tasarruf: tüketim × set farkı × TASARRUF_PCT',
                         'SIMUL_HEAT_COOL_HIGH_CONSUMPTION': "Soğutma ve ısıtma modu oranı ikisi de MOD_PCT'den fazla "
                                                             "ve toplam tüketim ARTIS_PCT'den fazla artmış",
-                        'SAT_OPTIMIZATION': 'Aydaki üfleme sorunu sayısı > SORUN_ADET',
+                        'SAT_OPTIMIZATION': 'Günde ortalama üfleme sorunlu santral sayısı > SORUN_ADET',
                         'CHILLER_SET_DYNAMIC': 'Ay ortalaması chiller seti, dış havaya göre önerilen setten '
                                                "TOLERANS'tan fazla farklı. Önerilen set: dış hava < DIS_HAVA_1 → "
                                                'SET_1; ≤ DIS_HAVA_2 → SET_2; ≤ DIS_HAVA_3 → SET_3; üstü → SET_4',
@@ -1369,9 +1388,10 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                'chiller de çalışmış',
                         'FREE_COOLING_POTENTIAL': 'Ay ortalaması dış hava < DIS_HAVA ve soğutma modundaki santral '
                                                   'oranı > SOGUTMA_PCT',
-                        'EFFICIENCY_INDEX_DROP': "Enerji indeksi (kWh/°C) geçen yılın aynı ayına göre ARTIS_PCT'den "
-                                                 'fazla kötü. Öneri maddeleri: kritik bulgu > KRITIK_ADET; chiller '
-                                                 "seti geçen yıldan SET_DUSUS °C'den fazla düşük; hastane tüketimi "
+                        'EFFICIENCY_INDEX_DROP': 'Biten ayın tüketimi, günlük tahmin modelinin aynı hava ve takvim '
+                                                 "için beklediğinden ARTIS_PCT'den fazla yüksek. Öneri maddeleri: "
+                                                 'günde ortalama kritik bulgu > KRITIK_ADET; chiller seti geçen '
+                                                 "yıldan SET_DUSUS °C'den fazla düşük; hastane tüketimi "
                                                  "TUKETIM_PCT'den fazla artmış; hiçbiri yoksa genel öneri",
                         'MAS_IMBALANCE': "Aynı sistemdeki hatların ay ortalaması arasında FARK °C'den fazla fark "
                                          '(önce soğutma, sonra ısıtma)',
@@ -1383,7 +1403,13 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                 'FARK kadar farklı; KRITIK_FARK ve üstünde önem Kritik, potansiyel '
                                                 'Yüksek olur. Önerilen set: dış hava < DIS_HAVA_1 → SET_1; < '
                                                 'DIS_HAVA_2 → SET_2; < DIS_HAVA_3 → SET_3; üstü → SET_4 (günlük '
-                                                'enerji kayıtlarından)'},
+                                                'enerji kayıtlarından)',
+                        'CHILLER_YUK_YUKSEK': "Ay içinde, çalışan chiller'ların ortalama yükü YUK_UST'ün üstünde "
+                                              'olan en az bir gün (gün boyu okuma varsa o gün en az SURE_SAAT saat; '
+                                              'yoksa sabah okuması)',
+                        'CHILLER_YUK_DUSUK': 'Ay içinde, en az CHILLER_ADET chiller çalışırken ortalama yükü '
+                                             "YUK_ALT'ın altında olan en az bir gün (gün boyu okuma varsa o gün en "
+                                             'az SURE_SAAT saat; yoksa sabah okuması)'},
  'Alışkanlık Kuralları': {'HAFTA_SONU_ISITMA': 'Dış hava ISITMA_HAVA_UST °C altındaki cumartesi / pazar günlerinin '
                                                'kazan gazı, aynı dış sıcaklıktaki (± HAVA_PAYI °C, en çok '
                                                'GUN_UZAKLIGI gün arayla, en az EN_AZ_ESLESME gün) hafta içi '

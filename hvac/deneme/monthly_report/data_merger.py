@@ -203,15 +203,18 @@ class UnifiedDataMerger:
             "hvac_details": hvac_list
         }
     
-    def merge_monthly_data(self, year: int, month: int) -> Dict:
+    def merge_monthly_data(self, year: int, month: int, son_gun: int = None) -> Dict:
         """
         Bir ay için tüm günlerin birleşik verileri ve özet istatistikler.
         HVAC history modülünden de veri alır.
+        son_gun: verilirse ayın yalnız ilk `son_gun` günü (yarım ayı geçen yılın aynı günleriyle kıyaslamak için).
         """
         import calendar
         
         # Ayın gün sayısı
         _, days_in_month = calendar.monthrange(year, month)
+        if son_gun:
+            days_in_month = min(days_in_month, son_gun)
         
         daily_data = []
         for day in range(1, days_in_month + 1):
@@ -228,15 +231,24 @@ class UnifiedDataMerger:
         
         # HVAC history'den aylık özet al ve birleştir
         hvac_monthly = self._get_hvac_history_summary(year, month)
-        if hvac_monthly:
+        if hvac_monthly and hvac_monthly.get("days_with_data"):
+            # Günde bir analiz satırı saklanır; aylık toplam aynı sorunu her gün yeniden sayar → günlük ortalama
+            _gun = hvac_monthly["days_with_data"]
+            _gunluk = lambda k: round(float(hvac_monthly.get(k) or 0) / _gun, 1)
             summary.update({
                 "hvac_history_available": True,
+                "total_ahu_analyzed": int(round(float(hvac_monthly.get("avg_ahu_count") or 0))),
+                "cooling_mode_percentage": hvac_monthly.get("avg_cooling_pct"),
+                "heating_mode_percentage": hvac_monthly.get("avg_heating_pct"),
+                "total_critical_issues": _gunluk("total_critical"),
+                "total_warning_issues": _gunluk("total_warning"),
+                "sat_issues_daily": _gunluk("sat_issues_total"),
                 "hvac_days_with_data": hvac_monthly.get("days_with_data", 0),
                 "hvac_avg_delta_t": hvac_monthly.get("avg_delta_t"),
                 "hvac_total_critical": hvac_monthly.get("total_critical", 0),
                 "hvac_total_warning": hvac_monthly.get("total_warning", 0),
-                "hvac_avg_cooling_pct": hvac_monthly.get("avg_cooling_pct", 0),
-                "hvac_avg_heating_pct": hvac_monthly.get("avg_heating_pct", 0),
+                "hvac_avg_cooling_pct": hvac_monthly.get("avg_cooling_pct"),
+                "hvac_avg_heating_pct": hvac_monthly.get("avg_heating_pct"),
                 "hvac_simul_heat_cool_days": hvac_monthly.get("simul_heat_cool_days", 0),
                 "hvac_low_delta_t_total": hvac_monthly.get("low_delta_t_total", 0),
                 "hvac_sat_issues_total": hvac_monthly.get("sat_issues_total", 0),
@@ -341,13 +353,6 @@ class UnifiedDataMerger:
         all_return_temps = [float(x) for x in all_return_temps if x is not None]
         avg_return_temp = _safe_mean(all_return_temps) if all_return_temps else None
         
-        # Yeni: Enerji Verimlilik İndeksi = Toplam Tüketim / |Dış Hava - Dönüş Sıcaklığı|
-        efficiency_index = None
-        if avg_outdoor_temp is not None and avg_return_temp is not None:
-            temp_diff = abs(avg_outdoor_temp - avg_return_temp)
-            if temp_diff > 1:  # En az 1°C fark olmalı
-                efficiency_index = total_hospital / temp_diff if total_hospital > 0 else None
-        
         # HVAC özet
         total_ahu = sum(d["hvac"]["total_ahu_count"] for d in daily_data)
         total_cooling_mode = sum(d["hvac"]["cooling_mode_count"] for d in daily_data)
@@ -385,13 +390,10 @@ class UnifiedDataMerger:
             "hat_ortalamalari": hat_ortalamalari,      # [{"ad","etiket","sogutma","isitma"}], hat sırasıyla
             "avg_return_temp": avg_return_temp,
 
-            # Yeni: Enerji Verimlilik İndeksi (kWh/°C)
-            "efficiency_index": efficiency_index,
-            
             # HVAC özet
-            "total_ahu_analyzed": total_ahu,
-            "cooling_mode_percentage": (total_cooling_mode / total_ahu * 100) if total_ahu > 0 else 0,
-            "heating_mode_percentage": (total_heating_mode / total_ahu * 100) if total_ahu > 0 else 0,
-            "total_critical_issues": total_critical,
-            "avg_delta_t": avg_delta_t,
+            "total_ahu_analyzed": total_ahu or None,
+            "cooling_mode_percentage": (total_cooling_mode / total_ahu * 100) if total_ahu > 0 else None,
+            "heating_mode_percentage": (total_heating_mode / total_ahu * 100) if total_ahu > 0 else None,
+            "total_critical_issues": total_critical if total_ahu > 0 else None,
+            "avg_delta_t": avg_delta_t,      # SU ΔT'si; geçmişteki hvac_avg_delta_t santralde HAVA ΔT'sidir
         }

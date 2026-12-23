@@ -1,10 +1,11 @@
 # pdf_generator.py
 # Aylık Birleşik Tasarruf Raporu PDF oluşturucu
-# Kurumsal görünüm (10.12.2026): kurumsal_pdf.KurumsalPDF — dört bölüm:
+# Kurumsal görünüm (10.12.2026): kurumsal_pdf.KurumsalPDF — bölümler (verisi olmayan atlanır, numara kaymaz):
 #   1. Özet göstergeler ve yıllık karşılaştırma
-#   2. Çok yıllık trend ve tüketim tahmini (grafik PDF içinde çizilir)
-#   3. Tüketim alışkanlıkları ve santral davranışı (tasarruf/rapor.aylik_bolum çıktısı)
-#   4. Öncelikli aksiyonlar ve önceki önerilerin takibi
+#   2. Chiller yükü ve hesaplanan COP (birlesik.chiller_bolumu çıktısı)
+#   3. Çok yıllık trend ve tüketim tahmini (grafik PDF içinde çizilir)
+#   4. Tüketim alışkanlıkları ve santral davranışı (tasarruf/rapor.aylik_bolum çıktısı)
+#   5. Öncelikli aksiyonlar ve önceki önerilerin takibi
 # Giriş / çıkış öncekiyle aynı: generate(...) → PDF bytes.
 
 from __future__ import annotations
@@ -87,7 +88,9 @@ class MonthlyReportPDFGenerator:
                  recommendations: List[Dict],
                  charts: Dict[str, bytes] = None,
                  forecast_data: Dict = None,
-                 aliskanlik: Dict = None) -> bytes:
+                 aliskanlik: Dict = None,
+                 chiller: Dict = None,
+                 veri_notlari: List[str] = None) -> bytes:
         """PDF rapor oluştur. ``charts`` (portalın plotly görselleri) kurumsal düzende kullanılmaz;
         uyumluluk için parametre olarak kalır."""
         ay_adi = self.AYLAR.get(month, str(month))
@@ -101,9 +104,12 @@ class MonthlyReportPDFGenerator:
 
         summary = (unified_data or {}).get("summary", {}) or {}
         yoy_analysis = yoy_analysis or {}
-        recommendations = recommendations or []
+        from .birlesik import set_onerisini_birlestir
+        recommendations = set_onerisini_birlestir(recommendations or [], aliskanlik)
 
-        self._bolum_ozet(summary, yoy_analysis, recommendations, ay_adi)
+        self.bolum_no = 0
+        self._bolum_ozet(summary, yoy_analysis, veri_notlari or [], ay_adi)
+        self._bolum_chiller(chiller)
         if forecast_data:
             self._bolum_tahmin(year, forecast_data)
         self._bolum_aliskanlik(aliskanlik)
@@ -114,10 +120,14 @@ class MonthlyReportPDFGenerator:
                           boyut=8, renk=SOLUK, hiza="C")
         return bytes(self.pdf.output())
 
-    # ─── 1. Özet ───
-    def _bolum_ozet(self, s: Dict, yoy: Dict, recs: List[Dict], ay_adi: str):
+    def _bolum_basligi(self, metin: str):
+        self.bolum_no += 1
+        self.pdf.bolum(f"{self.bolum_no}. {metin}")
+
+    # ─── Özet ───
+    def _bolum_ozet(self, s: Dict, yoy: Dict, veri_notlari: List[str], ay_adi: str):
         p = self.pdf
-        p.bolum("1. Özet Göstergeler ve Yıllık Karşılaştırma")
+        self._bolum_basligi("Özet Göstergeler ve Yıllık Karşılaştırma")
         comp = yoy.get("comparisons", {}) or {}
         onceki = yoy.get("previous_summary", {}) or {}
         onceki_yil = yoy.get("previous_year") or (self.yil - 1)
@@ -127,9 +137,8 @@ class MonthlyReportPDFGenerator:
             cur = s.get(anahtar)
             d = comp.get(anahtar) or {}
             prev = d.get("previous", onceki.get(anahtar))
-            if anahtar == "efficiency_index" and prev is None:
-                for r in recs:
-                    prev = (r.get("data") or {}).get("previous_index", prev)
+            if anahtar in ("total_cogen_gas", "total_water_consumption") and not cur and prev:
+                cur = None                       # girilmemiş sayaç "0 tüketim" değildir
             k = dict(etiket=etiket, deger=f"{tr_sayi(cur, ondalik)} {birim}".strip() if cur is not None else "Veri yok")
             if cur is None or prev is None:
                 k["alt"] = f"{ay_adi} {onceki_yil}: veri yok"
@@ -143,23 +152,28 @@ class MonthlyReportPDFGenerator:
                 k["vurgu"] = tr_yuzde(fark)
             else:
                 return k
-            if yon == "neutral" or not fark:
+            # ekranda 0,0 görünen fark ve hiç gaz kaydı olmayan ay renklenmez
+            if yon == "neutral" or abs(fark) < 0.05 or (anahtar == "total_boiler_gas" and not cur):
                 k["vurgu_renk"] = ARDUVAZ
             else:
                 iyi = (fark < 0) if yon == "lower_better" else (fark > 0)
                 k["vurgu_renk"] = YESIL if iyi else KIRMIZI
             return k
 
+        sapma = s.get("model_sapma_pct")
+        beklenen = dict(etiket="Beklenene Göre Tüketim", deger=tr_yuzde(sapma) if sapma is not None else "Veri yok",
+                        alt="hava ve takvime göre" if sapma is not None else "ay bitince hesaplanır",
+                        deger_renk=None if not sapma else (KIRMIZI if sapma > 0 else YESIL))
         kutular = [
             kutu("Hastane Toplam", "total_hospital_consumption", "kWh"),
             kutu("Şebeke Tüketimi", "total_grid_consumption", "kWh"),
             kutu("Soğutma Tüketimi", "total_cooling_consumption", "kWh"),
             kutu("MCC Tüketimi", "total_mcc_consumption", "kWh"),
             kutu("Kojen Üretimi", "total_cogen_production", "kWh", yon="neutral"),
-            kutu("Kojen Doğalgazı", "total_cogen_gas", "m³"),
+            kutu("Kojen Doğalgazı", "total_cogen_gas", "m³", yon="neutral"),
             kutu("Kazan Doğalgazı", "total_boiler_gas", "m³"),
             kutu("Su Tüketimi", "total_water_consumption", "m³"),
-            kutu("Verimlilik İndeksi", "efficiency_index", "kWh/°C"),
+            beklenen,
             kutu("Ort. Chiller Set", "avg_chiller_set_temp", "°C", 1, "higher_better", derece=True),
             kutu("Ort. Dış Hava", "avg_outdoor_temp", "°C", 1, "neutral", derece=True),
         ]
@@ -167,9 +181,41 @@ class MonthlyReportPDFGenerator:
             kutular.append(kutu("VRF / Split Tüketimi", "total_vrf_consumption", "kWh"))
         p.kpi_izgara(kutular, sutun=4, yukseklik=24)
         p.paragraf(f"Kutuların altında geçen yılın aynı ayı ({ay_adi} {onceki_yil}) ve farkı yer alır; "
-                   "yeşil iyileşme, kırmızı kötüleşmedir.", boyut=8, renk=SOLUK)
+                   "yeşil iyileşme, kırmızı kötüleşmedir. Beklenene göre tüketim: gerçekleşenin, tahmin modelinin "
+                   "aynı hava ve takvim için hesapladığı tüketimden farkıdır.", boyut=8, renk=SOLUK)
+        for n in veri_notlari:
+            p.madde(n, "Veri notu:", boyut=8.5)
+        if veri_notlari:
+            p.ln(1.5)
 
-    # ─── 2. Trend ve tahmin ───
+    # ─── Chiller yükü ───
+    def _bolum_chiller(self, c: Optional[Dict]):
+        if not c or not c.get("ozet"):
+            return
+        from .birlesik import chiller_kaynak_metni
+        p, o = self.pdf, c["ozet"]
+        self._bolum_basligi("Chiller Yükü ve Hesaplanan COP")
+        gun = lambda t: t.strftime("%d.%m.%Y")
+        p.kpi_izgara([
+            dict(etiket="En Düşük Yük", deger=tr_yuzde(o["min"], 0, isaret=False), alt=gun(o["min_tarih"])),
+            dict(etiket="Ortalama Yük", deger=tr_yuzde(o["ort"], 0, isaret=False), alt=f"{o['gun']} gün"),
+            dict(etiket="En Yüksek Yük", deger=tr_yuzde(o["max"], 0, isaret=False), alt=gun(o["max_tarih"])),
+            dict(etiket="Hesaplanan COP", deger=tr_sayi(o["cop"], 2), alt="ay ortalaması"),
+        ], sutun=4)
+        if len(c.get("aylar") or []) >= 2:
+            satirlar = [[f"{self.AYLAR[a['ay']]} {a['yil']}", str(a["gun"]), tr_yuzde(a["min"], 0, isaret=False),
+                         tr_yuzde(a["ort"], 0, isaret=False), tr_yuzde(a["max"], 0, isaret=False),
+                         tr_sayi(a["adet"], 1), tr_sayi(a["cop"], 2)] for a in c["aylar"]]
+            p.tablo(["Ay", "Gün", "En düşük", "Ortalama", "En yüksek", "Çalışan chiller", "Hesaplanan COP"], satirlar,
+                    [34, 14, 22, 22, 22, 30, 32], ["L"] + ["R"] * 6)
+        ust, alt = c["ust_gun"], c["alt_gun"]
+        p.madde(f"yük {ust} gün %{c['ust_sinir']:g} sınırının üstüne çıktı; en az {c['alt_adet']:g} chiller çalışırken "
+                f"{alt} gün %{c['alt_sinir']:g} sınırının altında kaldı."
+                + (" Önerileri son bölümdedir." if ust or alt else " Sınır dışı gün yok."), "Kural sınırları:")
+        p.yer_ac(14)                                   # açıklama iki sayfaya bölünmesin
+        p.paragraf(chiller_kaynak_metni(o), boyut=8, renk=SOLUK)
+
+    # ─── Trend ve tahmin ───
     def _bolum_tahmin(self, year: int, fc: Dict):
         p = self.pdf
         try:
@@ -179,7 +225,7 @@ class MonthlyReportPDFGenerator:
             alan = fc.get("building_area") or 0
             if not yillar and not aylik:
                 return
-            p.bolum(f"2. Çok Yıllık Trend ve {year} Tüketim Tahmini")
+            self._bolum_basligi(f"Çok Yıllık Trend ve {year} Tüketim Tahmini")
 
             if len(yillar) >= 2:
                 p.alt_baslik(f"Çok Yıllık Özet ({yillar[0]['year']} – {yillar[-1]['year']})", bosluk=0)
@@ -198,31 +244,23 @@ class MonthlyReportPDFGenerator:
                     satirlar.append(r)
                 p.tablo(bas, satirlar, gen, hiz)
 
-            if tasarruf.get("savings_total_kwh") is not None or len(yillar) >= 2:
-                y_bu = tasarruf.get("year") or year
-                y_on = tasarruf.get("prev_year") or (y_bu - 1)
-                bu = next((y for y in yillar if y.get("year") == y_bu), {})
-                on = next((y for y in yillar if y.get("year") == y_on), {})
-                on_top = on.get("total_kwh", tasarruf.get("expected_total"))
-                bu_top = bu.get("total_kwh", tasarruf.get("curr_total"))
-                kutular = [
-                    dict(etiket=f"{y_on} Tüketimi", deger=tr_sayi(on_top),
-                         alt=f"kWh ({on['days']} gün)" if on.get("days") else "kWh"),
-                    dict(etiket=f"{y_bu} Gerçekleşen Tüketim", deger=tr_sayi(bu_top),
-                         alt=f"kWh ({bu['days']} gün)" if bu.get("days") else "kWh"),
-                ]
-                if on_top and bu_top is not None:
-                    fark = float(on_top) - float(bu_top)         # pozitif: tasarruf
-                    r = YESIL if fark >= 0 else KIRMIZI
-                    kutular.append(dict(etiket="Toplam Tasarruf", deger=f"{tr_sayi(fark)} kWh", deger_renk=r,
-                                        alt=f"{y_on} − {y_bu} farkı:",
-                                        vurgu=tr_yuzde(fark / float(on_top) * 100, isaret=False), vurgu_renk=r))
-                p.kpi_izgara(kutular, sutun=3)
-                if on.get("days") and bu.get("days") and on["days"] != bu["days"]:
-                    p.paragraf(f"Not: {y_bu} yılında {bu['days']} günlük, {y_on} yılında {on['days']} günlük veri "
-                               "vardır; fark eşit dönem karşılaştırması değildir.", boyut=8, renk=SOLUK)
+            if tasarruf.get("savings_total_kwh") is not None:
+                y_bu, y_on, fark = tasarruf["year"], tasarruf["prev_year"], float(tasarruf["savings_total_kwh"])
+                r = YESIL if fark >= 0 else KIRMIZI          # pozitif: tasarruf
+                gun = f"kWh ({tasarruf['ortak_gun']} gün)" if tasarruf.get("ortak_gun") else "kWh"
+                p.kpi_izgara([
+                    dict(etiket=f"{y_on} Tüketimi", deger=tr_sayi(tasarruf["expected_total"]), alt=gun),
+                    dict(etiket=f"{y_bu} Tüketimi", deger=tr_sayi(tasarruf["curr_total"]), alt=gun),
+                    dict(etiket="Toplam Tasarruf" if fark >= 0 else "Toplam Artış", deger=f"{tr_sayi(abs(fark))} kWh",
+                         deger_renk=r, alt=f"{y_on} yılına göre:", vurgu=tr_yuzde(-tasarruf["savings_total_pct"]),
+                         vurgu_renk=r),
+                ], sutun=3)
+                if tasarruf.get("ortak_gun"):
+                    p.paragraf(f"İki yılın aynı günleri karşılaştırılmıştır: 01.01 – {tasarruf['son_gun']}, iki yılda da "
+                               f"tüketimi bilinen {tasarruf['ortak_gun']} gün.", boyut=8, renk=SOLUK)
 
             if aylik:
+                p.yer_ac(62 + 19 + 24)                     # başlık, açıklama ve grafik aynı sayfada kalsın
                 p.alt_baslik(f"{year} Aylık Tüketim Tahmini ve Sapma Analizi", bosluk=0)
                 notu = re.sub(r"^Tahmin:\s*", "", temizle(fc.get("yontem_notu") or ""))
                 if notu:
@@ -260,12 +298,12 @@ class MonthlyReportPDFGenerator:
         except Exception:
             pass  # Tahmin hatası PDF akışını durdurmasın
 
-    # ─── 3. Alışkanlıklar ───
+    # ─── Alışkanlıklar ───
     def _bolum_aliskanlik(self, m: Optional[Dict]):
         if not m:
             return
         p = self.pdf
-        p.bolum("3. Tüketim Alışkanlıkları ve Santral Davranışı (Son 12 Ay)")
+        self._bolum_basligi("Tüketim Alışkanlıkları ve Santral Davranışı (Son 12 Ay)")
         if m.get("pencere"):
             p.paragraf(f"Analiz dönemi: {m['pencere'][0]} – {m['pencere'][1]} ({m.get('gun', 0)} gün). "
                        "Bayram ve tatil günleri ayrı değerlendirilir.", renk=SOLUK)
@@ -306,11 +344,11 @@ class MonthlyReportPDFGenerator:
                 bas, govde = _kalin_bas(temizle(satir))
                 p.madde(govde, bas)
 
-    # ─── 4. Aksiyonlar ve takip ───
+    # ─── Aksiyonlar ve takip ───
     def _bolum_aksiyonlar(self, recs: List[Dict], m: Optional[Dict], s: Dict):
         p = self.pdf
         m = m or {}
-        p.bolum("4. Öncelikli Aksiyonlar ve Önceki Önerilerin Takibi")
+        self._bolum_basligi("Öncelikli Aksiyonlar ve Önceki Önerilerin Takibi")
         no = 0
         for r in recs:
             no += 1
@@ -319,7 +357,8 @@ class MonthlyReportPDFGenerator:
                 sev, ("Bilgi", ARDUVAZ))
             baslik = temizle(r.get("name", ""))
             if r.get("savings_potential"):
-                baslik += f" ({_tasarruf_araligi(r['savings_potential'])})"
+                ar = _tasarruf_araligi(r["savings_potential"])
+                baslik += f" ({ar})" if "%" in ar else f" (tasarruf potansiyeli: {tr_kucuk(ar)})"
             govde, aksiyon = _oneri_parcala(r.get("message", ""))
             p.aksiyon(f"{no}. {baslik}", etiket, renk,
                       [(None, govde), ("Önerilen Aksiyon:", aksiyon)])
@@ -355,12 +394,17 @@ class MonthlyReportPDFGenerator:
                     [52, 22, 24, 60], ["L", "L", "R", "L"])
 
         notlar: List[Tuple[Optional[str], str]] = []
-        hvac = (f"Analiz edilen santral: {s.get('total_ahu_analyzed', 0)} adet │ "
-                f"Soğutma modunda: {tr_yuzde(s.get('cooling_mode_percentage', 0), isaret=False)} │ "
-                f"Isıtma modunda: {tr_yuzde(s.get('heating_mode_percentage', 0), isaret=False)} │ "
-                f"Kritik sorun: {s.get('total_critical_issues', 0)} adet")
-        if s.get("avg_delta_t") is not None:
-            hvac += f" │ Ort. su ΔT: {tr_sayi(s['avg_delta_t'], 1)} °C"
+        if s.get("total_ahu_analyzed"):
+            hvac = (f"{s.get('hvac_days_with_data', 0)} gün analiz │ Günde ortalama {s['total_ahu_analyzed']} santral, "
+                    f"{tr_sayi(s.get('total_critical_issues') or 0, 1)} kritik ve "
+                    f"{tr_sayi(s.get('total_warning_issues') or 0, 1)} uyarı")
+            if s.get("cooling_mode_percentage") is not None and s.get("heating_mode_percentage") is not None:
+                hvac += (f" │ Soğutmada {tr_yuzde(s['cooling_mode_percentage'], 0, isaret=False)}, "
+                         f"ısıtmada {tr_yuzde(s['heating_mode_percentage'], 0, isaret=False)}")
+            if s.get("hvac_avg_delta_t") is not None:
+                hvac += f" │ Ort. hava ΔT (üfleme–emiş): {tr_sayi(s['hvac_avg_delta_t'], 1)} °C"
+        else:
+            hvac = "Bu ay için HVAC analiz kaydı yok"
         notlar.append(("HVAC Santral Özeti:", hvac + "."))
         for k in m.get("kalite") or []:
             k = temizle(k)

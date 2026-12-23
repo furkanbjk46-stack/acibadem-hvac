@@ -4087,16 +4087,14 @@ with tab5:
         "karşılaştırma, otomatik tasarruf önerileri, PDF rapor"), unsafe_allow_html=True)
 
     try:
-        from monthly_report import (
-            UnifiedDataMerger, 
-            YearOverYearAnalyzer, 
-            SavingsRecommendationEngine,
-            MonthlyReportPDFGenerator,
-        )
+        from monthly_report import SavingsRecommendationEngine, MonthlyReportPDFGenerator
+        from monthly_report import birlesik as _birlesik
+        from monthly_report.kurumsal_pdf import tr_sayi as _rapor_sayi, tr_yuzde as _tr_yuzde
         
         col1, col2, col3 = _rk.columns([1, 1, 2])
         with col1:
-            report_year = st.selectbox("Yıl", options=list(range(2024, 2027)), index=2, key="monthly_report_year")
+            report_year = st.selectbox("Yıl", options=list(range(2024, date.today().year + 1)),
+                                       index=date.today().year - 2024, key="monthly_report_year")
         with col2:
             report_month = st.selectbox("Ay", options=list(range(1, 13)), 
                                         format_func=lambda x: ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran",
@@ -4105,30 +4103,19 @@ with tab5:
         
         if _rk.button("📊 Rapor Oluştur", key="monthly_report_generate_btn"):
             with st.spinner("Veriler analiz ediliyor..."):
-                # Veri birleştirme
-                merger = UnifiedDataMerger()
-                unified_data = merger.merge_monthly_data(report_year, report_month)
-                
-                # YoY analiz
-                analyzer = YearOverYearAnalyzer(merger)
-                yoy_analysis = analyzer.compare_month(report_year, report_month)
-                
-                # Tasarruf önerileri
-                engine = SavingsRecommendationEngine()
-                recommendations = engine.generate_recommendations(unified_data, yoy_analysis)
-
-                # Günlük enerji kayıtlarından çıkan öneriler (mevsimsel chiller, chiller seti)
+                # Tahmin/sapma yalnız günlük modelden, ileriye dönük (H-04)
                 try:
-                    _gunler = load_data()
-                    if not _gunler.empty:
-                        _t = pd.to_datetime(_gunler["Tarih"], errors="coerce")
-                        _gunler = _gunler[(_t.dt.year == report_year) & (_t.dt.month == report_month)]
-                        recommendations += engine.gunluk_oneriler(_gunler)
-                except Exception as _go_err:
-                    print(f"Günlük öneriler hesaplanamadı: {_go_err}")
+                    _rapor_tahmin = _tahmin_rapor_verisi(int(report_year), _veri_imzasi())
+                except Exception as _fc_err:
+                    _rapor_tahmin = {}
+                    st.warning(f"Tahmin modülü hatası: {_fc_err}")
 
-                rec_summary = engine.get_recommendation_summary(recommendations)
-                
+                # Birleştirme, yıllık karşılaştırma, öneriler, chiller yükü (ekran ve PDF aynı sonuç)
+                engine = SavingsRecommendationEngine()
+                _rapor = _birlesik.hazirla(int(report_year), int(report_month), load_data(), _rapor_tahmin, motor=engine)
+                unified_data, yoy_analysis = _rapor["veri"], _rapor["kiyas"]
+                recommendations = _rapor["oneriler"]
+
                 st.success(f"Analiz tamamlandı! {unified_data.get('days_with_data', 0)} gün veri işlendi.")
                 
                 # Özet göstergeler
@@ -4139,33 +4126,63 @@ with tab5:
                     with m1:
                         val = summary.get("total_grid_consumption", 0)
                         yoy_grid = yoy_analysis.get("comparisons", {}).get("total_grid_consumption", {})
-                        delta = f"{yoy_grid.get('change_percent', 0):+.1f}%" if yoy_grid.get('change_percent') else None
-                        st.metric("Şebeke Tüketimi", f"{val:,.0f} kWh", delta, delta_color="inverse")
+                        delta = _tr_yuzde(yoy_grid['change_percent']) if yoy_grid.get('change_percent') else None
+                        st.metric("Şebeke Tüketimi", f"{_rapor_sayi(val)} kWh", delta, delta_color="inverse")
                     with m2:
                         val = summary.get("total_cooling_consumption", 0)
                         yoy_cool = yoy_analysis.get("comparisons", {}).get("total_cooling_consumption", {})
-                        delta = f"{yoy_cool.get('change_percent', 0):+.1f}%" if yoy_cool.get('change_percent') else None
-                        st.metric("Soğutma Tüketimi", f"{val:,.0f} kWh", delta, delta_color="inverse")
+                        delta = _tr_yuzde(yoy_cool['change_percent']) if yoy_cool.get('change_percent') else None
+                        st.metric("Soğutma Tüketimi", f"{_rapor_sayi(val)} kWh", delta, delta_color="inverse")
                     with m3:
                         val = summary.get("total_gas", 0)
                         yoy_gas = yoy_analysis.get("comparisons", {}).get("total_gas", {})
-                        delta = f"{yoy_gas.get('change_percent', 0):+.1f}%" if yoy_gas.get('change_percent') else None
-                        st.metric("Toplam Doğalgaz", f"{val:,.0f} m³", delta, delta_color="inverse")
+                        delta = _tr_yuzde(yoy_gas['change_percent']) if yoy_gas.get('change_percent') else None
+                        if any(_n.startswith(("Kojen doğalgazı", "Kazan doğalgazı")) for _n in _rapor["notlar"]):
+                            delta = None        # gaz kaydı eksik / şüpheli: fark yanıltır, nedeni aşağıdaki notta
+                        st.metric("Toplam Doğalgaz", f"{_rapor_sayi(val)} m³", delta, delta_color="inverse")
                     with m4:
                         chiller_set = summary.get("avg_chiller_set_temp")
                         if chiller_set:
                             yoy_ch = yoy_analysis.get("comparisons", {}).get("avg_chiller_set_temp", {})
-                            delta = f"{yoy_ch.get('change_percent', 0):+.1f}%" if yoy_ch.get('change_percent') else None
-                            st.metric("Ort. Chiller Set", f"{chiller_set:.1f}°C", delta, delta_color="off")
+                            delta = _tr_yuzde(yoy_ch['change_percent']) if yoy_ch.get('change_percent') else None
+                            st.metric("Ort. Chiller Set", f"{chiller_set:.1f}".replace(".", ",") + " °C", delta, delta_color="off")
                         else:
                             st.metric("Ort. Chiller Set", "Veri yok")
+                    for _not in _rapor["notlar"]:
+                        st.caption(f"⚠️ {_not}")
+
+                # Chiller yükü: ayın en düşük / ortalama / en yüksek yükü ve hesaplanan COP
+                _chl = _rapor["chiller"]
+                if _chl:
+                    with _bolum_karti("kart_rapor_chiller_yuk", "❄️ Chiller Yükü ve Hesaplanan COP"):
+                        _co = _chl["ozet"]
+                        _c1, _c2, _c3, _c4 = st.columns(4)
+                        with _c1:
+                            metrik_notlu("En düşük yük", f"%{_co['min']:.0f}", _co["min_tarih"].strftime("%d.%m.%Y"))
+                        with _c2:
+                            metrik_notlu("Ortalama yük", f"%{_co['ort']:.0f}", f"{_co['gun']} gün")
+                        with _c3:
+                            metrik_notlu("En yüksek yük", f"%{_co['max']:.0f}", _co["max_tarih"].strftime("%d.%m.%Y"))
+                        with _c4:
+                            metrik_notlu("Hesaplanan COP", f"{_co['cop']:.2f}".replace(".", ","), "ay ortalaması")
+                        _ay_ad = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran",
+                                  "Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"]
+                        st.dataframe(pd.DataFrame([{
+                            "Ay": f"{_ay_ad[_a['ay'] - 1]} {_a['yil']}", "Gün": _a["gun"],
+                            "En düşük": f"%{_a['min']:.0f}", "Ortalama": f"%{_a['ort']:.0f}",
+                            "En yüksek": f"%{_a['max']:.0f}",
+                            "Çalışan chiller": f"{_a['adet']:.1f}".replace(".", ",") if _a["adet"] is not None else "—",
+                            "Hesaplanan COP": f"{_a['cop']:.2f}".replace(".", ","),
+                        } for _a in _chl["aylar"]]), hide_index=True, use_container_width=True)
+                        st.markdown(f"Yük **{_chl['ust_gun']} gün** %{_chl['ust_sinir']:g} sınırının üstüne çıktı; en az "
+                                    f"{_chl['alt_adet']:g} chiller çalışırken **{_chl['alt_gun']} gün** "
+                                    f"%{_chl['alt_sinir']:g} sınırının altında kaldı.")
+                        st.caption(_birlesik.chiller_kaynak_metni(_co))
                 
                 
                 # ═══ TAHMİN VE TREND ANALİZİ ═══
                 try:
-                    # Tahmin/sapma yalnız günlük modelden, ileriye dönük (H-04)
-                    forecast_data = _tahmin_rapor_verisi(int(report_year), _veri_imzasi())
-
+                    forecast_data = _rapor["tahmin"]
                     yearly = forecast_data.get("yearly_summary", [])
                     monthly_fc = forecast_data.get("monthly_forecast", [])
                     savings = forecast_data.get("savings", {})
@@ -4173,42 +4190,37 @@ with tab5:
                     
                     # 1. Çok Yıllık Trend
                     if yearly and len(yearly) >= 2:
-                        with _bolum_karti("kart_rapor_coklu_yil", "📈 Cok Yillik Trend Analizi"):
+                        with _bolum_karti("kart_rapor_coklu_yil", "📈 Çok Yıllık Trend Analizi"):
                         
                             yc = st.columns(len(yearly))
                             for idx, ys in enumerate(yearly):
                                 with yc[idx]:
                                     metrik_notlu(
-                                        f"{ys['year']} ({ys['days']} gun)",
+                                        f"{ys['year']} ({ys['days']} gün)",
                                         f"{ys['total_kwh']:,.0f} kWh".replace(",", "."),
-                                        f"{ys['kwh_per_m2']:.1f} kWh/m2" if b_area > 0 else None,
+                                        f"{ys['kwh_per_m2']:.1f} kWh/m²".replace(".", ",") if b_area > 0 else None,
                                     )
                         
-                            # Yıllar arası değişim
-                            if len(yearly) >= 2:
+                            # Yıllar arası değişim: iki yılın aynı günleriyle
+                            if savings:
                                 trend_cols = st.columns(3)
-                                last_y = yearly[-1]
-                                prev_y = yearly[-2]
-                            
-                                with trend_cols[0]:
-                                    chg = (last_y['total_kwh'] - prev_y['total_kwh']) / prev_y['total_kwh'] * 100 if prev_y['total_kwh'] > 0 else 0
-                                    metrik_notlu("Toplam Degisim", f"{chg:+.1f}%",
-                                                 f"{prev_y['year']}->{last_y['year']}")
-                                with trend_cols[1]:
-                                    chg_g = (last_y['grid_kwh'] - prev_y['grid_kwh']) / prev_y['grid_kwh'] * 100 if prev_y['grid_kwh'] > 0 else 0
-                                    metrik_notlu("Sebeke Degisim", f"{chg_g:+.1f}%",
-                                                 f"{prev_y['year']}->{last_y['year']}")
-                                with trend_cols[2]:
-                                    chg_c = (last_y['chiller_kwh'] - prev_y['chiller_kwh']) / prev_y['chiller_kwh'] * 100 if prev_y['chiller_kwh'] > 0 else 0
-                                    metrik_notlu("Chiller Degisim", f"{chg_c:+.1f}%",
-                                                 f"{prev_y['year']}->{last_y['year']}")
+                                for _tc_i, (_et, _once, _simdi) in enumerate((
+                                        ("Toplam değişim", "expected_total", "curr_total"),
+                                        ("Şebeke değişim", "expected_grid", "curr_grid"),
+                                        ("Chiller değişim", "expected_chiller", "curr_chiller"))):
+                                    with trend_cols[_tc_i]:
+                                        _o, _b = savings[_once], savings[_simdi]
+                                        metrik_notlu(_et, _tr_yuzde((_b - _o) / _o * 100) if _o > 0 else "—",
+                                                     f"{savings['prev_year']}→{savings['year']}")
+                                st.caption(f"Değişim, iki yılın aynı günleriyle hesaplanır: 01.01 – {savings['son_gun']}, "
+                                           f"{savings['ortak_gun']} gün.")
                         
                     
                     # 2. Aylık Tahmin Tablosu
                     if monthly_fc:
-                        with _bolum_karti("kart_rapor_aylik_tahmin", f"🔮 {report_year} Aylik Tuketim Tahmini"):
+                        with _bolum_karti("kart_rapor_aylik_tahmin", f"🔮 {report_year} Aylık Tüketim Tahmini"):
                             st.caption(forecast_data.get("yontem_notu", ""))
-                            _md5 = "| Ay | Tahmin (kWh) | Gerceklesen | Sapma |\n"
+                            _md5 = "| Ay | Tahmin (kWh) | Gerçekleşen | Sapma |\n"
                             _md5 += "|:---|---:|---:|:---:|\n"
 
                             for fc in monthly_fc:
@@ -4218,8 +4230,8 @@ with tab5:
                                     _gc5 = f"{fc['actual_total']:,.0f}".replace(",", ".")
                                     if fc.get("is_partial"):
                                         _gc5 += f" ({fc['actual_days']}g)"
-                                    _sp5 = f"{fc['deviation_total_pct']:+.1f}%" if fc.get("deviation_total_pct") is not None else "-"
-                                _md5 += f"| {fc['month_name']} | {fc['forecast_total']:,.0f} | {_gc5} | {_sp5} |\n".replace(",", ".")
+                                    _sp5 = _tr_yuzde(fc["deviation_total_pct"]) if fc.get("deviation_total_pct") is not None else "-"
+                                _md5 += f"| {fc['month_name']} | {_rapor_sayi(fc['forecast_total'])} | {_gc5} | {_sp5} |\n"
                         
                             st.markdown(_md5)
                         
@@ -4230,62 +4242,51 @@ with tab5:
                         
                             fc_summary = st.columns(3)
                             with fc_summary[0]:
-                                st.metric(f"{report_year} Yillik Tahmin",
+                                st.metric(f"{report_year} Yıllık Tahmin",
                                           f"{total_forecast:,.0f} kWh".replace(",", "."))
                             with fc_summary[1]:
                                 if months_with_data > 0:
-                                    st.metric(f"Gerceklesen ({months_with_data} ay)",
+                                    st.metric(f"Gerçekleşen ({months_with_data} ay)",
                                               f"{total_actual:,.0f} kWh".replace(",", "."))
                                 else:
-                                    st.metric("Gerceklesen", "Veri yok")
+                                    st.metric("Gerçekleşen", "Veri yok")
                             with fc_summary[2]:
                                 if b_area > 0:
-                                    st.metric("Tahmini kWh/m2",
-                                              f"{total_forecast/b_area:.1f} kWh/m2")
+                                    st.metric("Tahmini kWh/m²",
+                                              f"{total_forecast/b_area:.1f} kWh/m²".replace(".", ","))
                         
                     
                     # 3. Tasarruf Özeti
                     if savings and savings.get("savings_total_kwh") is not None:
-                        with _bolum_karti("kart_tasarruf_rapor", "📉 Beklenen vs Gerceklesen Tasarruf"):
-                            st.caption(f"Alan artisina ragmen tuketim degisimi ({savings.get('prev_year', '')}->{savings.get('year', '')})")
+                        with _bolum_karti("kart_tasarruf_rapor", "📉 Önceki Yıla Göre Tasarruf"):
+                            st.caption(f"{savings['prev_year']} ve {savings['year']} yıllarının aynı {savings['ortak_gun']} günü "
+                                       f"(01.01 – {savings['son_gun']}). Eksi değer tüketimin arttığını gösterir.")
                         
                             sv_cols = st.columns(4)
                             with sv_cols[0]:
-                                metrik_notlu("Beklenen Tuketim",
+                                metrik_notlu("Önceki yıl",
                                              f"{savings['expected_total']:,.0f} kWh".replace(",", "."),
-                                             f"({savings.get('prev_year', '')} gerceklesen)")
+                                             str(savings["prev_year"]))
                             with sv_cols[1]:
-                                st.metric("Gerceklesen",
+                                st.metric("Gerçekleşen",
                                           f"{savings['curr_total']:,.0f} kWh".replace(",", "."))
                             with sv_cols[2]:
                                 # TASARRUF tüketimin tersidir: artı tasarruf iyi haber,
                                 # yani yukarı ok YEŞİL kalır (Streamlit varsayılanı).
                                 st.metric("Toplam Tasarruf",
                                           f"{savings['savings_total_kwh']:,.0f} kWh".replace(",", "."),
-                                          f"%{savings['savings_total_pct']:.1f}")
+                                          _tr_yuzde(savings["savings_total_pct"]))
                             with sv_cols[3]:
-                                st.metric("Sebeke Tasarruf",
+                                st.metric("Şebeke Tasarruf",
                                           f"{savings['savings_grid_kwh']:,.0f} kWh".replace(",", "."),
-                                          f"%{savings['savings_grid_pct']:.1f}")
+                                          _tr_yuzde(savings["savings_grid_pct"]))
                         
                     
                 except Exception as _fc_err:
                     st.warning(f"Tahmin modülü hatası: {_fc_err}")
                 
-                # Tasarruf önerileri
-                with _bolum_karti("kart_oneriler", f"⚠️ Tasarruf Önerileri ({rec_summary['total_count']} öneri)"):
-                
-                    if recommendations:
-                        for rec in recommendations:
-                            severity = rec.get("severity", "INFO")
-                            if severity == "CRITICAL":
-                                st.error(f"🚨 **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
-                            elif severity == "WARNING":
-                                st.warning(f"⚠️ **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
-                            else:
-                                st.info(f"ℹ️ **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
-                    else:
-                        st.success("✅ Bu dönem için tasarruf önerisi bulunmamaktadır. Sistem verimli çalışıyor!")
+                # Tasarruf önerileri kartının yeri; içeriği alışkanlık bölümünden sonra doldurulur
+                _oneri_yeri = st.container()
 
                 # Alışkanlıklar (A2, 24.11.2026): lokasyonun son 12 aylık günlük verisinden
                 # kullanım alışkanlığı + veri kalitesi kapısı (tasarruf/aliskanlik.py)
@@ -4303,6 +4304,8 @@ with tab5:
                         except Exception as _gi_err:
                             st.caption(f"Gün içi santral verisi okunamadı: {_gi_err}")
                         _alis_metin = _aylik_bolum(load_data(), report_year, report_month, gun_ici=_gun_ici)
+                        # chiller seti hem kuralda hem bulguda varsa tek madde kalır
+                        recommendations = _birlesik.set_onerisini_birlestir(recommendations, _alis_metin)
                         if _alis_metin.get("pencere"):
                             st.caption(f"Pencere: {_alis_metin['pencere'][0]} – {_alis_metin['pencere'][1]} "
                                        f"({_alis_metin['gun']} gün). Bayram/tatil günleri ayrı sayılır.")
@@ -4352,6 +4355,23 @@ with tab5:
                         st.warning(f"Alışkanlık profili hesaplanamadı: {_alis_err}")
                 
                 
+                # Tasarruf önerileri
+                rec_summary = engine.get_recommendation_summary(recommendations)
+                with _oneri_yeri:
+                    with _bolum_karti("kart_oneriler", f"⚠️ Tasarruf Önerileri ({rec_summary['total_count']} öneri)"):
+                
+                        if recommendations:
+                            for rec in recommendations:
+                                severity = rec.get("severity", "INFO")
+                                if severity == "CRITICAL":
+                                    st.error(f"🚨 **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
+                                elif severity == "WARNING":
+                                    st.warning(f"⚠️ **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
+                                else:
+                                    st.info(f"ℹ️ **{rec['name']}** (Potansiyel: {rec['savings_potential']})\n\n{rec['message']}")
+                        else:
+                            st.success("✅ Bu dönem için tasarruf önerisi bulunmamaktadır. Sistem verimli çalışıyor!")
+
                 # PDF indirme
                 with _bolum_karti("kart_pdf_indir", "📥 PDF Rapor İndir"):
                     try:
@@ -4456,11 +4476,9 @@ with tab5:
 
                         # PDF Oluştur (tahmin verisiyle)
                         pdf_gen = MonthlyReportPDFGenerator()
-                        try:
-                            _fc_data = _tahmin_rapor_verisi(int(report_year), _veri_imzasi())
-                        except Exception:
-                            _fc_data = None
-                        pdf_bytes = pdf_gen.generate(report_year, report_month, unified_data, yoy_analysis, recommendations, charts=pdf_charts, forecast_data=_fc_data, aliskanlik=_alis_metin)
+                        pdf_bytes = pdf_gen.generate(report_year, report_month, unified_data, yoy_analysis, recommendations, charts=pdf_charts,
+                                                     forecast_data=_rapor["tahmin"], aliskanlik=_alis_metin,
+                                                     chiller=_rapor["chiller"], veri_notlari=_rapor["notlar"])
                     
                         ay_adi = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran",
                                   "Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"][report_month-1]
@@ -4916,6 +4934,7 @@ with tab6:
         _fc_savings = _rv.get("savings", {})
         if _fc_savings.get("savings_total_kwh") is not None:
             with _bolum_karti("kart_tasarruf_ozeti", "📉 Önceki Yıla Göre Tasarruf"):
+                st.caption(f"İki yılın aynı {_fc_savings['ortak_gun']} günü (01.01 – {_fc_savings['son_gun']}).")
                 _sv = st.columns(4)
                 with _sv[0]:
                     metrik_notlu("Önceki yıl", f"{_sayi(_fc_savings['expected_total'])} kWh",

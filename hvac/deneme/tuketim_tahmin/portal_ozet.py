@@ -35,6 +35,7 @@ HEDEF_BIRIM = {"toplam": "kWh", "sogutma": "kWh", "isitma_gaz": "m³"}
 AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
          "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
 EN_AZ_EGITIM_GUN = 365     # bir yıldan az geçmişle mevsim öğrenilemez
+EN_AZ_ORTAK_GUN = 28       # yıl kıyası: iki yılda da toplamı bilinen en az bu kadar aynı takvim günü
 OLCUM_ORANI = 0.8          # bitmiş ay, günlerinin en az %80'i geçerliyse sapma ölçümüne girer
 
 
@@ -298,16 +299,36 @@ def yillik_ozet(df: pd.DataFrame, alan: float = 0) -> List[Dict]:
     return sonuc
 
 
-def tasarruf(df: pd.DataFrame, yil: int) -> Dict:
-    """Tam yılı (300+ gün) bir önceki tam yılla kıyaslar; kısmi yılda boş döner."""
-    oz = yillik_ozet(df)
-    tam = [o for o in oz if o["days"] >= 300]
-    yillar = [o["year"] for o in tam]
-    if yil not in yillar or yillar.index(yil) == 0:
+def tasarruf(df: pd.DataFrame, yil: int, son_ay: Optional[int] = None) -> Dict:
+    """Yılı önceki yılla AYNI GÜNLER üzerinden kıyaslar (iki yılda da toplamı bilinen takvim günleri).
+
+    son_ay yoksa: tam yıl (300+ gün) önceki tam yılla, kısmi yılda boş döner.
+    son_ay varsa: 1 Ocak – o ayın sonu, bir önceki yılın aynı günleriyle (en az EN_AZ_ORTAK_GUN gün)."""
+    if df is None or df.empty or "Tarih" not in df.columns:
         return {}
-    bu, once = tam[yillar.index(yil)], tam[yillar.index(yil) - 1]
-    pt, ct, pg, cg = once["total_kwh"], bu["total_kwh"], once["grid_kwh"], bu["grid_kwh"]
-    return {"year": yil, "prev_year": once["year"], "expected_total": pt, "curr_total": ct,
+    if son_ay is None:
+        yillar = [o["year"] for o in yillik_ozet(df) if o["days"] >= 300]
+        if yil not in yillar or yillar.index(yil) == 0:
+            return {}
+        once = yillar[yillar.index(yil) - 1]
+    else:
+        once = yil - 1
+    t = pd.to_datetime(df["Tarih"], errors="coerce")
+    d = pd.DataFrame({"yil": t.dt.year, "ay": t.dt.month, "gun": t.dt.strftime("%m-%d")})
+    for ad, sutun in (("toplam", "toplam"), ("sebeke", "sebeke"), ("chiller", "sogutma")):
+        d[ad] = pd.to_numeric(df[KOLONLAR[sutun]], errors="coerce") if KOLONLAR[sutun] in df.columns else np.nan
+    d.loc[(t >= pd.Timestamp(YENI_KURAL_BASLANGIC)) & d["sebeke"].isna(), "toplam"] = np.nan
+    d = d[(d["toplam"] > 0) & (d["ay"] <= (son_ay or 12))].drop_duplicates(["yil", "gun"], keep="last")
+    a, b = d[d["yil"] == once].set_index("gun"), d[d["yil"] == yil].set_index("gun")
+    ortak = a.index.intersection(b.index)
+    if len(ortak) < EN_AZ_ORTAK_GUN:
+        return {}
+    a, b = a.loc[ortak].fillna(0).sum(), b.loc[ortak].fillna(0).sum()
+    pt, ct, pg, cg = (float(x) for x in (a["toplam"], b["toplam"], a["sebeke"], b["sebeke"]))
+    son = max(ortak)
+    return {"year": yil, "prev_year": once, "expected_total": pt, "curr_total": ct,
+            "ortak_gun": int(len(ortak)), "son_gun": f"{son[3:]}.{son[:2]}",
+            "expected_chiller": float(a["chiller"]), "curr_chiller": float(b["chiller"]),
             "savings_total_kwh": pt - ct, "savings_total_pct": (pt - ct) / pt * 100 if pt > 0 else 0,
             "expected_grid": pg, "curr_grid": cg,
             "savings_grid_kwh": pg - cg, "savings_grid_pct": (pg - cg) / pg * 100 if pg > 0 else 0}

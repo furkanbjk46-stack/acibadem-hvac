@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Callable
 import json
 import os
+import string
 import sys as _sys_y
 _sys_y.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
@@ -34,7 +35,23 @@ KOSULLAR = {
 GUNLUK_KOSULLAR = {
     "MEVSIMSEL_CHILLER": "rapor_mevsimsel_chiller",
     "CHILLER_SET_DIS_HAVA": "rapor_chiller_set_dis_hava",
+    "CHILLER_YUK_YUKSEK": "rapor_chiller_yuk_yuksek",
+    "CHILLER_YUK_DUSUK": "rapor_chiller_yuk_dusuk",
 }
+
+
+class _TrBicim(string.Formatter):
+    """Rapor metnindeki sayılar Türkçe yazılır: 18.8 → 18,8 ; 1,234 → 1.234"""
+
+    def format_field(self, value, format_spec):
+        metin = super().format_field(value, format_spec)
+        if isinstance(value, (str, bool)) or not hasattr(value, "__float__"):
+            return metin
+        return metin.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def metin_yaz(sablon: str, degerler: Dict) -> str:
+    return _TrBicim().format(sablon, **degerler)
 
 
 class SavingsRule:
@@ -142,8 +159,8 @@ class SavingsRecommendationEngine:
         s = TASARRUF["SIMUL_HEAT_COOL"]["sinir"]
         summary = unified_data.get("summary", {})
         
-        cooling_pct = summary.get("cooling_mode_percentage", 0)
-        heating_pct = summary.get("heating_mode_percentage", 0)
+        cooling_pct = summary.get("cooling_mode_percentage") or 0
+        heating_pct = summary.get("heating_mode_percentage") or 0
         
         if min(cooling_pct, heating_pct) > s["MOD_PCT"]:
             return {
@@ -170,19 +187,21 @@ class SavingsRecommendationEngine:
         return None
     
     def _check_high_critical_count(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
-        """Kritik sorun sayısı yüksek mi?"""
+        """Kritik sorun sayısı (günlük ortalama) yüksek mi?"""
         s = TASARRUF["HIGH_CRITICAL_COUNT"]["sinir"]
         current_summary = yoy_data.get("current_summary", {})
         previous_summary = yoy_data.get("previous_summary", {})
         
-        cur_critical = current_summary.get("total_critical_issues", 0)
-        prev_critical = previous_summary.get("total_critical_issues", 0)
+        cur_critical = current_summary.get("total_critical_issues") or 0
+        prev_critical = previous_summary.get("total_critical_issues")
         
         if cur_critical > s["KRITIK_ADET"]:
-            if cur_critical > prev_critical:
-                change_text = f"{cur_critical - prev_critical} adet artış var"
+            if prev_critical is None:
+                change_text = "kıyaslanacak kayıt yok"
+            elif cur_critical > prev_critical:
+                change_text = metin_yaz("günde ortalama {f:.1f} adet artış var", {"f": cur_critical - prev_critical})
             elif cur_critical < prev_critical:
-                change_text = f"{prev_critical - cur_critical} adet azalma var"
+                change_text = metin_yaz("günde ortalama {f:.1f} adet azalma var", {"f": prev_critical - cur_critical})
             else:
                 change_text = "değişiklik yok"
             
@@ -223,8 +242,8 @@ class SavingsRecommendationEngine:
         summary = unified_data.get("summary", {})
         comparisons = yoy_data.get("comparisons", {})
         
-        # HVAC ΔT verisi
-        avg_delta_t = summary.get("hvac_avg_delta_t") or summary.get("avg_delta_t")
+        # Yalnız SU ΔT'si: hvac_avg_delta_t santralde hava (üfleme–emiş) farkıdır, burada kullanılmaz
+        avg_delta_t = summary.get("avg_delta_t")
         
         # Chiller tüketim karşılaştırması
         chiller_cmp = comparisons.get("total_cooling_consumption", {})
@@ -283,13 +302,13 @@ class SavingsRecommendationEngine:
         comparisons = yoy_data.get("comparisons", {})
         
         # HVAC modları (history veya standart)
-        cooling_pct = summary.get("hvac_avg_cooling_pct") or summary.get("cooling_mode_percentage", 0)
-        heating_pct = summary.get("hvac_avg_heating_pct") or summary.get("heating_mode_percentage", 0)
+        cooling_pct = summary.get("cooling_mode_percentage") or 0
+        heating_pct = summary.get("heating_mode_percentage") or 0
         simul_days = summary.get("hvac_simul_heat_cool_days", 0)
         
         # Tüketim değişimi
         consumption_cmp = comparisons.get("total_hospital_consumption", {})
-        consumption_change = consumption_cmp.get("change_percent", 0)
+        consumption_change = consumption_cmp.get("change_percent") or 0
         
         # Hem ısıtma hem soğutma yüksek VE tüketim artmış
         if min(cooling_pct, heating_pct) > s["MOD_PCT"] and consumption_change > s["ARTIS_PCT"]:
@@ -306,8 +325,8 @@ class SavingsRecommendationEngine:
         """SAT sorunları var mı?"""
         s = TASARRUF["SAT_OPTIMIZATION"]["sinir"]
         summary = unified_data.get("summary", {})
-        # hvac_history.py'den gelen sat_issues_total veya SAT_Sorun_Adet
-        sat_issues = summary.get("sat_issues_total", 0) or summary.get("SAT_Sorun_Adet", 0)
+        # Günde ortalama kaç santralde üfleme sorunu var (aynı santral ay boyu tekrar tekrar sayılmaz)
+        sat_issues = summary.get("sat_issues_daily") or 0
         
         if sat_issues > s["SORUN_ADET"]:
             return {
@@ -399,7 +418,7 @@ class SavingsRecommendationEngine:
         summary = unified_data.get("summary", {})
         
         outdoor_temp = summary.get("avg_outdoor_temp")
-        cooling_pct = summary.get("hvac_avg_cooling_pct") or summary.get("cooling_mode_percentage", 0)
+        cooling_pct = summary.get("cooling_mode_percentage") or 0
         
         if outdoor_temp is None:
             return None
@@ -414,19 +433,14 @@ class SavingsRecommendationEngine:
         return None
     
     def _check_efficiency_index(self, unified_data: Dict, yoy_data: Dict) -> Optional[Dict]:
-        """Enerji verimlilik indeksi düşmüş mü? Dinamik öneriler üretir."""
+        """Tüketim, aynı hava ve takvim için beklenenin üstünde mi? (günlük tahmin modeli; ay bitince)"""
         s = TASARRUF["EFFICIENCY_INDEX_DROP"]["sinir"]
         current_summary = unified_data.get("summary", {})
         previous_summary = yoy_data.get("previous_summary", {})
         
-        current_index = current_summary.get("efficiency_index")
-        previous_index = previous_summary.get("efficiency_index")
-        
-        if current_index is None or previous_index is None or previous_index == 0:
+        index_change = current_summary.get("model_sapma_pct")
+        if index_change is None:
             return None
-        
-        # Verimlilik indeksi artmış (daha fazla kWh/°C = daha verimsiz)
-        index_change = ((current_index - previous_index) / previous_index) * 100
         
         if index_change > s["ARTIS_PCT"]:
             # Dinamik öneri oluşturma
@@ -435,14 +449,14 @@ class SavingsRecommendationEngine:
             # Kritik sorun sayısına bak
             critical_count = current_summary.get("total_critical_issues", 0) or 0
             if critical_count > s["KRITIK_ADET"]:
-                advice_list.append(f"🔴 HVAC analizinde {critical_count} kritik sorun var. Öncelikle bunları giderin (vana/sensör arızaları).")
+                advice_list.append(metin_yaz("🔴 HVAC analizinde günde ortalama {k:.1f} kritik sorun var. Öncelikle bunları giderin (vana/sensör arızaları).", {"k": critical_count}))
             
             # Chiller set değişimine bak
             cur_chiller = current_summary.get("avg_chiller_set_temp")
             prev_chiller = previous_summary.get("avg_chiller_set_temp")
             if cur_chiller and prev_chiller and (cur_chiller < prev_chiller - s["SET_DUSUS"]):
                 diff = prev_chiller - cur_chiller
-                advice_list.append(f"❄️ Chiller set değeri geçen yıla göre {diff:.1f}°C düşük ({cur_chiller:.1f}°C vs {prev_chiller:.1f}°C). Yükseltmeyi deneyin.")
+                advice_list.append(metin_yaz("❄️ Chiller set değeri geçen yıla göre {d:.1f}°C düşük ({c:.1f}°C, geçen yıl {p:.1f}°C). Yükseltmeyi deneyin.", {"d": diff, "c": cur_chiller, "p": prev_chiller}))
             
             # Hastane tüketim artışına bak
             cur_hosp = current_summary.get("total_hospital_consumption", 0) or 0
@@ -461,8 +475,8 @@ class SavingsRecommendationEngine:
             dynamic_advice = "\n".join(advice_list)
             
             return {
-                "current_index": current_index,
-                "previous_index": previous_index,
+                "gerceklesen": current_summary.get("model_gerceklesen") or 0,
+                "beklenen": current_summary.get("model_beklenen") or 0,
                 "index_change": index_change,
                 "dynamic_advice": dynamic_advice
             }
@@ -491,7 +505,8 @@ class SavingsRecommendationEngine:
             temp_diff = abs(en_cok - en_az)
             if temp_diff > s["FARK"]:
                 return {
-                    "hat_satirlari": "\n".join("🏭 %s Ortalama: %.1f°C" % (e, v) for e, v in degerler),
+                    "hat_satirlari": "\n".join(("🏭 %s Ortalama: %.1f" % (e, v)).replace(".", ",") + "°C"
+                                               for e, v in degerler),
                     "mas1_temp": degerler[0][1],
                     "mas2_temp": degerler[1][1],
                     "temp_diff": temp_diff
@@ -560,6 +575,38 @@ class SavingsRecommendationEngine:
                 "yon": "düşük" if fark < 0 else "yüksek",
                 "_onem": "CRITICAL" if kritik else None, "_potansiyel": "Yüksek" if kritik else None}
 
+    def rapor_chiller_yuk_yuksek(self, gunler) -> Optional[Dict]:
+        """Çalışan chiller'ların yükü üst sınırı geçti mi? Boşta chiller varsa bir tane daha önerilir."""
+        import chiller_yuk as cy
+        s = TASARRUF["CHILLER_YUK_YUKSEK"]["sinir"]
+        gun = cy.sinir_disi(cy.gunluk(gunler), lambda y, n: y > s["YUK_UST"], s["SURE_SAAT"])
+        if not gun:
+            return None
+        en = max(gun, key=lambda g: g["max"])
+        yuk, adet = max(en["saatler"], key=lambda x: x[0])
+        kurulu, oneri = cy.kurulu_adet(), "Boşta chiller varsa yük bu sınırı geçtiğinde bir chiller daha devreye alın."
+        if adet and kurulu and round(adet) >= kurulu:
+            oneri = "Kurulu chiller'ların hepsi çalışıyordu; soğutma talebini ve chiller setini gözden geçirin."
+        elif adet and round(adet) >= 1:
+            oneri += " " + cy.paylasim_metni(cy.paylasim(yuk, adet, int(round(adet)) + 1))
+        return {"gun": len(gun), "yuk_sinir": s["YUK_UST"], "en_yuksek": en["max"],
+                "tarih": en["tarih"].strftime("%d.%m.%Y"), "oneri": oneri}
+
+    def rapor_chiller_yuk_dusuk(self, gunler) -> Optional[Dict]:
+        """Birden çok chiller düşük yükte mi çalıştı? Birini kapatmak önerilir."""
+        import chiller_yuk as cy
+        s = TASARRUF["CHILLER_YUK_DUSUK"]["sinir"]
+        disinda = lambda y, n: n is not None and round(n) >= s["CHILLER_ADET"] and y < s["YUK_ALT"]
+        gun = cy.sinir_disi(cy.gunluk(gunler), disinda, s["SURE_SAAT"])
+        if not gun:
+            return None
+        en = min(gun, key=lambda g: min(y for y, n in g["saatler"] if disinda(y, n)))
+        yuk, adet = min((x for x in en["saatler"] if disinda(*x)), key=lambda x: x[0])
+        oneri = ("Bu yükte bir chiller'ı pompalarıyla birlikte kapatmayı değerlendirin. "
+                 + cy.paylasim_metni(cy.paylasim(yuk, adet, max(1, int(round(adet)) - 1))))
+        return {"gun": len(gun), "yuk_sinir": s["YUK_ALT"], "adet_sinir": s["CHILLER_ADET"], "en_dusuk": yuk,
+                "tarih": en["tarih"].strftime("%d.%m.%Y"), "oneri": oneri}
+
     def gunluk_oneriler(self, gunler) -> List[Dict]:
         """Ayın günlük enerji kayıtlarından (DataFrame) çıkan öneriler."""
         oneriler = []
@@ -572,7 +619,7 @@ class SavingsRecommendationEngine:
                 if sonuc:
                     oneriler.append({"rule_id": kural, "name": t["ad"], "severity": sonuc.get("_onem") or t["onem"],
                                      "savings_potential": sonuc.get("_potansiyel") or t["potansiyel"],
-                                     "message": t["mesaj"].format(**sonuc)})
+                                     "message": metin_yaz(t["mesaj"], sonuc)})
             except Exception as e:
                 print(f"Kural {kural} hatası: {e}")
         return oneriler
@@ -591,7 +638,7 @@ class SavingsRecommendationEngine:
                 
                 if result is not None:
                     # Kural tetiklendi
-                    message = rule.message_template.format(**result)
+                    message = metin_yaz(rule.message_template, result)
                     
                     recommendations.append({
                         "rule_id": rule.rule_id,

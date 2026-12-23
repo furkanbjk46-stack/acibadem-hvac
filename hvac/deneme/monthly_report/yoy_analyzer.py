@@ -2,6 +2,7 @@
 # Geçen yıl aynı aya göre karşılaştırma modülü
 
 from __future__ import annotations
+import calendar
 from datetime import date
 from typing import Dict, List, Optional
 from .data_merger import UnifiedDataMerger
@@ -31,12 +32,9 @@ class YearOverYearAnalyzer:
         ("avg_chiller_set_temp", "Ortalama Chiller Set", "°C", "higher_better"),
         ("avg_outdoor_temp", "Ortalama Dış Hava", "°C", "neutral"),
         
-        # Yeni: Enerji Verimlilik İndeksi
-        ("efficiency_index", "Enerji Verimlilik İndeksi", "kWh/°C", "lower_better"),
-        
         # HVAC metrikleri
-        ("total_critical_issues", "Kritik Sorun Sayısı", "adet", "lower_better"),
-        ("avg_delta_t", "Ortalama Su ΔT", "°C", "target_range"),
+        ("total_critical_issues", "Günlük Ortalama Kritik Sorun", "adet", "lower_better"),
+        ("hvac_avg_delta_t", "Ortalama Hava ΔT", "°C", "target_range"),
     ]
     
     def __init__(self, data_merger: UnifiedDataMerger = None):
@@ -53,9 +51,12 @@ class YearOverYearAnalyzer:
         current_data = self.merger.merge_monthly_data(year, month)
         current_summary = current_data.get("summary", {})
         
-        # Geçen yılın verileri
+        # Geçen yılın verileri: ay yarımsa (ör. 21 gün) geçen yılın da aynı günleri
         last_year = year - 1
-        previous_data = self.merger.merge_monthly_data(last_year, month)
+        son_gun = self._son_gun(current_data)
+        kismi = son_gun is not None and son_gun < calendar.monthrange(year, month)[1]
+        previous_data = (self.merger.merge_monthly_data(last_year, month, son_gun=son_gun) if kismi
+                         else self.merger.merge_monthly_data(last_year, month))
         previous_summary = previous_data.get("summary", {})
         
         # Karşılaştırma
@@ -77,11 +78,24 @@ class YearOverYearAnalyzer:
             "previous_year": last_year,
             "current_days_with_data": current_data.get("days_with_data", 0),
             "previous_days_with_data": previous_data.get("days_with_data", 0),
+            "kismi_gun": son_gun if kismi else None,      # ayın yalnız ilk N günü kıyaslandıysa N
             "comparisons": comparisons,
             "current_summary": current_summary,
             "previous_summary": previous_summary,
         }
     
+    @staticmethod
+    def _son_gun(veri: Dict) -> Optional[int]:
+        """Hastane tüketimi girilmiş son gün (yalnız sıcaklığı gelmiş bugünün satırı sayılmaz)."""
+        gunler = []
+        for d in veri.get("daily_data") or []:
+            try:
+                if float(d["energy"].get("total_hospital")) > 0:
+                    gunler.append(d["date"].day)
+            except (TypeError, ValueError):
+                continue
+        return max(gunler) if gunler else None
+
     def _compare_values(self, current: Optional[float], previous: Optional[float], 
                         direction: str) -> Dict:
         """İki değeri karşılaştır ve trend belirle"""
