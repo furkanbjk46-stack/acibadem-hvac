@@ -535,39 +535,32 @@ with _sekme_agent:
                 st.rerun(scope="fragment")
         with _ay2:
             st.caption("Canlı · dakikada bir kendiliğinden yenilenir · son okuma %s" % _v["zaman"])
+        # ── Otomatik düzeltme anahtarı (sürüm 2; koşullar: araclar/otomatik_kapi.py) ──
+        # Anahtar şemadaki "Sen / Claude" kartının içindedir; kart buradaki gizli düğmelere basar.
+        # Kayıt yoksa KAPALI; okunamıyorsa kartta anahtar çizilmez. Geri alınan otomatik yama da kapatır.
+        _od = _agent_oku("ayarlar?key=eq.claude_duzeltme_aktif&select=value")
+        _v["oto"] = None if _od is None else (
+            "acik" if _od and str(_od[0].get("value")).lower() == "true" else "kapali")
+        st.markdown("<style>.st-key-ag_oto_ac,.st-key-ag_oto_kapat{display:none}</style>", unsafe_allow_html=True)
+        for _ok, _od_deger in (("ac", "true"), ("kapat", "false")):
+            if st.button("Claude: " + _ok, key="ag_oto_" + _ok):
+                try:
+                    _p = _ureq.Request(url.rstrip("/") + "/rest/v1/ayarlar?on_conflict=key", method="POST",
+                                       data=_json.dumps({"key": "claude_duzeltme_aktif", "value": _od_deger,
+                                                         "updated_at": _dt.now(_tz.utc).isoformat()}).encode(),
+                                       headers={"apikey": _anahtar, "Authorization": "Bearer " + _anahtar,
+                                                "Content-Type": "application/json",
+                                                "Prefer": "resolution=merge-duplicates,return=minimal"})
+                    _ureq.urlopen(_p, timeout=20).close()
+                    st.rerun(scope="fragment")
+                except Exception as _oe:
+                    st.error("Claude anahtarı yazılamadı: %s" % _oe)
         if _sablon:
             # Yükseklik sayfanın içindeki betikle içeriğe göre ayarlanır (çerçeve VE kabı, iç kaydırma
             # yok); buradaki değer ilk çizim içindir — betik çalışmazsa da içerik sığsın diye bol tutulur.
             _bilesen.html(_AG.sayfa(_sablon, _v), height=2600, scrolling=False)
         else:
             st.info("Agent katmanları sayfası bulunamadı (merkez/sunum/agent_katmanlari.html).")
-
-        # ── Otomatik düzeltme anahtarı (sürüm 2; koşullar: araclar/otomatik_kapi.py) ──
-        # Kayıt yoksa ya da okunamıyorsa KAPALI. Geri alınan otomatik yama da kapatır.
-        _od = _agent_oku("ayarlar?key=eq.claude_duzeltme_aktif&select=value")
-        _od_acik = bool(_od) and str(_od[0].get("value")).lower() == "true"
-        _o1, _o2 = st.columns([3, 1])
-        with _o1:
-            st.markdown("**Otomatik düzeltme: %s**" % ("AÇIK" if _od_acik else "KAPALI"))
-            st.caption("Açıkken Claude, 'Claude'a uygun' iş emirleri için yama gönderebilir: arıza başına en çok 2, "
-                       "lokasyon başına günde 1. Kapalıyken yama yalnız sizin onayınızla gider.")
-        with _o2:
-            _od_onay = _od_acik or st.checkbox("Açmayı onaylıyorum", key="ag_oto_onay")
-            if st.button("⏹ Durdur" if _od_acik else "▶ Aç", use_container_width=True, key="ag_oto_dugme",
-                         disabled=not _od_onay or _od is None):
-                try:
-                    _p = _ureq.Request(url.rstrip("/") + "/rest/v1/ayarlar?on_conflict=key", method="POST",
-                                       data=_json.dumps({"key": "claude_duzeltme_aktif",
-                                                         "value": "false" if _od_acik else "true",
-                                                         "updated_at": _dt.now(_tz.utc).isoformat()}).encode(),
-                                       headers={"apikey": _anahtar, "Authorization": "Bearer " + _anahtar,
-                                                "Content-Type": "application/json",
-                                                "Prefer": "resolution=merge-duplicates,return=minimal"})
-                    _ureq.urlopen(_p, timeout=20).close()
-                    st.session_state.pop("ag_oto_onay", None)
-                    st.rerun(scope="fragment")
-                except Exception as _oe:
-                    st.error("Otomatik düzeltme ayarı yazılamadı: %s" % _oe)
 
         # ── İş emri düğmeleri (sürüm 1: düzelten sensin) ──
         st.markdown(f"<div style='font-size:12px;font-weight:650;color:{_T.LACIVERT};margin:10px 0 4px;'>"

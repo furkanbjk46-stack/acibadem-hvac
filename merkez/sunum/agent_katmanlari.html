@@ -115,6 +115,15 @@ ul.kontrol li.ek::after { content:"eklendi"; font:700 10px var(--yazi); color:va
 @media (prefers-reduced-motion: reduce) { .akis, .nabiz { animation:none !important; } }
 /* CANLI MOD (Synapse > Yönetim > Agent katmanları): window.SYNAPSE_CANLI verisiyle çizilir */
 body.canli .cubuk { display:none; }
+/* Düzelten kartındaki Claude anahtarı (yalnız canlı) */
+#oto { display:none; cursor:pointer; outline:none; }
+body.canli #oto.var { display:inline; }
+#oto .ray { fill:var(--cizgi); transition:fill .2s; } #oto .top { fill:#fff; transition:cx .2s; }
+#oto text { font:600 11.5px var(--yazi); fill:var(--soluk); }
+#oto.acik .ray { fill:var(--mor); } #oto.acik text { fill:var(--mor); font-weight:700; }
+#oto.onay .ray { fill:var(--turuncu); } #oto.onay text { fill:var(--turuncu); font-weight:700; }
+#oto.bekle { pointer-events:none; opacity:.55; }
+#oto:hover .ray, #oto:focus-visible .ray { stroke:var(--mavi); stroke-width:2; }
 /* Synapse'in içinde ayrı sayfa gibi durmasın: arka plan şeffaf, kenar boşluğu ve
    genişlik sınırı yok (şema sayfanın tam genişliğine yayılır), iç kaydırma yok. */
 html.canli, body.canli { background:transparent; overflow:hidden; }
@@ -255,6 +264,10 @@ body.canli ul.kontrol li.ek::after { content:none; }
       <text class="s" id="duz-1" x="998" y="456">raporu incelersin,</text>
       <text class="s" id="duz-2" x="998" y="474">kodu düzeltirsin</text>
       <text class="s" id="duz-3" x="998" y="500">sürüm 2'de: Claude</text>
+      <g id="oto" role="switch" aria-checked="false" aria-label="Claude ile otomatik düzeltme" tabindex="0">
+        <rect x="994" y="480" width="174" height="28" fill="transparent"/>
+        <rect class="ray" x="998" y="484" width="38" height="20" rx="10"/><circle class="top" cx="1008" cy="494" r="7.5"/>
+        <text id="oto-yazi" x="1044" y="498">Claude kapalı</text></g>
       <text class="s rozet" id="rz-duz" x="998" y="520"></text></g>
 
     <g id="kayit" class="dugum insan"><rect class="nabiz" x="410" y="612" width="300" height="80" rx="10"/><rect class="govde" x="410" y="612" width="300" height="80" rx="10"/>
@@ -716,14 +729,42 @@ body.canli ul.kontrol li.ek::after { content:none; }
       }
     } catch (e) {}
   }
+  // Düzelten kartındaki anahtar: kapalıyken "Sen", açıkken "Claude". Yazma işi Synapse'in gizli
+  // düğmelerindedir (pages/yonetim.py); açmak ikinci bir tıkla onaylanır, kapatmak tek tıktır.
+  function otoAnahtar(oto) {
+    if (oto !== "acik" && oto !== "kapali") {
+      $("duz-3").textContent = "Claude anahtarı okunamadı"; return;
+    }
+    var g = $("oto"), acik = oto === "acik", sure = null;
+    function yaz(t) { $("oto-yazi").textContent = t; }
+    function sifirla() { g.classList.remove("onay", "bekle"); yaz(acik ? "Claude açık" : "Claude kapalı"); }
+    $("duz-ad").textContent = acik ? "Claude" : "Sen"; $("duz-3").textContent = "";
+    if (acik) { $("duz-1").textContent = "raporu inceler, düzeltir,"; $("duz-2").textContent = "kilitten geçerse gönderir"; }
+    document.querySelector("svg").setAttribute("role", "group");
+    g.classList.add("var"); g.classList.toggle("acik", acik); g.setAttribute("aria-checked", String(acik));
+    g.querySelector(".top").setAttribute("cx", acik ? "1026" : "1008"); sifirla();
+    function bas() {
+      if (!acik && !g.classList.contains("onay")) {
+        g.classList.add("onay"); yaz("Emin misin? Tekrar bas"); clearTimeout(sure); sure = setTimeout(sifirla, 6000); return;
+      }
+      clearTimeout(sure); g.classList.remove("onay"); g.classList.add("bekle"); yaz(acik ? "Kapatılıyor…" : "Açılıyor…");
+      var d = null, b = null;
+      try { d = window.parent.document; b = d.querySelector(".st-key-ag_oto_" + (acik ? "kapat" : "ac") + " button"); } catch (e) {}
+      if (b) { b.click(); setTimeout(sifirla, 15000); } else { sifirla(); yaz("Sayfayı yenile"); }
+    }
+    g.addEventListener("click", bas);
+    g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bas(); } });
+  }
   function canliCiz(v) {
     document.documentElement.classList.add("canli");
     document.body.classList.add("canli");
     document.querySelector("header h1").textContent = "Synapse Agent Katmanları · canlı";
-    document.querySelector("header .alt").textContent = "Canlı veri · " + v.zaman + ". Sürüm 1: portal agent'ları "
-      + "bulduklarını üst agent'a bildirir, üst agent iş emri açar; raporu sen inceler, düzeltir ve yamayı gönderirsin. "
+    document.querySelector("header .alt").textContent = "Canlı veri · " + v.zaman + ". Portal agent'ları "
+      + "bulduklarını üst agent'a bildirir, üst agent iş emri açar; " + (v.oto === "acik"
+        ? "Claude'a uygun olanı Claude inceler, düzeltir ve kilitten geçerse yamayı gönderir; diğerleri sana kalır. "
+        : "raporu sen inceler, düzeltir ve yamayı gönderirsin. ")
       + "Agent aynı kontrolü tekrar geçince iş emri kendiliğinden kapanır.";
-    surum = 1; temizle(); surumUygula();
+    surum = v.oto === "acik" ? 2 : 1; temizle(); surumUygula(); otoAnahtar(v.oto);
     ["e", "m", "s"].forEach(function (x) { var a = v.agentlar[x]; durum("ag-" + x, a.durum); rozet("rz-" + x, a.rozet, a.renk); });
     durum("wf-e", v.agentlar.e.durum === "hata" ? "hata" : null);
     durum("ust", v.ust.durum); [1, 2, 3, 4].forEach(function (n) { cip(n, v.ust.cip); });

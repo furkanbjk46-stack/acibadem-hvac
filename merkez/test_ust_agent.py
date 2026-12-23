@@ -392,6 +392,9 @@ c("hiç veri yokken 'henüz çalışmıyor' (metin HTML olarak kaçırılmış g
 print("sayfa")
 sablon = open(os.path.join(BURASI, "sunum", "agent_katmanlari.html"), encoding="utf-8").read()
 sy = G.sayfa(sablon, v)
+_yon = open(os.path.join(BURASI, "pages", "yonetim.py"), encoding="utf-8").read()
+c("Claude anahtarı kartın içinde; kartın bastığı düğmeler ekranda var", 'id="oto"' in sablon and '".st-key-ag_oto_"' in sablon
+  and '(("ac", "true"), ("kapat", "false"))' in _yon and 'key="ag_oto_" + _ok' in _yon)
 c("veri sayfaya enjekte edilir, açık tema", "window.SYNAPSE_CANLI = " in sy and 'data-tema="acik"' in sy)
 c("enjekte edilen JSON </script> içeremez", "</script" not in sy.split("window.SYNAPSE_CANLI = ")[1].split(";</script>")[0])
 c("sayfada canlı mod var, simülasyon canlıda otomatik oynamaz",
