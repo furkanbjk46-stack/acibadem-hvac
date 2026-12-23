@@ -187,9 +187,11 @@ body.canli ul.kontrol li.ek::after { content:none; }
     <text class="bant-alt" x="24" y="466">kural tabanlı</text>
     <text class="calisma" x="24" y="492">● 7/24 · anlık rapor</text>
     <rect class="bant" x="10" y="590" width="950" height="118" rx="10"/>
-    <text class="bant-baslik" x="24" y="616">4 · KAYIT</text>
-    <text class="bant-alt" x="24" y="634">arıza ve çözüm</text>
-    <text class="calisma" x="24" y="660">● her adımda</text>
+    <text class="bant-baslik" x="24" y="616">4 · AYLIK RAPOR</text>
+    <text class="bant-baslik" x="24" y="632">VE KAYIT</text>
+    <text class="bant-alt" x="24" y="650">lokasyon özeti;</text>
+    <text class="bant-alt" x="24" y="666">arıza ve çözüm</text>
+    <text class="calisma" x="24" y="692">● ayın 1'i · her adımda</text>
     <rect class="bant" x="970" y="36" width="220" height="514" rx="10"/>
     <text class="bant-baslik" x="984" y="58">DÜZELTME · YAYIN</text>
     <text id="surum-yazi" class="calisma olay" x="984" y="76">● sürüm 1: sen</text>
@@ -220,8 +222,10 @@ body.canli ul.kontrol li.ek::after { content:none; }
       <path id="yw-m" class="yol kesik" d="M1040 86V24H560V58" marker-end="url(#ok)"/>
       <path id="yw-s" class="yol kesik" d="M1040 86V24H820V58" marker-end="url(#ok)"/>
       <text class="yol-etiket" x="1048" y="20">yayın</text>
-      <path id="ck" class="yol" d="M560 532V610" marker-end="url(#ok)"/>
-      <text class="yol-etiket" x="568" y="576">kayıt</text>
+      <path id="ar" class="yol" d="M365 532V610" marker-end="url(#ok)"/>
+      <text class="yol-etiket" x="373" y="576">aylık özet</text>
+      <path id="ck" class="yol" d="M755 532V610" marker-end="url(#ok)"/>
+      <text class="yol-etiket" x="763" y="576">kayıt</text>
     </g>
 
     <g id="wf-e" class="dugum wf"><rect class="nabiz" x="185" y="60" width="230" height="102" rx="10"/><rect class="govde" x="185" y="60" width="230" height="102" rx="10"/>
@@ -270,9 +274,12 @@ body.canli ul.kontrol li.ek::after { content:none; }
         <text id="oto-yazi" x="1044" y="498">Claude kapalı</text></g>
       <text class="s rozet" id="rz-duz" x="998" y="520"></text></g>
 
-    <g id="kayit" class="dugum insan"><rect class="nabiz" x="410" y="612" width="300" height="80" rx="10"/><rect class="govde" x="410" y="612" width="300" height="80" rx="10"/>
-      <text class="t" x="424" y="638">Arıza ve çözüm kayıtları</text><text class="s" x="424" y="658">rapor · kök neden · değişiklik · sonuç</text>
-      <text class="s rozet" id="rz-kayit" x="424" y="678">0 kayıt</text></g>
+    <g id="ag-r" class="dugum ag"><rect class="nabiz" x="185" y="612" width="360" height="84" rx="10"/><rect class="govde" x="185" y="612" width="360" height="84" rx="10"/>
+      <text class="t" x="199" y="638">Aylık Rapor Agent'ı</text><text class="s" x="199" y="658">birleşik raporları yorumlar, sorunları aydan aya izler</text>
+      <text class="s rozet" id="rz-r" x="199" y="680">● ayın 1'inde çalışır</text></g>
+    <g id="kayit" class="dugum insan"><rect class="nabiz" x="575" y="612" width="360" height="84" rx="10"/><rect class="govde" x="575" y="612" width="360" height="84" rx="10"/>
+      <text class="t" x="589" y="638">Arıza ve çözüm kayıtları</text><text class="s" x="589" y="658">rapor · kök neden · değişiklik · sonuç</text>
+      <text class="s rozet" id="rz-kayit" x="589" y="680">0 kayıt</text></g>
 
     <g id="paketler"></g>
   </svg>
@@ -371,6 +378,16 @@ body.canli ul.kontrol li.ek::after { content:none; }
       <p class="kural">Kendi workflow'ları: önbelleği tazeleme, veriyi yeniden çekme, yerel sunucudaki Synapse'i yeniden başlatma.</p>
     </section>
   </div>
+
+  <section class="kutu ag" style="margin-top:16px">
+    <h3>Aylık Rapor Agent'ı</h3>
+    <ul class="kontrol">
+      <li><b>Rapor takvimi:</b> her lokasyonun birleşik raporu ayın 1'inde 09:00'da hazırlanıp geldi mi</li>
+      <li><b>Lokasyon özeti:</b> rapordaki sayılardan tüketim, chiller, santral ve veri kalitesi yorumu; önem sırasıyla sorunlar</li>
+      <li><b>Aylık takip:</b> her sorun önceki ayla karşılaştırılır: yeni, sürüyor (kaç aydır, arttı mı), düzeldi, ölçülemedi</li>
+    </ul>
+    <p class="kural">İş emri açmaz; bulgular işletme konusudur. Özet, Canlı Uyarılar'da ve lokasyon detayındaki "Aylık rapor" düğmesinde görünür.</p>
+  </section>
 
   <section class="kutu capraz">
     <h3>Üst agent'ın çapraz kontrolleri · tek agent'ın göremediği yerler</h3>
@@ -502,7 +519,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
     $("gecmis").insertBefore(li, $("gecmis").firstChild);
   }
   function temizle() {
-    ["wf-e", "wf-m", "wf-s", "ag-e", "ag-m", "ag-s", "ust", "duz", "test", "yayin", "kayit"].forEach(function (d) { durum(d, null); });
+    ["wf-e", "wf-m", "wf-s", "ag-e", "ag-m", "ag-s", "ag-r", "ust", "duz", "test", "yayin", "kayit"].forEach(function (d) { durum(d, null); });
     ["e", "m", "s"].forEach(function (x) { rozet("rz-" + x, "● kontrol ediyor", ""); });
     rozet("rz-test", "", ""); rozet("rz-duz", "", "");
     [1, 2, 3, 4].forEach(function (n) { cip(n, false); });
@@ -672,7 +689,8 @@ body.canli ul.kontrol li.ek::after { content:none; }
          "Harita": ["lokasyon_baglanti", "ekran_ana"], "Canlı izleme": ["canli_sayac", "synapse_portal"],
          "Lokasyon eşitlemesi": ["gunluk_esitleme"], "Canlı bayat sayaç": ["canli_sayac"],
          "Yama kuyruğu": ["yama_kuyrugu", "surum"], "Güvenlik": ["anahtarsiz_erisim"],
-         "Yerel sunucu": ["sunucu", "synapse_portal"] }
+         "Yerel sunucu": ["sunucu", "synapse_portal"] },
+    r: { "Rapor takvimi": ["aylik_rapor_geldi"], "Lokasyon özeti": ["aylik_ozet"], "Aylık takip": ["aylik_ozet"] }
   };
   var DURUM_SIRA = { sorun: 0, hata: 1, atlandi: 2, gecti: 3 };
   function cipYap(kodlar, kontroller) {
@@ -765,7 +783,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
         : "raporu sen inceler, düzeltir ve yamayı gönderirsin. ")
       + "Agent aynı kontrolü tekrar geçince iş emri kendiliğinden kapanır.";
     surum = v.oto === "acik" ? 2 : 1; temizle(); surumUygula(); otoAnahtar(v.oto);
-    ["e", "m", "s"].forEach(function (x) { var a = v.agentlar[x]; durum("ag-" + x, a.durum); rozet("rz-" + x, a.rozet, a.renk); });
+    ["e", "m", "s", "r"].forEach(function (x) { var a = v.agentlar[x]; durum("ag-" + x, a.durum); rozet("rz-" + x, a.rozet, a.renk); });
     durum("wf-e", v.agentlar.e.durum === "hata" ? "hata" : null);
     durum("ust", v.ust.durum); [1, 2, 3, 4].forEach(function (n) { cip(n, v.ust.cip); });
     var ur = document.createElementNS(NS, "text"); ur.setAttribute("class", "s rozet"); ur.setAttribute("x", "917");
@@ -782,6 +800,7 @@ body.canli ul.kontrol li.ek::after { content:none; }
     kutuIsle(kutular[0], KONTROL_KOD.e, v.kontroller.e || {});
     kutuIsle(kutular[1], KONTROL_KOD.m, v.kontroller.m || {});
     kutuIsle(kutular[2], KONTROL_KOD.s, v.kontroller.s || {});
+    kutuIsle(kutular[3], KONTROL_KOD.r, v.kontroller.r || {});
     var ke = v.kontroller.e || {}, kc = {};          // çapraz kutu: Enerji agent'ının iki kontrolü + üst agent kuralları
     ["portal_tutarliligi", "kapsam"].forEach(function (k) { if (ke[k]) { kc[k] = ke[k]; } });
     kutuIsle(document.querySelector(".kutu.capraz"), { "Portallar arası tutarlılık": ["portal_tutarliligi"],

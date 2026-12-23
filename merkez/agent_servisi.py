@@ -10,9 +10,11 @@ Yönetici systemd servisi olarak kurar (veritabani/UST_AGENT_SERVIS_TALEBI.md):
                                                        # (isteğe bağlı: SMTP_HOST, EPOSTA_GONDEREN, EPOSTA_BILDIRIM)
     ExecStart=/opt/canliizleme_app/venv/bin/python agent_servisi.py
 
-Altı iş parçacığı çalıştırır:
+Yedi iş parçacığı çalıştırır:
   * üst agent (ust_agent.py)        her 120 sn: bulgu → iş emri, takip, kapatma
   * Synapse agent'ı (synapse_agent.py) her 15 dk: merkez ve lokasyonların genel durumu
+  * aylık rapor agent'ı (aylik_rapor_agent.py) her 10 dk: lokasyonların gönderdiği birleşik rapor →
+    sorunlar, önceki aya göre takip ve lokasyon özeti (iş emri açmaz)
   * hava besleyici (hava_besleyici.py) her 3 saat: lokasyonların günlük havası
   * enerji aktarımı (enerji_aktarim.py) her 30 dk: ayın 1'i 10:00'da önceki ayın şebeke /
     kojen dosyası → Enerji Yönetim portalı (ENERJI_AKTARIM_KLASOR)
@@ -46,6 +48,7 @@ import synapse_agent  # noqa: E402
 import ust_agent  # noqa: E402
 import enerji_aktarim  # noqa: E402
 import ekran_kontrol  # noqa: E402
+import aylik_rapor_agent  # noqa: E402
 import eposta_bildirim  # noqa: E402
 
 logger = logging.getLogger("agent_servisi")
@@ -82,6 +85,23 @@ def synapse_dongu(url, key, ilk_bekleme=60):
         except Exception as e:
             logger.warning("Synapse agent turu tamamlanamadı: %s: %s", type(e).__name__, e)
         time.sleep(synapse_agent.TUR_SN)
+
+
+def aylik_rapor_dongu(db, ilk_bekleme=150):
+    time.sleep(ilk_bekleme)
+    onceki_hata = None
+    while True:
+        try:
+            s = aylik_rapor_agent.tur(db)
+            if s["hazirlanan"]:
+                logger.info("Aylık rapor agent'ı özet hazırladı: %s", ", ".join(s["hazirlanan"]))
+            hata = "; ".join(s["hata"])
+        except Exception as e:
+            hata = "%s: %s" % (type(e).__name__, e)
+        if hata and hata != onceki_hata:              # aynı hata her 10 dk'da bir yazılmasın
+            logger.warning("Aylık rapor agent turu tamamlanamadı: %s", hata)
+        onceki_hata = hata
+        time.sleep(aylik_rapor_agent.TUR_SN)
 
 
 def aktarim_dongu(url, key, ilk_bekleme=120):
@@ -143,6 +163,7 @@ def main():
     if "--tek" in sys.argv:
         print(json.dumps({"ust_agent": ust_agent.tur(db, kaynak="servis"),
                           "synapse": synapse_agent.tur(synapse_agent.Ortam(url, key)),
+                          "aylik_rapor": aylik_rapor_agent.tur(db),
                           "hava": hava_besleyici.tur(url, key, koor),
                           "enerji_aktarim": enerji_aktarim.tur(url, key)}, ensure_ascii=False, indent=1,
                          default=str))
@@ -152,6 +173,7 @@ def main():
     threading.Thread(target=hava_dongu, args=(url, key, koor), name="hava", daemon=True).start()
     threading.Thread(target=synapse_dongu, args=(url, key), name="synapse", daemon=True).start()
     threading.Thread(target=aktarim_dongu, args=(url, key), name="enerji_aktarim", daemon=True).start()
+    threading.Thread(target=aylik_rapor_dongu, args=(db,), name="aylik_rapor", daemon=True).start()
     threading.Thread(target=ekran_dongu, name="ekran_kontrol", daemon=True).start()
     threading.Thread(target=bildirim_dongu, args=(db,), name="eposta_bildirim", daemon=True).start()
     while True:                                   # üst agent ana iş parçacığında

@@ -78,7 +78,8 @@ import cloud_sync
 baslatilan = []
 # cloud_sync.start() her döngüyü TEK kez başlatmalı. 20.10.2026: canlı trafo gücü için
 # "canli-guc-sync" döngüsü eklendi (beklenti güncellendi; tek kopya kuralı aynı).
-BEKLENEN_DONGULER = ["canli-guc-sync", "cloud-sync", "heartbeat"]
+# "aylik-rapor" (ayın 1'inde birleşik rapor) 23.12.2026'da eklendi.
+BEKLENEN_DONGULER = ["aylik-rapor", "canli-guc-sync", "cloud-sync", "heartbeat"]
 
 
 class SahteThread:

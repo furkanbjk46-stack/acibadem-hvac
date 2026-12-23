@@ -619,7 +619,8 @@ class SavingsRecommendationEngine:
                 if sonuc:
                     oneriler.append({"rule_id": kural, "name": t["ad"], "severity": sonuc.get("_onem") or t["onem"],
                                      "savings_potential": sonuc.get("_potansiyel") or t["potansiyel"],
-                                     "message": metin_yaz(t["mesaj"], sonuc)})
+                                     "message": metin_yaz(t["mesaj"], sonuc),
+                                     "data": {k: v for k, v in sonuc.items() if not k.startswith("_")}})
             except Exception as e:
                 print(f"Kural {kural} hatası: {e}")
         return oneriler

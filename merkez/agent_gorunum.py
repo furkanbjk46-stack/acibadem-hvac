@@ -16,6 +16,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import is_emri_eleme as EL
+from aylik_rapor_agent import ay_adi
 
 IST = timezone(timedelta(hours=3))
 SUSMA_DK = 45
@@ -45,9 +46,10 @@ KONTROL_AD = {
     "surum": "Lokasyon sürümleri", "anahtarsiz_erisim": "Anahtarsız erişim", "synapse_portal": "Synapse portalı",
     "sunucu": "Yerel sunucu", "ayar_degisikligi": "Lokasyon ayar değişiklikleri", "enerji_aktarim": "Enerji aktarımı",
     "ekran_ana": "Ekran: ana sayfa ve Ayarlar", "ekran_detay": "Ekran: lokasyon detayları",
+    "aylik_rapor_geldi": "Aylık raporlar geldi mi", "aylik_ozet": "Aylık özetler hazırlandı mı",
     "ekran_ozet": "Ekran: özet karşılaştırma", "ekran_yonetim": "Ekran: Yönetim",
 }
-DUGUM = {"enerji": "e", "mekanik_zeka": "m", "synapse": "s"}
+DUGUM = {"enerji": "e", "mekanik_zeka": "m", "synapse": "s", "aylik_rapor": "r"}
 
 
 def e(x):
@@ -175,6 +177,18 @@ def gorunum(turlar, bulgular, raporlar, an=None, ust_durum=None):
         else:
             agentlar[dugum] = {"durum": "ok", "rozet": "● kontrol ediyor · tur %s%s" % (tur_saat, ek),
                                "renk": "var(--yesil)"}
+
+    # Aylık rapor agent'ı: iş emri açmaz; kutuda son raporun ayı, gelmeyen rapor varsa sarı
+    ar = next((x for x in turlar if x.get("agent") == "aylik_rapor"), None)
+    if ar and agentlar["r"]["durum"] == "ok":
+        oz = ar.get("ozet") or {}
+        if oz.get("geciken") or oz.get("hata"):
+            agentlar["r"] = {"durum": "bekle", "renk": "var(--sari)", "rozet": "● rapor gelmedi: %s" % e(
+                ", ".join(oz["geciken"])) if oz.get("geciken") else "● özet hazırlanamadı"}
+        else:
+            agentlar["r"]["rozet"] = "● son rapor %s · %d lokasyon · tur %s" % (
+                ay_adi(oz["son_donem"]), oz.get("lokasyon") or 0, saat(ar.get("tur_zamani"), False)) \
+                if oz.get("son_donem") else "● ilk rapor bekleniyor · tur %s" % saat(ar.get("tur_zamani"), False)
 
     # ── Üst agent ──
     ust_tur = next((x for x in turlar if x.get("agent") == "ust"), None)

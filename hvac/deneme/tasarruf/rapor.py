@@ -10,7 +10,7 @@ from typing import Dict, Optional
 import pandas as pd
 
 from tasarruf import aliskanlik as A
-from tasarruf.bulgular import BulguDefteri, DURUM_ETIKET, RET_NEDENLERI, olculebilirlik_hesaplayici
+from tasarruf.bulgular import BulguDefteri, DURUM_ETIKET, OLCUT, RET_NEDENLERI, olculebilirlik_hesaplayici
 
 OLCUT_ADI = {"toplam": "toplam tüketim", "sogutma": "soğutma", "gaz": "kazan gazı", "su": "su",
              "gun_ici": "santral davranışı"}
@@ -53,6 +53,18 @@ def olcum_metni(o: Optional[Dict]) -> str:
     return f"{OLCUM_ETIKET.get(d, d)}: {o.get('aciklama', '')}"
 
 
+def _olculen(s: Dict) -> list:
+    """Verisi yeterli olduğu için değerlendirilebilen bulgu kodları (bulgu çıkmaması "sorun yok" demektir)."""
+    g = s["kalite"]["gecerli"]
+    kod = [k for k, o in OLCUT.items() if o != "gun_ici" and g.get(o)]
+    if not (g.get("T") and g.get("set")):
+        kod = [k for k in kod if k != "SET_DIS_HAVA"]
+    from tasarruf import gun_ici as GI
+    if (s.get("gun_ici") or {}).get("gun", 0) >= GI.EN_AZ_GUN:
+        kod += [k for k, o in OLCUT.items() if o == "gun_ici"]
+    return kod
+
+
 def aylik_bolum(df: pd.DataFrame, yil: int, ay: int, defter: Optional[BulguDefteri] = None,
                 olculebilirlik: bool = True, gun_ici=None) -> Dict:
     """gun_ici: (santral özeti, bina özeti) — tasarruf.gun_ici.ozetleri_guncelle(); yoksa gün içi bölüm boş."""
@@ -65,11 +77,17 @@ def aylik_bolum(df: pd.DataFrame, yil: int, ay: int, defter: Optional[BulguDefte
     m = A.rapor_metni(s)
     m["alt_bulgular"] = []
     m["ogrenme"] = []
+    m["olculen"], m["susturulan"], m["ay_gun"] = [], [], {}
     if s.get("yetersiz"):
         m["sonuclar"] = []
         return m
     hesapla = olculebilirlik_hesaplayici(df) if olculebilirlik else None
     gosterilecek = set(defter.profilden_guncelle(s, olculebilirlik_hesapla=hesapla))
+    # Otomatik aylık rapor (aylik_rapor.py): bu dönemde değerlendirilebilen ve kararı verilmiş konular
+    m["olculen"] = _olculen(s)
+    if s.get("es_zamanli"):                      # pencere 12 aylık; rapor ayında kaç gün görüldü
+        m["ay_gun"]["ES_ZAMANLI_ISITMA_SOGUTMA"] = s["es_zamanli"]["rapor_ayi_gun"]
+    m["susturulan"] = [b["kod"] for b in m["bulgular"] if b["kod"] not in gosterilecek]
 
     bulgular = []
     for b in m["bulgular"]:

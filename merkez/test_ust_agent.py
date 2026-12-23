@@ -171,7 +171,8 @@ def ie(i, anahtar, dk=300, durum="acik", agent="enerji", lok="maslak", onem="ort
 
 
 _y = lambda r, *baska: EL.yonlendir(r, [r, *baska], AN)[0]
-c("her agent kontrolünün sınıfı var", set(G.KONTROL_AD) <= {k.split(":")[0] for k in EL.SINIF},
+AYLIK = {"aylik_rapor_geldi", "aylik_ozet"}      # aylık rapor agent'ı bulgu göndermez, iş emri açılmaz
+c("her agent kontrolünün sınıfı var", set(G.KONTROL_AD) - AYLIK <= {k.split(":")[0] for k in EL.SINIF},
   set(G.KONTROL_AD) - {k.split(":")[0] for k in EL.SINIF})
 c("sayaç okunamıyor / çevrimdışı → size", _y(ie(1, "sayac_erisimi:KULE-1")) == "size" and _y(ie(1, "lokasyon_baglanti:maslak")) == "size")
 c("oto-set ve kural motoru → size", _y(ie(1, "oto_set:gecis")) == "size" and _y(ie(1, "sensor_mantigi:optimal")) == "size")
@@ -418,8 +419,9 @@ if os.path.exists(_ea):
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(_mz, encoding="utf-8").read()))
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(os.path.join(BURASI, "synapse_agent.py"),
                                                                encoding="utf-8").read()))
-    c("üç agent'ın 49 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) and len(_kodlar) == 49,
+    c("üç agent'ın 49 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) - AYLIK and len(_kodlar) == 49,
       _kodlar ^ set(G.KONTROL_AD))
+    _kodlar |= AYLIK
     _sayfa_kod = set(re.findall(r'\["([a-z_]+)"[\],]', sablon.split("var KONTROL_KOD")[1].split("var DURUM_SIRA")[0]))
     _sayfa_kod |= set(re.findall(r', "([a-z_]+)"\]', sablon.split("var KONTROL_KOD")[1].split("var DURUM_SIRA")[0]))
     c("sayfadaki eşlemede geçen her kod gerçek bir kontrol", _sayfa_kod and _sayfa_kod <= _kodlar, _sayfa_kod - _kodlar)

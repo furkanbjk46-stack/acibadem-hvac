@@ -867,6 +867,8 @@ class Islek(BaseHTTPRequestHandler):
             # olusur ve test yaniltici sonuc verir.
             ANAHTAR = {
                 "agent_turlar": ("lokasyon_id", "agent"),
+                "aylik_raporlar": ("lokasyon_id", "donem"),
+                "aylik_ozetler": ("lokasyon_id", "donem"),
                 "ayarlar": ("key",),
                 "bakim_kartlari": ("lokasyon_id", "cihaz"),
                 "lokasyonlar": ("lokasyon_id",),

@@ -63,7 +63,7 @@ GOZLEM_SAAT = 24              # tekrarlayan sorun bu kadar saat görülmezse kap
 AZAMI_DENEME = 2              # bu kadar düzeltme tutmadıysa iş emri kilitlenir (karar insanda)
 OLAY_SINIRI = 60              # yeniden açılan raporun geçmişi sınırsız büyümesin
 ONEM = {"kritik": "yuksek", "uyari": "orta", "bilgi": "dusuk"}
-AGENT_AD = {"enerji": "Enerji Portal Agent'ı", "mekanik_zeka": "Mekanik Zeka Agent'ı",
+AGENT_AD = {"aylik_rapor": "Aylık rapor agent'ı", "enerji": "Enerji Portal Agent'ı", "mekanik_zeka": "Mekanik Zeka Agent'ı",
             "synapse": "Synapse Agent'ı", "ust": "Üst agent"}
 ACIK_DURUMLAR = ("acik", "duzeltiliyor", "dogrulaniyor")
 

@@ -752,6 +752,12 @@ def _lisans_talepleri(url, key):
     return _LYf.talepleri_oku(url, key) or []
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def _aylik_rapor_uyari(url, anahtar):
+    import aylik_rapor_gorunum as _ARf
+    return _ARf.uyari_verisi(url, anahtar)
+
+
 def fetch_lokasyonlar(url, key):
     try:
         from supabase import create_client
@@ -2472,7 +2478,16 @@ with sag:
     except Exception:
         pass
 
-    # 5) Çevrimdışı uyarıları — sol kolonda kart olarak gösterildiği için burada yok
+    # 5) Aylık birleşik rapor özetleri (016): okunmamış son rapor ya da gelmeyen rapor
+    try:
+        import aylik_rapor_gorunum as _ARc
+        _ar_o, _ar_g = _aylik_rapor_uyari(url, _agent_anahtari(key))
+        for _lid, _sat in _ARc.canli_uyarilar(_ar_o, _ar_g, {k: v.get("kisa", k) for k, v in HASTANELER.items()}).items():
+            lok_uyari_map.setdefault(_lid, []).extend(_sat)
+    except Exception:
+        pass
+
+    # 6) Çevrimdışı uyarıları — sol kolonda kart olarak gösterildiği için burada yok
 
     # Lokasyonları arıza sayısına göre sırala (en fazla arıza önce)
     def lok_ariza_skoru(lok_id):

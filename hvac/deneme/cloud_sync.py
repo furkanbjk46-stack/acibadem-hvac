@@ -1331,6 +1331,20 @@ def start_background_sync():
                     _uyarildi = True
             time.sleep(_periyot)
 
+    def _aylik_rapor_loop():
+        """Ayın 1'i 09:00: önceki ayın birleşik raporu üretilir ve Synapse'e gönderilir (aylik_rapor.py).
+
+        Kendi döngüsündedir: üretim dakikalar sürebilir, heartbeat ve komutlar beklemez."""
+        time.sleep(180)                          # açılıştaki işlerle çakışmasın
+        while True:
+            try:
+                if client:
+                    import aylik_rapor
+                    aylik_rapor.tur(client, lokasyon_id)
+            except Exception as e:
+                logger.warning(f"Aylık rapor turu tamamlanamadı: {e}")
+            time.sleep(600)
+
     t_sync = threading.Thread(target=_sync_loop, daemon=True, name="cloud-sync")
     t_sync.start()
 
@@ -1339,6 +1353,9 @@ def start_background_sync():
 
     t_cg = threading.Thread(target=_canli_guc_loop, daemon=True, name="canli-guc-sync")
     t_cg.start()
+
+    t_ar = threading.Thread(target=_aylik_rapor_loop, daemon=True, name="aylik-rapor")
+    t_ar.start()
 
     logger.info(f"🔄 Arka plan senkronizasyonu başlatıldı (günlük {_SYNC_SAAT:02d}:{_SYNC_DAKIKA:02d}, heartbeat: 2 dk)")
     return True

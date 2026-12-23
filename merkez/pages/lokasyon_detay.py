@@ -563,7 +563,32 @@ _bagli_html = (
 _son_tarih_goster = son_tarih_str if _bagli else "—"
 _m2_goster = f"{m2:,.0f}".replace(",", ".")
 
-col_geri, col_baslik = st.columns([1, 9])
+# Aylık rapor (016): özet geldiyse başlıkta düğmesi çıkar; içerik pencerede açılır
+import aylik_rapor_gorunum as _AR
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _aylik_son(url, anahtar, lok_id):
+    return _AR.son_ozet(url, anahtar, lok_id)
+
+
+@st.dialog("Aylık rapor · " + str(lok_info["isim"]), width="large")
+def _aylik_pencere():
+    import giris as _gr_ar
+    _AR.pencere(st, url, _AR.anahtar(st, key), lok_id, lok_info["isim"],
+                yazilabilir=not _demo_modu() and not _gr_ar.izleyici_mi())
+
+
+_aylik = _aylik_son(url, _AR.anahtar(st, key), lok_id)
+if _aylik:
+    col_geri, col_baslik, col_rapor = st.columns([1, 7.5, 1.5])
+    with col_rapor:
+        st.markdown("<style>" + _ik.etiket_css(".st-key-detay_aylik_rapor button p", "takvim", 15)
+                    + "</style>", unsafe_allow_html=True)
+        if st.button("Aylık rapor" + ("" if _aylik.get("okundu") else " · yeni"), key="detay_aylik_rapor"):
+            _aylik_pencere()
+else:
+    col_geri, col_baslik = st.columns([1, 9])
 with col_geri:
     st.markdown("<style>" + _ik.etiket_css(".st-key-detay_geri button p", "geri", 15)
                 + "</style>", unsafe_allow_html=True)

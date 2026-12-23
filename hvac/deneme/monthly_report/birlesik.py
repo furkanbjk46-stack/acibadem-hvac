@@ -5,7 +5,7 @@ hazirla(...) → {"veri", "kiyas", "oneriler", "tahmin", "chiller", "notlar"}
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -27,39 +27,64 @@ def ay_gunleri(df: Optional[pd.DataFrame], yil: int, ay: int) -> pd.DataFrame:
     return df[(t.dt.year == yil) & (t.dt.month == ay)]
 
 
-def veri_notlari(gunler: pd.DataFrame, kiyas: Dict) -> List[str]:
-    """Rapordaki sayıları yanıltabilecek kayıt eksikleri."""
-    notlar = []
+def veri_notlari_kodlu(gunler: pd.DataFrame, kiyas: Dict) -> Tuple[List[Dict], List[str]]:
+    """Rapordaki sayıları yanıltabilecek kayıt eksikleri: (notlar, bu ay denetlenebilen kodlar).
+
+    Not: {"kod", "metin", "baslik", "onem", "oneri", "deger"}; onem None ise yalnız bilgidir."""
+    notlar, olculen = [], []
+
+    def ekle(kod, metin, baslik=None, onem=None, oneri="", deger=None, etiket=None):
+        notlar.append({"kod": kod, "metin": metin, "baslik": baslik, "onem": onem, "oneri": oneri,
+                       "deger": None if deger is None else {"deger": deger, "birim": "gün", "etiket": etiket,
+                                                            "buyuk_kotu": True}})
+
     if kiyas.get("kismi_gun"):
-        notlar.append(f"Ay tamamlanmadı: geçen yılın da ilk {kiyas['kismi_gun']} günüyle karşılaştırıldı.")
+        ekle("AY_EKSIK", f"Ay tamamlanmadı: geçen yılın da ilk {kiyas['kismi_gun']} günüyle karşılaştırıldı.")
     if gunler.empty:
-        return notlar
+        return notlar, olculen
     n = lambda s: (pd.to_numeric(gunler[s], errors="coerce") if s in gunler.columns
                    else pd.Series(float("nan"), index=gunler.index))
     dolu = n("Toplam_Hastane_Tuketim_kWh") > 0          # tüketimi girilmiş günler
     if not dolu.any():
-        return notlar
+        return notlar, olculen
     uretim, gaz, su = n("Kojen_Uretim_kWh"), n("Kojen_Dogalgaz_m3"), n("Su_Tuketimi_m3")
     calisan = dolu & (uretim > 0)
     gazsiz = calisan & ~(gaz > 0)
+    if calisan.any():
+        olculen.append("KOJEN_GAZ_EKSIK")
     if gazsiz.any():
-        notlar.append(f"Kojen doğalgazı, kojenin çalıştığı {int(calisan.sum())} günün {int(gazsiz.sum())} gününde "
-                      "0 ya da boş; aylık gaz toplamı eksiktir.")
+        ekle("KOJEN_GAZ_EKSIK", f"Kojen doğalgazı, kojenin çalıştığı {int(calisan.sum())} günün "
+             f"{int(gazsiz.sum())} gününde 0 ya da boş; aylık gaz toplamı eksiktir.",
+             "Kojen doğalgazı kaydı eksik", "orta", "Kojen gaz sayacı okumasını ve veri girişini kontrol edin.",
+             int(gazsiz.sum()), "gaz kaydı olmayan gün")
     ikisi = calisan & (gaz > 0)
     if ikisi.any():
+        olculen.append("KOJEN_GAZ_SUPHELI")
         oran = float(uretim[ikisi].sum() / gaz[ikisi].sum())
         if not KOJEN_KWH_M3[0] <= oran <= KOJEN_KWH_M3[1]:
-            notlar.append(f"Kojen doğalgazı kaydı şüpheli: 1 m³ gazdan {tr_sayi(oran, 2)} kWh elektrik görünüyor, olağan "
-                          f"aralık {tr_sayi(KOJEN_KWH_M3[0], 1)}–{tr_sayi(KOJEN_KWH_M3[1], 1)} kWh. Gaz sayacı "
-                          "okumasını kontrol edin; gazdaki azalma tasarruf olmayabilir.")
+            ekle("KOJEN_GAZ_SUPHELI", f"Kojen doğalgazı kaydı şüpheli: 1 m³ gazdan {tr_sayi(oran, 2)} kWh elektrik "
+                 f"görünüyor, olağan aralık {tr_sayi(KOJEN_KWH_M3[0], 1)}–{tr_sayi(KOJEN_KWH_M3[1], 1)} kWh. Gaz sayacı "
+                 "okumasını kontrol edin; gazdaki azalma tasarruf olmayabilir.",
+                 "Kojen gaz sayacı şüpheli", "orta", "Kojen gaz sayacını ve çarpanını sahada doğrulayın.")
     gecen = (kiyas.get("previous_summary") or {}).get("total_boiler_gas") or 0
-    if gecen > 0 and not (n("Kazan_Dogalgaz_m3") > 0).any():
-        notlar.append(f"Kazan doğalgazı bütün günlerde 0 ya da boş (geçen yıl {tr_sayi(gecen)} m³); "
-                      "sayaç okunmamış olabilir, azalma tasarruf sayılmamalı.")
+    if gecen > 0:
+        olculen.append("KAZAN_GAZ_YOK")
+        if not (n("Kazan_Dogalgaz_m3") > 0).any():
+            ekle("KAZAN_GAZ_YOK", f"Kazan doğalgazı bütün günlerde 0 ya da boş (geçen yıl {tr_sayi(gecen)} m³); "
+                 "sayaç okunmamış olabilir, azalma tasarruf sayılmamalı.",
+                 "Kazan doğalgazı kaydı yok", "orta", "Kazan gaz sayacı okumasını ve veri girişini kontrol edin.")
+    olculen.append("SU_EKSIK")
     susuz = dolu & ~(su > 0)
     if susuz.any():
-        notlar.append(f"Su tüketimi {int(dolu.sum())} günün {int(susuz.sum())} gününde 0 ya da boş.")
-    return notlar
+        ekle("SU_EKSIK", f"Su tüketimi {int(dolu.sum())} günün {int(susuz.sum())} gününde 0 ya da boş.",
+             "Su tüketimi kaydı eksik", "dusuk", "Su sayacı okumasını ve veri girişini kontrol edin.",
+             int(susuz.sum()), "su kaydı olmayan gün")
+    return notlar, olculen
+
+
+def veri_notlari(gunler: pd.DataFrame, kiyas: Dict) -> List[str]:
+    """Rapordaki sayıları yanıltabilecek kayıt eksikleri (ekran ve PDF metni)."""
+    return [n["metin"] for n in veri_notlari_kodlu(gunler, kiyas)[0]]
 
 
 def chiller_bolumu(df: Optional[pd.DataFrame], yil: int, ay: int) -> Optional[Dict]:
