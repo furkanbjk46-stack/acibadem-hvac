@@ -106,12 +106,12 @@ def canli_uyarilar(satirlar, geciken, adlar):
         n = s.get("sayilar") or (s.get("ozet") or {}).get("sayilar") or {}
         parca = [ad % n[k] for k, ad in (("devam", "%d sürüyor"), ("yeni", "%d yeni"), ("tekrar", "%d yeniden çıktı"),
                                        ("olculemedi", "%d ölçülemedi")) if n.get(k)]
-        metin = "📄 %s: %s aylık raporu hazır · %s%s" % (
+        metin = "📄 %s: %s birleşik analiz raporu hazır · %s%s" % (
             e(adlar.get(lok, lok)), ay_adi(s["donem"]), "%d sorun" % n["acik"] if n.get("acik") else "sorun yok",
             " (%s)" % ", ".join(parca) if parca else "")
         cikti.setdefault(lok, []).append(("r" if n.get("yuksek") else "y", metin))
     for lok, donem in (geciken or {}).items():
-        cikti.setdefault(lok, []).append(("y", "📄 %s: %s aylık raporu gelmedi" % (e(adlar.get(lok, lok)), ay_adi(donem))))
+        cikti.setdefault(lok, []).append(("y", "📄 %s: %s birleşik analiz raporu gelmedi" % (e(adlar.get(lok, lok)), ay_adi(donem))))
     return cikti
 
 

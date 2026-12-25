@@ -159,9 +159,9 @@ html:has(.st-key-detay_tema_demo){ background:#03141a !important; }
   width:calc(var(--ck-u) * 2.4) !important; height:calc(var(--ck-u) * 2.4) !important; }
 § D .dz-et{ font-size:max(8px, calc(var(--ck-u) * 1)) !important; letter-spacing:1px !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 § D .dz-alt{ font-size:max(8px, calc(var(--ck-u) * .95)) !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* Grafik sütunu: Excel düğmesi başlık satırına alınır (dikey yer kazanır) */
+/* Grafik sütunu: Excel ve Birleşik Analiz Raporu düğmeleri başlık satırına alınır (dikey yer kazanır) */
 § D [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] .st-key-grafik_secim) > [data-testid="stVerticalBlock"]{ position:relative; }
-§ D [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-grafik_excel){
+§ D [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor)){
   position:absolute !important; right:0; width:100px !important; z-index:2;
   top:max(0px, min(calc(var(--ck-u) * .6 + 2px + max(9px, var(--ck-u) * 1.15) * .8 - 11px),
                    calc(var(--ck-u) * 1.1 + 2px + max(9px, var(--ck-u) * 1.15) * 1.6 - 24px))); }
@@ -169,18 +169,24 @@ html:has(.st-key-detay_tema_demo){ background:#03141a !important; }
    Konum (24.11.2026): düğme (22 px) GRAFİK yazısıyla aynı hizada ortalanır, alt kenarı
    başlık çizgisinin üstünde kalır. .sec: üst boşluk .6u + 2px, yazı max(9px,1.15u) × 1.6
    satır yüksekliği, alt boşluk .5u → çizgi; ekran küçükse üstten taşmasın diye en az 0. */
-§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-grafik_excel) > [data-testid="stColumn"]:first-child{ display:none !important; }
-§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-grafik_excel) > [data-testid="stColumn"]{ width:100% !important; flex:1 1 100% !important; }
+§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor)) > [data-testid="stColumn"]:first-child{ display:none !important; }
+§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor)) > [data-testid="stColumn"]{ width:100% !important; flex:1 1 100% !important; }
 § D [data-testid="stColumn"]:has(.st-key-grafik_secim) > [data-testid="stVerticalBlock"]{ gap:calc(var(--ck-u) * .7) !important; }
-§ D .st-key-grafik_excel button{ min-height:22px !important; height:22px !important; padding:0 12px !important;
+§ D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button{ min-height:22px !important; height:22px !important; padding:0 12px !important;
   display:flex !important; }   /* satır içi düğme taban çizgisine oturup 2-3 px aşağı kayıyordu */
 /* Yazı düğmenin ortasında: dış kap 14 px / 22,4 px satır kutusuyla yazıyı taban çizgisine
    indiriyor, alttan taşırıyordu (24.11.2026) — kap ve yazı aynı boy, satır yüksekliği 1 */
-§ D .st-key-grafik_excel button > div, § D .st-key-grafik_excel button span,
-§ D .st-key-grafik_excel button [data-testid="stMarkdownContainer"]{ height:100% !important; display:flex !important;
+§ D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button > div, § D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button span,
+§ D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button [data-testid="stMarkdownContainer"]{ height:100% !important; display:flex !important;
   align-items:center !important; justify-content:center !important; font-size:12px !important; line-height:1 !important; }
-§ D .st-key-grafik_excel button span[style*="contents"]{ display:contents !important; }
-§ D .st-key-grafik_excel button p{ font-size:12px !important; line-height:1 !important; margin:0 !important; display:block !important; }
+§ D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button span[style*="contents"]{ display:contents !important; }
+§ D :is(.st-key-grafik_excel, .st-key-detay_aylik_rapor) button p{ font-size:12px !important; line-height:1 !important; margin:0 !important; display:block !important; }
+/* Rapor düğmesi de varsa (25.12.2026) ikisi yan yana, kendi genişliğinde */
+§ D [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-detay_aylik_rapor){ width:auto !important; }
+§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-detay_aylik_rapor){ flex-wrap:nowrap !important; gap:8px !important; width:auto !important; }
+§ D [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > .st-key-detay_aylik_rapor) > [data-testid="stColumn"]{ width:auto !important; min-width:0 !important; flex:0 0 auto !important; }
+§ D [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > .st-key-detay_aylik_rapor) ~ [data-testid="stColumn"] .st-key-grafik_excel button{ min-width:100px; }
+§ D .st-key-detay_aylik_rapor button p{ display:flex !important; align-items:center !important; white-space:nowrap; }
 /* Canlı İzleme satırları dar sütunda kesilmesin: sabit 86/60/92 px ızgara yerine
    ad (daralabilir) · çubuk (esnek) · değer (sığdığı kadar) */
 § D .cg-liste:not(.cg-liste-blok){ grid-template-columns:minmax(0, max-content) minmax(14px, 1fr) max-content !important;

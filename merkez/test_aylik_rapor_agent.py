@@ -171,9 +171,9 @@ uy = R.canli_uyarilar([{"lokasyon_id": "maslak", "donem": "2026-11-01", "okundu"
                        {"lokasyon_id": "x", "donem": "2026-11-01", "okundu": "2026-12-01", "sayilar": {"acik": 1}},
                        {"lokasyon_id": "x", "donem": "2026-10-01", "okundu": None, "sayilar": {"acik": 1}}],
                       {"y": "2026-11-01"}, {"maslak": "Mas<lak"})
-c("yalnız son özet, sayılarıyla", uy["maslak"] == [("y", "📄 Mas&lt;lak: Kasım 2026 aylık raporu hazır · 4 sorun (2 sürüyor, 2 yeni)")], uy)
+c("yalnız son özet, sayılarıyla", uy["maslak"] == [("y", "📄 Mas&lt;lak: Kasım 2026 birleşik analiz raporu hazır · 4 sorun (2 sürüyor, 2 yeni)")], uy)
 c("son özet okunduysa satır yok", "x" not in uy)
-c("gelmeyen rapor yazılır", "Kasım 2026 aylık raporu gelmedi" in uy["y"][0][1])
+c("gelmeyen rapor yazılır", "Kasım 2026 birleşik analiz raporu gelmedi" in uy["y"][0][1])
 c("yüksek önemli sorun kırmızı", R.canli_uyarilar([{"lokasyon_id": "m", "donem": "2026-11-01", "sayilar": {"acik": 1, "yuksek": 1}}], {}, {})["m"][0][0] == "r")
 oz = [{"donem": d, "ozet": v, "okundu": None} for d, v in o.items()][::-1]
 dn, ky = R.takip_kaydi(oz, "2026-10-01")
