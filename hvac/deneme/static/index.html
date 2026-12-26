@@ -1095,7 +1095,9 @@
         .mz-grafik-kutu { background: var(--y-ic); border: 1px solid var(--y-cizgi); border-radius: 14px; padding: 10px 13px; margin-bottom: 10px; }
         .mz-gb { font-size: 12px; font-weight: 700; margin-bottom: 4px; } .mz-gn { font-size: 10.5px; color: var(--y-soluk); margin-top: 5px; } 
         .mz-kwb { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .mz-kwb .mz-gb { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; } .mz-kwb i, .mz-kwb svg { color: #0d9488; flex-shrink: 0; }
-        .mz-kwd { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: rgba(16,185,129,.14); color: #047857; border: 1px solid rgba(16,185,129,.28); }
+        .mz-kwd { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: rgba(100,116,139,.12); color: #475569; border: 1px solid rgba(100,116,139,.28); }
+        .mz-kwd.iyi { background: rgba(12,163,12,.1); color: var(--success); border-color: rgba(12,163,12,.45); }
+        .mz-kwd.kotu { background: rgba(208,59,59,.08); color: var(--danger); border-color: rgba(208,59,59,.45); }
         .mz-kwl { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--y-ikinci); margin-top: 6px; } .mz-kwl span::before { content: ''; display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--kr); margin-right: 5px; vertical-align: middle; }
         #mzKw { position: relative; height: 250px; } #mzKw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
         #mzKw text { font-size: 10px; fill: #64748b; font-family: inherit; } #mzKw line { stroke: #e2e8f0; }
@@ -3170,7 +3172,9 @@
             _mz('mzKwLejant').innerHTML = `<span style="--kr:${RT}">Talep (AHU)</span><span style="--kr:${RU}">Üretim (${ureten})</span>`;
             const tl = l.map(x => x.t).filter(v => v !== null), fark = tl.length > 1 && tl[0] > 0 ? (tl[tl.length - 1] / tl[0] - 1) * 100 : null;
             _mz('mzKwDegisim').style.display = fark === null ? 'none' : '';
-            if (fark !== null) _mz('mzKwDegisim').textContent = `Talep ${fark < 0 ? '▼' : '▲'} %${mzSayi(Math.abs(fark), 1)} · 24 saat`;
+            const sabit = Math.abs(fark) < .05;       // talepte azalış yeşil (Optimal), artış kırmızı (Kritik)
+            _mz('mzKwDegisim').className = 'mz-kwd' + (sabit ? '' : fark < 0 ? ' iyi' : ' kotu');
+            if (fark !== null) _mz('mzKwDegisim').textContent = `Talep ${sabit ? '=' : fark < 0 ? '▼' : '▲'} %${mzSayi(Math.abs(fark), 1)} · 24 saat`;
             // Isıtma üretimi yüzdelik modülasyon noktası eklenene kadar ΔT'den tahmin edilir
             _mz('mzKwNot').textContent = (l !== ham ? 'Her nokta 2 saatlik ortalamadır. ' : '')
                 + (isi ? "Üretim kazan ΔT'sinden tahmin edilir (yüzdelik modülasyon noktası eklenince gerçek yükten hesaplanacak). " : '') + "Talep yalnızca AHU'ları kapsar.";

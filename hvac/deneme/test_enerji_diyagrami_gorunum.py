@@ -151,6 +151,13 @@ c("kaydı olmayan gün boş kalır, sıfır sayılmaz", SR["toplam"]["v"][:3] ==
 c("şebekesi okunmamış günün toplamı çizilmez", SR["toplam"]["v"][5] is None and SR["kojen"]["v"][5] == 30000, SR["toplam"])
 c("trendin son günü küredeki değer", SR["toplam"]["t"][-1] == VT["toplam"] == "56.311", (SR["toplam"], VT["toplam"]))
 c("değişim ilk dolu güne göre", SR["toplam"]["d"] == "▲ %12,6", SR["toplam"]["d"])
+c("tüketim artışı kırmızı, azalışı yeşil", SR["toplam"]["r"] == "kotu"
+  and all(x["r"] == ("" if x["d"][:1] in ("", "=") else "kotu" if x["d"][0] == "▲" else "iyi")
+          for k, x in SR.items() if k != "kojen" and k not in {s for _, s in TOPO["uretim"]}), {k: (x["d"], x["r"]) for k, x in SR.items()})
+_ur = [dict(g, deger=(lambda s, n=n: 100.0 - n), toplam={"hastane": 100.0 - n, "kojen": 100.0 - n}) for n, g in enumerate(GUN)]
+_sr = G.hazirla(TOPO, SATIR.get, {"S_SU_m3": "m³"}, _t, "13.12.2026", fark=_t["fark"], gunler=_ur)["egilim"]["seri"]
+c("azalışta tüketim yeşil; kojen üretiminde azalış kırmızı", _sr["toplam"]["d"][0] == "▼" and _sr["toplam"]["r"] == "iyi"
+  and _sr["MCC1_kWh"]["r"] == "iyi" and _sr["kojen"]["r"] == "kotu", (_sr["toplam"], _sr["kojen"]))
 c("sayaç ve grup kendi serisinde", SR["MCC1_kWh"]["v"][5] is None and SR["S_P_kWh"]["v"][5] == 371
   and SR[next(d["id"] for d in VT["dugumler"] if d["ad"] == "POMPA PANOLARI")]["v"][-1] == 742)
 c("açılışta ilk MCC grubu seçili; yoksa Bina Genel", V["ilk"] == AD["MCC PANOLARI (JANITZA)"]["id"] and B["ilk"] == "genel", (V["ilk"], B["ilk"]))
@@ -163,6 +170,8 @@ c("dışarıdan dosya çağrılmaz", not re.search(r"(?:src|href)\s*=|@import|ur
 c("sayaç adı betiği kapatamaz", h.count("</script>") == 2, h.count("</script>"))
 c("rozet Mekanik Zeka'nın Kritik rengi", ".tfark .tfv{color:#d03b3b!important" in h
   and "--danger: #d03b3b" in open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read())
+c("değişim rozeti sistemin Optimal / Kritik renginde", ".trd.iyi{" in h and "color:#0ca30c" in h and ".trd.kotu{" in h
+  and "$('trd').className='trd '+(s?s.r:'')" in h and "--success: #0ca30c" in open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read())
 c("rozet hareketli; hareket azaltma tercihine uyar", "animation:edFarkNabiz" in h and "animation:edFarkHalka" in h
   and "prefers-reduced-motion:reduce){#ed-root .tfark" in h)
 c("diyagram pencereye sığar (sıkışık düzen + orantılı küçülme, dış kutu da kısalır)", "scale('+OL+')" in h

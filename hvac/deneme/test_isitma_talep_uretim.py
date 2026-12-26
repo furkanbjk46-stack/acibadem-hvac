@@ -241,6 +241,9 @@ c("grafik yalnız son 24 saati çizer", "x.z > l[l.length - 1].z - 864e5" in HTM
 c("sık kayıt 2 saatlik ortalamaya iner", "if (l.length <= 16) return l;" in HTML)
 c("ısıtma ve soğutma aynı çiziciyi, ayrı alanlarla kullanır", HTML.count("function mzKwCiz(") == 1
   and "['isitma_uretilen_kw', 'isitma_talep_kw'] : ['uretilen_kw', 'talep_kw']" in HTML)
+c("talep rozeti: azalış yeşil (Optimal), artış kırmızı (Kritik), değişmediyse gri",
+  "'mz-kwd' + (sabit ? '' : fark < 0 ? ' iyi' : ' kotu')" in HTML
+  and re.search(r"\.mz-kwd\.iyi \{[^}]*color: var\(--success\)", HTML) and re.search(r"\.mz-kwd\.kotu \{[^}]*color: var\(--danger\)", HTML))
 c("eksik ısıtma alanı 0 değil boş sayılır", "typeof v === 'number' ? v : null" in HTML)
 c("eski, bütün geçmişi çizen grafik kalmadı", "_kwGrafikKur" not in HTML and "uretimTuketimChart" not in HTML)
 

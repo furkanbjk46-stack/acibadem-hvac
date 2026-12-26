@@ -122,11 +122,13 @@ def _m3_toplam(uyeler, deger):
 
 
 def _egilim(topo, birimler, gunler, m3=None) -> dict:
-    """Son günlerin eğrisi: {"gun": [...], "seri": {düğüm/sayaç: {"v": [sayı|None], "t": [metin], "d": değişim}}}.
+    """Son günlerin eğrisi: {"gun": [...], "seri": {düğüm/sayaç: {"v": [sayı|None], "t": [metin], "d": değişim,
+    "r": rozet rengi}}}. Tüketimde azalış "iyi" (yeşil), artış "kotu" (kırmızı); kojen üretiminde tersi.
 
     gunler: eskiden yeniye [{"gun": "08.12", "deger": f(sütun) | None, "toplam": {...} | None}]. Okunmayan gün
     None kalır (eğride boşluk); 0 sayılmaz."""
     seri = {}
+    uretim = {"kojen"} | {s for _, s in topo["uretim"]}
 
     def ekle(kimlik, hesap):
         v = []
@@ -134,11 +136,12 @@ def _egilim(topo, birimler, gunler, m3=None) -> dict:
             x = hesap(g) if g.get("deger") else None
             v.append(None if x is None or x != x else float(x))
         dolu = [x for x in v if x is not None]
-        d = ""
+        d = r = ""
         if len(dolu) > 1 and v[-1] is not None and dolu[0] > 0:
             p = (v[-1] - dolu[0]) / dolu[0] * 100
             d = ("%s %%%.1f" % ("▲" if p > 0 else "▼", abs(p))).replace(".", ",") if abs(p) >= 0.05 else "= %0,0"
-        seri[kimlik] = {"v": v, "t": ["veri yok" if x is None else sayi(x) for x in v], "d": d}
+            r = "" if abs(p) < 0.05 else "iyi" if (p > 0) == (kimlik in uretim) else "kotu"
+        seri[kimlik] = {"v": v, "t": ["veri yok" if x is None else sayi(x) for x in v], "d": d, "r": r}
 
     for taraf in (_yer.GENEL, _yer.MEKANIK):
         for _, s in topo[taraf]:
@@ -429,7 +432,10 @@ button.ik:hover{border-color:#0d9488}
 .trend{flex:1;display:flex;flex-direction:column;gap:8px;min-height:260px}
 .bl{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;min-width:0}
 .bl span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.trd{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:rgba(16,185,129,.14);color:#047857;border:1px solid rgba(16,185,129,.28)}
+.trd{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:rgba(100,116,139,.12);color:#475569;border:1px solid rgba(100,116,139,.28)}
+/* Mekanik Zeka'nın Optimal / Kritik renkleri (index.html --success / --danger) */
+.trd.iyi{background:rgba(12,163,12,.1);color:#0ca30c;border-color:rgba(12,163,12,.45)}
+.trd.kotu{background:rgba(208,59,59,.08);color:#d03b3b;border-color:rgba(208,59,59,.45)}
 #grafik{position:relative;flex:1;min-height:200px}#grafik svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #grafik text{font-size:10px;fill:#64748b;font-family:inherit}#grafik line{stroke:#e2e8f0}
 #grafik .ni:hover circle:first-child{r:6}#grafik .et{font-weight:700;fill:#0f172a;opacity:0;pointer-events:none}
@@ -503,7 +509,7 @@ function panel(){
 function trend(){
   var g=$('grafik'),W=g.clientWidth,H=g.clientHeight,s=V.egilim.seri[S.fark||S.c||S.d],G=V.egilim.gun;
   var dolu=s?s.v.filter(function(x){return x!==null;}):[];
-  $('trd').textContent=s&&s.d?s.d+' · '+G.length+' gün':'';$('trd').style.display=s&&s.d?'':'none';
+  $('trd').textContent=s&&s.d?s.d+' · '+G.length+' gün':'';$('trd').style.display=s&&s.d?'':'none';$('trd').className='trd '+(s?s.r:'');
   if(!dolu.length){g.innerHTML='<div class="bos">'+(S.d==='m3'&&!S.c?'Su ve doğalgaz birbirine toplanmaz; eğri için birini seçin.':'Son 7 gün için ölçüm yok.')+'</div>';return;}
   if(W<60||H<60)return;
   var a=Math.min.apply(null,dolu),b=Math.max.apply(null,dolu),pay=(b-a)*.12||Math.abs(b)*.05||1;
