@@ -251,23 +251,45 @@ def yama(dk, hedef="maslak", v="13.7"):
     return {"id": "y-%s" % dk, "versiyon": v, "hedef": hedef, "created_at": (AN - timedelta(minutes=dk)).isoformat()}
 
 
-k = U.kararlar([], [], [tk("enerji", 5, "sorun"), tk("mekanik_zeka", 5)], AN, yamalar=[yama(30)])
-y = [r for r in k["yeni"] if (r["icerik"] or {}).get("capraz") == "yama_sonrasi:maslak"]
+def kapali(agent, lok="maslak", ayirt=None):
+    """Portalın yanıt vermediğini gösteren açık bulgu (ayirt verilirse aynı kontrolün başka bulgusu)."""
+    kod, _, anahtar = U.PORTAL_KONTROLU[agent]
+    return dict(bulgu(i=900, kontrol=kod), agent=agent, lokasyon_id=lok, anahtar="%s:%s" % (kod, ayirt) if ayirt else anahtar)
+
+
+def capraz(k, lok="maslak"):
+    return [r for r in k["yeni"] if (r["icerik"] or {}).get("capraz") == "yama_sonrasi:" + lok]
+
+
+k = U.kararlar([kapali("enerji")], [], [tk("enerji", 5, "sorun"), tk("mekanik_zeka", 5)], AN, yamalar=[yama(30)])
+y = capraz(k)
 c("yamadan sonraki turda Enerji portalı açılmadıysa yama sonrası raporu", len(y) == 1
   and "13.7" in y[0]["baslik"] and "Enerji portalı" in y[0]["baslik"] and y[0]["onem"] == "yuksek", k["yeni"])
 c("yamadan önceki tur sayılmaz (henüz karar yok)",
-  U.kararlar([], [], [tk("enerji", 40, "sorun")], AN, yamalar=[yama(30)])["yeni"] == [])
+  capraz(U.kararlar([kapali("enerji")], [], [tk("enerji", 40, "sorun")], AN, yamalar=[yama(30)])) == [])
 c("24 saatten eski yama izlenmez",
-  U.kararlar([], [], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(25 * 60)])["yeni"] == [])
+  capraz(U.kararlar([kapali("enerji")], [], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(25 * 60)])) == [])
+k = U.kararlar([kapali("enerji", ayirt="esitleme_hatasi")], [], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(30)])
+c("portal açık ama eşitleme kaydında eski hatalar var → 'portal açılmadı' denmez, yalnız kendi iş emri (28.12.2026)",
+  capraz(k) == [] and len(k["yeni"]) == 1, k["yeni"])
+c("tek bir API ucu hatalıysa 'Mekanik Zeka açılmadı' denmez",
+  capraz(U.kararlar([kapali("mekanik_zeka", ayirt="uclar")], [], [tk("mekanik_zeka", 5, "sorun")], AN, yamalar=[yama(30)])) == [])
+c("başka lokasyonun kapalı portalı sayılmaz",
+  capraz(U.kararlar([kapali("enerji", "altunizade")], [], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(30)])) == [])
+y = capraz(U.kararlar([], [], [tk("enerji", 5, "hata")], AN, yamalar=[yama(30)]))
+c("kontrolün kendisi çalışamadıysa 'kontrol edilemedi' diye açılır", len(y) == 1 and "kontrol edilemedi" in y[0]["baslik"], y)
 c("portallar açıksa rapor yok",
   U.kararlar([], [], [tk("enerji", 5), tk("mekanik_zeka", 5)], AN, yamalar=[yama(30)])["yeni"] == [])
-c("hedef 'all' her lokasyonu kapsar", len(U.kararlar([], [], [tk("mekanik_zeka", 5, "sorun", "altunizade")], AN,
-                                                     yamalar=[yama(30, "all")])["yeni"]) == 1)
+c("hedef 'all' her lokasyonu kapsar", len(capraz(U.kararlar(
+    [kapali("mekanik_zeka", "altunizade")], [], [tk("mekanik_zeka", 5, "sorun", "altunizade")], AN,
+    yamalar=[yama(30, "all")]), "altunizade")) == 1)
 acik = {"id": 80, "durum": "acik", "bulgu_id": None, "icerik": {"capraz": "yama_sonrasi:maslak"}, "olaylar": []}
 k = U.kararlar([], [acik], [tk("enerji", 5), tk("mekanik_zeka", 5)], AN, yamalar=[yama(30)])
 c("portallar açılınca yama sonrası raporu kapanır", k["guncelle"] and k["guncelle"][0][1]["durum"] == "kapandi", k)
-k = U.kararlar([], [acik], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(30)])
-c("açık yama sonrası raporu ikinci kez açılmaz", k["yeni"] == [] and k["guncelle"] == [], k)
+k = U.kararlar([kapali("enerji", ayirt="esitleme_hatasi")], [acik], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(30)])
+c("yanlış açılmış yama sonrası raporu, portal açıkken kapanır", [a["durum"] for i, a in k["guncelle"] if i == 80] == ["kapandi"], k)
+k = U.kararlar([kapali("enerji")], [acik], [tk("enerji", 5, "sorun")], AN, yamalar=[yama(30)])
+c("açık yama sonrası raporu ikinci kez açılmaz", capraz(k) == [] and k["guncelle"] == [], k)
 
 
 print("tur (sahte veritabanı)")

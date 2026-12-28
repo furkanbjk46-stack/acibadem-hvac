@@ -323,7 +323,7 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
                                        "cozum": "Agent yeniden tur attı.", "olaylar": olaylar,
                                        "guncelleme": an.isoformat()}))
     # 5) Çapraz: yama sonrası — lokasyonun son yamasından sonra iki portal da açıldı mı
-    durumlar = yama_sonrasi(turlar, yamalar or [], an)
+    durumlar = yama_sonrasi(turlar, yamalar or [], an, bulgular)
     for t in turlar:
         if t.get("agent") in PORTAL_KONTROLU and t.get("lokasyon_id") not in durumlar:
             durumlar[t.get("lokasyon_id")] = None
@@ -333,7 +333,7 @@ def kararlar(bulgular, raporlar, turlar, an=None, gecmis=None, yamalar=None):
         if d and r is None:
             yeni.append({"bulgu_id": None, "lokasyon_id": lok, "agent": d["agent"], "tur": "capraz",
                          "onem": "yuksek", "durum": "acik",
-                         "baslik": "Yama %s sonrası %s açılmadı (%s)" % (d["versiyon"], d["portal"], lok),
+                         "baslik": "Yama %s sonrası %s %s (%s)" % (d["versiyon"], d["portal"], d["sonuc"], lok),
                          "icerik": {"capraz": anahtar, "agent_ad": "Üst agent", "lokasyon": lok,
                                     "bolum": "Yama sonrası", "kontrol": "yamadan sonra iki portal da açılır",
                                     "beklenen": "yamadan sonraki ilk turda portal kontrolü geçer",
@@ -370,16 +370,21 @@ def _kok_yeniden_ac(r, b, an):
 
 
 # Yama sonrası çapraz kontrol: her portal agent'ının "portal açık mı" kontrolü
-PORTAL_KONTROLU = {"enerji": ("portal_sagligi", "Enerji portalı (8501)"),
-                   "mekanik_zeka": ("portal_api", "Mekanik Zeka (8005)")}
+# agent: (kontrol, ekrandaki ad, "portal yanıt vermiyor" bulgusunun anahtarı)
+PORTAL_KONTROLU = {"enerji": ("portal_sagligi", "Enerji portalı (8501)", "portal_sagligi:8501"),
+                   "mekanik_zeka": ("portal_api", "Mekanik Zeka (8005)", "portal_api:8005")}
 YAMA_PENCERE_SA = 24          # bu kadar saatten eski yama izlenmez
 YAMA_UYGULAMA_DK = 5          # lokasyon yamayı ~2 dk'da alır; tur bundan sonra sayılır
 
 
-def yama_sonrasi(turlar, yamalar, an):
-    """{lokasyon: None | {agent, portal, versiyon, bulunan}} — son yamadan sonraki ilk turda
-    portal kontrolü geçmediyse sorun. Yamadan sonra henüz tur yoksa karar verilmez (susan agent
-    kontrolü ayrıca yakalar)."""
+def yama_sonrasi(turlar, yamalar, an, bulgular=()):
+    """{lokasyon: None | {agent, portal, sonuc, versiyon, bulunan}} — son yamadan sonraki turda portal
+    yanıt vermiyorsa ya da kontrol çalışamadıysa sorun. Yamadan sonra henüz tur yoksa karar verilmez
+    (susan agent kontrolü ayrıca yakalar).
+
+    Aynı kontrolün öteki bulguları (eşitleme kaydındaki hatalar, tek bir API ucu) portalın kapalı olduğunu
+    göstermez; onların kendi iş emri vardır (28.12.2026: yamadan ÖNCEKİ hatalar "portal açılmadı" sayılmıştı)."""
+    kapali = {(b.get("lokasyon_id"), b.get("agent"), b.get("anahtar")) for b in bulgular if b.get("durum") == "acik"}
     sonuc = {}
     lokasyonlar = {t.get("lokasyon_id") for t in turlar if t.get("agent") in PORTAL_KONTROLU}
     son_yama = {}
@@ -399,12 +404,13 @@ def yama_sonrasi(turlar, yamalar, an):
             tz = zaman(t.get("tur_zamani"))
             if tz is None or tz < z + timedelta(minutes=YAMA_UYGULAMA_DK):
                 continue                               # yamadan sonra henüz tur yok
-            kod, ad = PORTAL_KONTROLU[t["agent"]]
+            kod, ad, anahtar = PORTAL_KONTROLU[t["agent"]]
             k = next((k for k in t.get("kontroller") or [] if k.get("kod") == kod), None)
-            if k and k.get("durum") not in ("gecti", "atlandi"):
-                sorun.append((t["agent"], ad, k.get("mesaj") or k.get("durum")))
+            if k and (k.get("durum") == "hata" or (k.get("durum") == "sorun" and (lok, t["agent"], anahtar) in kapali)):
+                sorun.append((t["agent"], ad, k.get("mesaj") or k.get("durum"), k["durum"]))
         if sorun:
             sonuc[lok] = {"agent": sorun[0][0], "portal": " ve ".join(s[1] for s in sorun),
+                          "sonuc": "açılmadı" if any(s[3] == "sorun" for s in sorun) else "kontrol edilemedi",
                           "versiyon": y.get("versiyon"),
                           "bulunan": "; ".join("%s: %s" % (s[1], s[2]) for s in sorun)}
     return sonuc
