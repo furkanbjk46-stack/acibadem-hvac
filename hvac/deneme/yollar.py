@@ -36,6 +36,34 @@ from datetime import datetime
 KOK = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger("yollar")
 
+
+def sertifika_hazirla() -> bool:
+    """urllib bağlantılarına, Windows deposuna EK olarak certifi'nin kök sertifika listesini tanıtır.
+
+    28.12.2026, Maslak: Synapse'in sertifikası yenilendi ve yeni bir köke (GlobalSign Root R46) bağlandı.
+    Windows eksik kökü internetten indirir; internetsiz lokasyonda bu olmuyor ve urllib kullanan her
+    bağlantı (oto-set kuralı, komutlar, agent'lar, bildirimler) CERTIFICATE_VERIFY_FAILED ile kaldı.
+    Supabase istemcisi kendi listesini (certifi) taşıdığı için çalışmaya devam etti. Doğrulama KAPATILMAZ,
+    yalnız güvenilen kök listesi tamamlanır. Bütün programlar bu modülü ilk sırada yüklediği için yeri burası;
+    alt süreçlere ortam değişkeniyle geçer.
+    """
+    if os.name != "nt":
+        return False                        # sunucuda (Linux) sistemin kendi listesi günceldir
+    if os.path.isfile(os.environ.get("SSL_CERT_FILE") or ""):
+        return True                         # bilgisayarda özellikle tanımlanmış liste korunur
+    try:
+        import certifi
+        liste = certifi.where()
+        if os.path.isfile(liste):
+            os.environ["SSL_CERT_FILE"] = liste
+            return True
+    except Exception as e:                  # certifi yoksa eskisi gibi yalnız Windows deposu kullanılır
+        logger.warning("Kök sertifika listesi yüklenemedi, Windows deposu kullanılıyor: %s", e)
+    return False
+
+
+sertifika_hazirla()
+
 # (yeni yer, [eski yerler]) — göreli, "/" ile. Klasörler sonda "/" ile yazılır.
 KAYIT = [
     # ── ayar/ ──────────────────────────────────────────────────────────────
