@@ -130,6 +130,8 @@
     // ── Çizim ────────────────────────────────────────────────────────────
     function iskelet(ic) {
         $("mzSantral").innerHTML = '<aside class="mz-kart sg-liste"><div class="sg-grup" id="sgTur"></div><div class="sg-grup" id="sgLok"></div><input class="sg-ara" id="sgAra" type="search" placeholder="Cihaz ara" aria-label="Cihaz ara"><div id="sgListe"></div></aside><div class="mz-kart sg-ana" id="sgKaydir"><div id="sgAna">' + (ic || "") + "</div></div>";
+        $("mzSantral").firstElementChild.hidden = !!ic;       // yükleniyor / kayıt yok: liste gösterilmez
+        $("mzSantral").style.gridTemplateColumns = ic ? "minmax(0, 1fr)" : "";
         $("sgAra").value = ara;
         $("sgAra").oninput = () => { ara = $("sgAra").value; listeCiz(); };
     }
