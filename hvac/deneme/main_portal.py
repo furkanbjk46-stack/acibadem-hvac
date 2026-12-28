@@ -8,7 +8,7 @@ if hasattr(sys.stderr, 'reconfigure'):
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 import csv, io, os, re, datetime, uuid, logging, json, shutil
 import pandas as pd
@@ -2223,6 +2223,15 @@ async def get_uretim_tuketim_gecmis():
     except Exception:
         data = []
     return {"success": True, "gecmis": data}
+
+
+@app.get("/api/santral_grafik")
+def get_santral_grafik():
+    """Grafik Tablosu sekmesi: santrallerin son 7 günlük vana, sıcaklık, çalışma ve sonuç kaydı (santral_grafik.py)."""
+    # async değil: dosya okuması ayrı iş parçacığında koşar, portalın diğer isteklerini bekletmez
+    import santral_grafik
+    return Response(json.dumps(santral_grafik.hazirla(), ensure_ascii=False, separators=(",", ":")),
+                    media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/chiller_fcu_ayarlari")

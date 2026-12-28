@@ -1151,6 +1151,7 @@
                 <nav class="mz-sekmeler" aria-label="Mekanik Zeka görünümleri">
                     <button type="button" class="mz-sekme acik" data-gorunum="akis" onclick="mzGorunum('akis')"><i class="fas fa-wave-square"></i> Analiz Diyagramı</button>
                     <button type="button" class="mz-sekme" data-gorunum="tablo" onclick="mzGorunum('tablo')"><i class="fas fa-clipboard-list"></i> Sonuç Tablosu</button>
+                    <button type="button" class="mz-sekme" data-gorunum="grafik" onclick="mzGorunum('grafik')"><i class="fas fa-chart-line"></i> Grafik Tablosu</button>
                 </nav>
                 <div class="mz-dugmeler">
                     <a class="mz-hap" href="/"><i class="fas fa-home"></i> Ana Sayfa</a>
@@ -1265,6 +1266,9 @@
                 <aside class="mz-panel" id="mzKart" aria-live="polite"></aside>
             </div>
         </main>
+
+        <!-- 3. GÖRÜNÜM: santral santral son 7 gün, 15 dakikalık (static/santral_grafik.js çizer) -->
+        <section id="mzSantral" hidden></section>
 
         <!-- 2. GÖRÜNÜM: 19 sütunlu sonuç tablosu -->
         <section id="mzTablo" class="mz-kart mz-tablo" hidden>
@@ -2707,6 +2711,7 @@
         // Refresh results
         function refreshResults() {
             loadAutoAnalysis();   // 31.10.2026: manuel giriş kaldırıldı
+            mzSantralYenile();    // Grafik Tablosu açıksa o da yenilensin
         }
 
         // Show loading
@@ -3078,7 +3083,9 @@
         function mzGorunum(ad) {
             _mz('mzAkis').hidden = ad !== 'akis';
             _mz('mzTablo').hidden = ad !== 'tablo';
+            _mz('mzSantral').hidden = ad !== 'grafik';
             document.querySelectorAll('.mz-sekme').forEach(b => b.classList.toggle('acik', b.dataset.gorunum === ad));
+            if (ad === 'grafik') mzSantralAc();
             if (ad === 'akis') { mzCizgi(); const n = document.querySelector('.mz-cd.a'); if (n) n.scrollIntoView({ block: 'nearest' }); }
         }
 
@@ -4104,6 +4111,7 @@
         }
 
     </script>
+    <script src="/static/santral_grafik.js"></script>
     <script src="/static/synapse_ikon.js"></script>
     <script src="/static/synapse_tema.js"></script>
 </body>

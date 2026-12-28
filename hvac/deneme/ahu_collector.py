@@ -1406,6 +1406,13 @@ def hvac_analiz_calistir() -> dict | None:
     except Exception as e:
         logger.warning("Chiller yükü kaydedilemedi: %s", e)
 
+    # Her chiller ve kazanın çalışması, yükü ve su sıcaklıkları (Grafik Tablosu)
+    try:
+        import merkez_cihaz
+        merkez_cihaz.kaydet(enerji_verileri)
+    except Exception as e:
+        logger.warning("Chiller / kazan okuması kaydedilemedi: %s", e)
+
     # Kazan tarafı: yüzdelik modülasyon noktası olmadığı için ΔT'den tahmin
     isitma = kazan_uretim_hesapla(enerji_verileri)
     logger.info(
