@@ -2,6 +2,7 @@
 """synapse_agent.py testi — ağ ve sunucu yok; veritabanı (PostgREST) ve sunucu bilgileri taklit edilir."""
 import os
 import re
+import ssl
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -32,12 +33,23 @@ def iso(dk_once, saat_dilimsiz=False):
     return z.replace(tzinfo=None).isoformat() if saat_dilimsiz else z.astimezone(timezone.utc).isoformat()
 
 
+def cert(baslangic_gun=100, bitis_gun=95, seri="A1"):
+    return {"baslangic": SIMDI - timedelta(days=baslangic_gun), "bitis": SIMDI + timedelta(days=bitis_gun),
+            "seri": seri, "veren": "Deneme CA"}
+
+
 class SahteSunucu:
     def __init__(self, disk=(50, 100, 50), bellek=(4000, 16000), servis=None, yedek="var", yuk=(0.4, 2),
-                 aktarim=(), ekran="saglikli"):
+                 aktarim=(), ekran="saglikli", sertifika=None):
         self._disk, self._bellek, self._servis, self._yedek, self._yuk = disk, bellek, servis or {}, yedek, yuk
         self._aktarim = aktarim
         self._ekran = ekran
+        self._sertifika = sertifika or cert()
+
+    def sertifika(self):
+        if isinstance(self._sertifika, Exception):
+            raise self._sertifika
+        return self._sertifika
 
     def ekran_kontrol(self):
         if self._ekran == "saglikli":
@@ -131,7 +143,8 @@ print("\nYetki sınırı: hiçbir okuma select=* kullanmaz, yalnız izinli sütu
 IZINLI = {"lokasyonlar": {"lokasyon_id", "isim", "son_sync", "versiyon", "durum", "ping_zamani", "bakim_ozet"},
           "energy_data": {"lokasyon_id", "Tarih"}, "canli_guc": {"lokasyon_id", "cihaz", "olcum_zamani"},
           "guncellemeler": {"id", "versiyon", "hedef", "durum", "created_at"},
-          "komutlar": {"id", "lokasyon", "nokta_adi", "durum", "created_at", "executed_at"}}
+          "komutlar": {"id", "lokasyon", "nokta_adi", "durum", "created_at", "executed_at"},
+          "lokasyon_hatalari": {"lokasyon_id", "gun", "anahtar", "sablon", "adet", "ilk", "son", "ornek"}}
 for yol in db.okunan:
     tablo, sorgu = yol.split("?")[0], yol.split("?")[1]
     sec = set(re.search(r"select=([^&]*)", sorgu).group(1).split(","))
@@ -364,6 +377,97 @@ c("son tur 3 saatten eskiyse 'tamamlanamadı' uyarısı",
   and _atlar(lambda: S.k_ekran_detay(ekran_ortami(_e))))
 import ekran_kontrol as _EKM  # noqa: E402
 c("bayatlık eşiği iki modülde aynı", S.EKRAN_BAYAT_SN == _EKM.BAYAT_SN)
+
+print("\nHata tekrarı: aynı Synapse bağlantı hatası sürüyor mu")
+SERT = "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to ge"
+OTO = "oto_set: Merkezdeki kural okunamıyor (ağ/izin) ağ/izin hatası: "
+KOMUT = "komutlari_isle genel hata: "
+
+
+def hata(sablon, adet, gun="2026-11-11", ilk="13:06:00", son="13:59:00", lok="maslak"):
+    """Tablodaki gibi: lokasyonun yerel saati +00 ile yazılmış görünür."""
+    return {"lokasyon_id": lok, "gun": gun, "anahtar": sablon[:60] + sablon[-20:], "sablon": sablon, "adet": adet,
+            "ilk": "%sT%s+00:00" % (gun, ilk), "son": "%sT%s+00:00" % (gun, son), "ornek": sablon}
+
+
+def turlar(*satirlar):
+    """Her öğe bir turda tabloda görünen satırlar. Dönüş: tur başına anahtarlar ("atla" = atlandı)."""
+    S._HAFIZA.clear()
+    cikti = []
+    for s in satirlar:
+        v = saglikli_veri()
+        v["lokasyon_hatalari"] = s
+        try:
+            cikti.append(S.k_hata_tekrari(ortam(v)[0]))
+        except S.Atla:
+            cikti.append("atla")
+    return cikti
+
+
+_t = turlar([], [hata(OTO + SERT, 4), hata(KOMUT + SERT, 4)], [hata(OTO + SERT, 19), hata(KOMUT + SERT, 18)],
+            [hata(OTO + SERT, 19), hata(KOMUT + SERT, 18)])
+c("sertifika hatası artınca tek kritik bulgu, artış durunca kapanır (28.12.2026 arızası)",
+  [len(x) for x in _t] == [0, 0, 1, 0] and _t[2][0]["anahtar"] == "hata_tekrari:maslak:sertifika"
+  and _t[2][0]["onem"] == "kritik", _t)
+_b = _t[2][0]
+c("bulguda neden, etkilenen işler ve yerel saat yazar",
+  "sertifikası doğrulanamıyor" in _b["baslik"] and "oto-set, saha komutları" in _b["baslik"]
+  and "37 hata (ilk 11.11 13:06, son 11.11 13:59)" in _b["bulunan"] and "CERTIFICATE_VERIFY" in _b["bulunan"], _b)
+DNS = "<urlopen error [Errno <n>] getaddrinfo failed>"
+_t = turlar([], [hata(KOMUT + DNS, 40)], [hata(KOMUT + DNS, 40)])
+c("kopup düzelen bağlantının topluca gelen hataları bulgu açmaz", _t == [[], [], []], _t)
+_t = turlar([], [hata(KOMUT + DNS, 12)], [hata(KOMUT + DNS, 25)])
+c("iki tur üst üste artan bağlantı hatası uyarı", len(_t[2]) == 1 and _t[1] == [] and _t[2][0]["onem"] == "uyari"
+  and "DNS" in _t[2][0]["baslik"], _t)
+c("gün içine dağılmış tek tük hatalar bulgu açmaz",
+  not any(turlar(*[[hata(OTO + "<urlopen error timed out>", n)] for n in (0, 1, 3, 4, 8, 11)][1:])[1:]))
+_g = ["OAT internetten çekilemedi: <urlopen error timed out> — BACnet dış hava sensörü (canlı) kullanıldı: <n>°C",
+      "oto_set tahmin internetten alinamadi: <urlopen error timed out> — Synapse yedek yolu deneniyor",
+      "hedefli_enerji_verileri.csv <n> saat eski (son okuma: <n>)", "oto_set: CH<n>_REM_SET — Cevap yok (zaman aşımı <n> sn)",
+      "HVAC analiz API hatası: timed out", "Canlı güç turu hatası: timed out",
+      "Validation warning: Ahu<n>: '…' aralık dışı (<n>°C)"]
+c("internet, cihaz ve yerel hatalar sayılmaz (Maslak internetsiz)",
+  turlar([], *[[hata(g, n) for g in _g] for n in (50, 100, 150)]) == [[], [], [], []])
+_t = turlar([hata(OTO + SERT, 30)], [hata(OTO + SERT, 45)], [hata(OTO + SERT, 60)])
+c("servis yeniden başlayınca ilk tur atlanır (açık bulgu kapanmaz), sonraki turda sürer",
+  _t[0] == "atla" and len(_t[1]) == len(_t[2]) == 1, _t)
+_t = turlar([hata(KOMUT + DNS, 30)], [hata(KOMUT + DNS, 45)])
+c("yeniden başlayınca süren bağlantı hatası bir sonraki turda görünür", _t[0] == "atla" and len(_t[1]) == 1, _t)
+_d = hata(KOMUT + DNS, 90, gun="2026-11-10", ilk="22:30:00", son="23:59:00")
+_t = turlar([], [dict(_d, adet=70)], [dict(_d, adet=85)], [_d, hata(KOMUT + DNS, 9, ilk="00:00:10", son="00:10:00")])
+c("gece yarısı yeni güne geçince kapanmaz", [len(x) for x in _t] == [0, 0, 1, 1], _t)
+_t = turlar([], [hata(OTO + SERT, 20), hata(OTO + SERT, 20, lok="altunizade")])
+c("lokasyonlar ayrı bulgu", kodlar(_t[1]) == ["hata_tekrari:altunizade:sertifika", "hata_tekrari:maslak:sertifika"], _t)
+_kaynak = "".join(open(os.path.join(os.path.dirname(os.path.abspath(S.__file__)), "..", "hvac", "deneme", d), encoding="utf-8").read()
+                  for d in ("cloud_sync.py", "oto_set.py", "bacnet_writer.py", "ayar_kaydi.py", "kojen_saat.py", "sayac_endeks.py",
+                            "aylik_rapor.py", "ahu_collector.py", "hava_durumu.py"))
+_yok = [bas for bas, _ in S.HATA_ISLERI if bas not in _kaynak and bas != "oto_set: Merkezdeki kural"]
+c("izlenen mesajlar lokasyon kodunda hâlâ var", not _yok and "Merkezdeki kural okunamıyor" in _kaynak, _yok)
+
+print("\nSunucu sertifikası")
+
+
+def sert(sonuc, temizle=True):
+    if temizle:
+        S._HAFIZA.clear()
+    return S.k_sertifika(ortam(sertifika=sonuc)[0])
+
+
+c("geçerli sertifika bulgu üretmez", sert(cert()) == [])
+c("29 gün kala uyarı, 6 gün kala kritik, 31 gün kala yok",
+  [[b["onem"] for b in sert(cert(bitis_gun=g))] for g in (31, 29, 6)] == [[], ["uyari"], ["kritik"]])
+_b = sert(ssl.SSLCertVerificationError(1, "unable to get local issuer certificate"))
+c("doğrulanamayan sertifika kritik", [b["anahtar"] for b in _b] == ["sertifika:dogrulama"] and _b[0]["onem"] == "kritik", _b)
+c("bağlantı yoksa atlanır (sorun sayılmaz)", _atlar(lambda: sert(TimeoutError("timed out"))))
+_b = sert(cert(baslangic_gun=4))
+c("4 günlük sertifika yalnız bilgi (iş emri açmaz)", [(b["anahtar"], b["onem"]) for b in _b] == [("sertifika:degisti", "bilgi")], _b)
+sert(cert())
+_b = sert(cert(baslangic_gun=20, seri="B2"), temizle=False)
+c("çalışırken değişen sertifika uyarı, sonraki turda da sürer",
+  [(b["anahtar"], b["onem"]) for b in _b] == [("sertifika:degisti", "uyari")]
+  and len(sert(cert(baslangic_gun=20, seri="B2"), temizle=False)) == 1, _b)
+S._HAFIZA["sertifika"]["degisim"] = SIMDI - timedelta(hours=25)
+c("değişiklik uyarısı 24 saat sonra kapanır", sert(cert(baslangic_gun=20, seri="B2"), temizle=False) == [])
 
 print("\nSaat")
 c("saat dilimsiz ping İstanbul saati kabul edilir", S.zaman("2026-11-11T14:00:00") == SIMDI)

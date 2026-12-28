@@ -369,10 +369,10 @@ body.canli ul.kontrol li.ek::after { content:none; }
       <p class="ara">EK KONTROLLER</p>
       <ul class="kontrol">
         <li class="ek"><b>Giriş ve oturum:</b> parola, izleyici bağlantısı; parola değişince açık oturum düşüyor mu</li>
-        <li class="ek"><b>Lokasyon eşitlemesi:</b> her lokasyonun günlük verisi 08:00'den sonra geldi mi</li>
+        <li class="ek"><b>Lokasyon eşitlemesi:</b> her lokasyonun günlük verisi 08:00'den sonra geldi mi; aynı bağlantı hatası sürüyor mu, nedeni ne</li>
         <li class="ek"><b>Canlı bayat sayaç:</b> canlı ölçümü bayatlayan sayaçlar (lokasyonun sayaçlarının çoğu 15 dk'dan eskiyse)</li>
         <li class="ek"><b>Yama kuyruğu:</b> "bekliyor" durumunda takılı kalan ya da hata veren yama var mı; lokasyonlar aynı sürümde mi</li>
-        <li class="ek"><b>Güvenlik:</b> veritabanı anahtarsız isteği reddediyor mu (dışarıdan okunabilen veri var mı)</li>
+        <li class="ek"><b>Güvenlik:</b> veritabanı anahtarsız isteği reddediyor mu (dışarıdan okunabilen veri var mı); sunucu sertifikası değişti mi, bitişi yaklaşıyor mu</li>
         <li class="ek"><b>Yerel sunucu:</b> disk, bellek, servis ayakta mı, yedek alındı mı</li>
       </ul>
       <p class="kural">Kendi workflow'ları: önbelleği tazeleme, veriyi yeniden çekme, yerel sunucudaki Synapse'i yeniden başlatma.</p>
@@ -687,8 +687,8 @@ body.canli ul.kontrol li.ek::after { content:none; }
          "Ayarlar": ["ayarlar"], "Giriş ekranı": ["giris_qr"] },
     s: { "Ana sayfa": ["ekran_ana"], "Canlı uyarılar": ["ekran_ana"], "Lokasyon detayları": ["ekran_detay"],
          "Harita": ["lokasyon_baglanti", "ekran_ana"], "Canlı izleme": ["canli_sayac", "synapse_portal"],
-         "Lokasyon eşitlemesi": ["gunluk_esitleme"], "Canlı bayat sayaç": ["canli_sayac"],
-         "Yama kuyruğu": ["yama_kuyrugu", "surum"], "Güvenlik": ["anahtarsiz_erisim"],
+         "Lokasyon eşitlemesi": ["gunluk_esitleme", "hata_tekrari"], "Canlı bayat sayaç": ["canli_sayac"],
+         "Yama kuyruğu": ["yama_kuyrugu", "surum"], "Güvenlik": ["anahtarsiz_erisim", "sertifika"],
          "Yerel sunucu": ["sunucu", "synapse_portal"] },
     r: { "Rapor takvimi": ["aylik_rapor_geldi"], "Lokasyon özeti": ["aylik_ozet"], "Aylık takip": ["aylik_ozet"] }
   };

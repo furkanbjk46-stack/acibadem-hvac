@@ -26,12 +26,13 @@ SINIF = {
     # Saha, bağlantı, süreç: kod değişikliği çözmez
     "sayac_erisimi": SAHA, "donmus_veri": SAHA, "donmus_ahu": SAHA, "ahu_veri": SAHA, "gunluk_dongu": SAHA,
     "lokasyon_baglanti": SAHA, "gunluk_esitleme": SAHA, "canli_sayac": SAHA, "komutlar": SAHA,
+    "hata_tekrari": SAHA,
     "internet": SAHA, "dis_hava": SAHA, "hava_durumu": SAHA, "yerel_bulut:erisim": SAHA, "watchdog": SAHA,
     "portal_sagligi": SAHA, "portal_api": SAHA, "synapse_portal": SAHA, "sunucu": SAHA,
     # İnsan onayı: oto-set, kural motoru, ayar, veri düzeltmesi, güvenlik, yama
     "oto_set": INSAN, "sensor_mantigi": INSAN, "tutarsiz": INSAN, "oz_test": INSAN, "ayarlar": INSAN,
     "ayar_degisikligi": INSAN, "veri_kalitesi": INSAN, "kapsam": INSAN, "surum": INSAN,
-    "anahtarsiz_erisim": INSAN, "yama_kuyrugu": INSAN,
+    "anahtarsiz_erisim": INSAN, "yama_kuyrugu": INSAN, "sertifika": INSAN,
     "portal_sagligi:esitleme_hatasi": INSAN,           # cloud_sync.py: yamayı alan program, otomatik değişmez
     # Program hatası
     "portal_api:uclar": KOD, "yerel_bulut": KOD,

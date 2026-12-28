@@ -419,7 +419,7 @@ if os.path.exists(_ea):
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(_mz, encoding="utf-8").read()))
     _kodlar |= set(re.findall(r'\("([a-z_]+)", "[^"]+", k_', open(os.path.join(BURASI, "synapse_agent.py"),
                                                                encoding="utf-8").read()))
-    c("üç agent'ın 49 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) - AYLIK and len(_kodlar) == 49,
+    c("üç agent'ın 51 kontrolünün hepsi ekranda adlandırılmış", _kodlar == set(G.KONTROL_AD) - AYLIK and len(_kodlar) == 51,
       _kodlar ^ set(G.KONTROL_AD))
     _kodlar |= AYLIK
     _sayfa_kod = set(re.findall(r'\["([a-z_]+)"[\],]', sablon.split("var KONTROL_KOD")[1].split("var DURUM_SIRA")[0]))

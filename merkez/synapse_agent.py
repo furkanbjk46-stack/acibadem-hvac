@@ -12,6 +12,8 @@ KONTROLLER
   canli_sayac         lokasyonun canlı güç verisi akıyor mu; sayaçların çoğu bayat mı
   yama_kuyrugu        30 dk'dan uzun "bekliyor"da takılı ya da "hata" ile biten yama var mı
   komutlar            10 dk'dan uzun bekleyen ya da son 24 saatte başarısız saha komutu var mı
+  hata_tekrari        bir lokasyonda aynı Synapse bağlantı hatası sürüyor mu (nedeni ve etkilenen işler)
+  sertifika           sunucunun güvenlik sertifikası değişti mi, bitişi yaklaşıyor mu, doğrulanıyor mu
   surum               lokasyonlar aynı sürümde mi (bilgi)
   anahtarsiz_erisim   veritabanına anahtarsız istek reddediliyor mu (401)
   synapse_portal      Synapse'in sağlık adresi 200 mü
@@ -33,7 +35,10 @@ SINIRLAR
 import json
 import logging
 import os
+import re
 import shutil
+import socket
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -64,6 +69,10 @@ YUK_DIKKAT, YUK_KRITIK = 0.8, 1.5
 YANIT_DIKKAT_SN = 3.0               # Synapse sağlık yanıtı bundan yavaşsa
 YEDEK_DIKKAT_SAAT = 26
 YEDEK_KLASORU = "/opt/Backup"
+HATA_ARTIS = 5                      # iki tur (15 dk) arasında aynı hatadan en az bu kadar yenisi
+SERTIFIKA_DIKKAT_GUN, SERTIFIKA_KRITIK_GUN = 30, 7
+SERTIFIKA_YENI_GUN = 7              # bundan yeni sertifika "yeni" diye gösterilir (bilgi)
+SERTIFIKA_DEGISIM_SAAT = 24         # çalışırken değişirse bu süre uyarı kalır
 
 logger = logging.getLogger("synapse_agent")
 
@@ -156,6 +165,21 @@ class Sunucu:
     def servis(self, ad):
         r = subprocess.run(["systemctl", "is-active", ad], capture_output=True, text=True, timeout=10)
         return r.stdout.strip() or r.stderr.strip()
+
+    def sertifika(self):
+        """Sunucu sertifikası. Önce lokasyon programlarının kullandığı kök listesiyle (certifi)
+        doğrulanır: lokasyonda çalışmayacak bir sertifika burada da hata verir."""
+        ad = urllib.parse.urlsplit(PORTAL_SAGLIK).hostname
+        try:
+            import certifi
+            baglam = ssl.create_default_context(cafile=certifi.where())
+        except ImportError:
+            baglam = ssl.create_default_context()
+        with socket.create_connection((ad, 443), timeout=10) as s, baglam.wrap_socket(s, server_hostname=ad) as t:
+            c = t.getpeercert()
+        an = lambda k: datetime.fromtimestamp(ssl.cert_time_to_seconds(c[k]), IST)  # noqa: E731
+        return {"baslangic": an("notBefore"), "bitis": an("notAfter"), "seri": c.get("serialNumber"),
+                "veren": dict(x[0] for x in c.get("issuer", ())).get("commonName", "")}
 
     def yedekler(self):
         import sql_durumu
@@ -354,6 +378,128 @@ def k_komutlar(o):
     return cikti
 
 
+# Servis çalıştığı sürece turlar arasında hatırlananlar (diske yazılmaz; yeniden başlayınca sıfırlanır)
+_HAFIZA = {}
+
+# (desen, kod, neden, olası yer) — hata_ozeti şablonlarındaki bağlantı hataları
+HATA_NEDENLERI = (
+    (re.compile(r"CERTIFICATE_VERIFY|certificate (verify|has expired)", re.I), "sertifika",
+     "sunucunun güvenlik sertifikası doğrulanamıyor",
+     "sunucu sertifikası yenilendi ya da lokasyonda kök sertifika eksik (hvac/deneme/yollar.py sertifika_hazirla)"),
+    (re.compile(r"getaddrinfo", re.I), "dns", "sunucunun adı çözülemiyor (DNS)", "lokasyonun ağ / DNS ayarı"),
+    (re.compile(r"HTTP Error|Bad Gateway|Unauthorized|Forbidden", re.I), "http", "sunucu isteği hatayla yanıtlıyor",
+     "postgrest-synapse / nginx ya da lokasyon anahtarı ve yetkisi"),
+    (re.compile(r"timed out|zaman aşımı|belli bir süre içinde yanıt", re.I), "zaman_asimi", "sunucu zamanında yanıt vermiyor",
+     "lokasyon ağı, güvenlik duvarı ya da sunucu yükü"),
+    (re.compile(r"WinError|refused|reset by peer|disconnected|\bSSL\b", re.I), "baglanti", "bağlantı kuruluyor ama kesiliyor",
+     "lokasyon ağı / güvenlik duvarı ya da nginx"),
+)
+# Synapse'e bağlanan işler: (mesajın başı, ekranda görünen ad). Cihaz ve internet hataları bilerek yok.
+HATA_ISLERI = (
+    ("oto_set: Merkezdeki kural", "oto-set"), ("oto_set Synapse", "oto-set hava tahmini"),
+    ("komutlari_isle", "saha komutları"), ("Komut güncelleme", "saha komutları"),
+    ("Canlı güç taşınamadı", "canlı güç"), ("Heartbeat", "çevrimiçi sinyali"),
+    ("Güncelleme kontrol", "yama alma"), ("Enerji senkron", "günlük enerji verisi"),
+    ("HVAC senkron", "santral verisi"), ("Bakım kartı senkron", "bakım kartları"),
+    ("Ayar kaydı", "ayar kaydı"), ("Kojen çalışma saati gönder", "kojen çalışma saati"),
+    ("Sayaç endeksi gönder", "sayaç endeksi"), ("sayac_gunluk", "günlük sayaç verisi"),
+    ("Hata özeti gönder", "hata özeti"), ("Aylık birleşik rapor gönder", "aylık rapor"),
+    ("Bildirim gönder", "analiz bildirimi"), ("Hava durumu Synapse", "hava durumu yedeği"),
+)
+
+
+def _hata_coz(sablon):
+    """Şablon → (iş, neden kodu) ya da None (Synapse bağlantı hatası değil)."""
+    isim = next((ad for bas, ad in HATA_ISLERI if str(sablon or "").startswith(bas)), None)
+    kod = next((k for desen, k, _, _ in HATA_NEDENLERI if desen.search(str(sablon or ""))), None)
+    return (isim, kod) if isim and kod else None
+
+
+def k_hata_tekrari(o):
+    """Aynı bağlantı hatası turdan tura artıyorsa: nedeni ve etkilenen işlerle TEK bulgu.
+
+    Günlük adet toplamdır; hatanın sürdüğü iki tur arasındaki artıştan anlaşılır. Bağlantı kopup
+    düzelince birikmiş hatalar topluca gelir, bu yüzden kalıcı olmayan nedenlerde iki tur üst üste
+    artış aranır. Sertifika hatası kendiliğinden geçmez: ilk artışta açılır."""
+    simdi = o.simdi()
+    satir = []
+    for r in o.oku("lokasyon_hatalari?select=lokasyon_id,gun,anahtar,sablon,adet,ilk,son,ornek&gun=gte.%s"
+                   % (simdi - timedelta(days=1)).date().isoformat()):
+        coz = _hata_coz(r.get("sablon"))
+        if coz:
+            satir.append((dict(r, adet=r.get("adet") or 0), coz[0], coz[1]))
+    adet = {(r["lokasyon_id"], str(r["gun"]), r["anahtar"]): r["adet"] for r, _, _ in satir}
+    onceki, seri = _HAFIZA.get("hata"), _HAFIZA.get("hata_seri", {})
+    _HAFIZA["hata"] = adet
+    grup = {}
+    for r, isim, kod in satir:
+        # ilk / son lokasyonun yerel saatidir (tabloda +00 görünür): saat dilimi atılıp İstanbul kabul edilir
+        r = dict(r, ilk=zaman(str(r.get("ilk") or "")[:19]), son=zaman(str(r.get("son") or "")[:19]))
+        artis = r["adet"] - (onceki or {}).get((r["lokasyon_id"], str(r["gun"]), r["anahtar"]), 0)
+        grup.setdefault((r["lokasyon_id"], kod), []).append((artis, isim, r))
+    if onceki is None:
+        # Servis yeni başladı: artış bilinmiyor. Son yarım saatte görülenler sürüyor olabilir.
+        _HAFIZA["hata_seri"] = {k: 1 for k, l in grup.items()
+                                if any(r["son"] and simdi - r["son"] <= timedelta(minutes=30) for _, _, r in l)}
+        if grup:
+            raise Atla("ilk tur: hataların sürüp sürmediği sonraki turda belli olur")
+        return []
+    _HAFIZA["hata_seri"] = {k: seri.get(k, 0) + 1 for k, l in grup.items() if max(a for a, _, _ in l) >= HATA_ARTIS}
+    cikti = []
+    for (lok, kod), n in sorted(_HAFIZA["hata_seri"].items()):
+        if n < (1 if kod == "sertifika" else 2):
+            continue
+        _, _, neden, yer = next(x for x in HATA_NEDENLERI if x[1] == kod)
+        suren = [(a, i, r) for a, i, r in grup[(lok, kod)] if a > 0]
+        isler = sorted({i for _, i, _ in suren})
+        ilk = min((r["ilk"] for _, _, r in suren if r["ilk"]), default=None)
+        son = max((r for _, _, r in suren), key=lambda r: r["son"] or simdi.replace(year=2000))
+        cikti.append(bulgu(
+            "hata_tekrari", "%s:%s" % (lok, kod), "kritik" if kod == "sertifika" else "uyari", "Lokasyon eşitlemesi",
+            "%s: %s, %s çalışmıyor" % (lok, neden, ", ".join(isler)),
+            "lokasyon programları Synapse'e hatasız bağlanır",
+            "%d hata (ilk %s, son %s): %s" % (sum(r["adet"] for _, _, r in suren), tr(ilk), tr(son["son"]),
+                                              str(son.get("ornek") or son.get("sablon"))[:200]),
+            tekrar_adimi="Lokasyonda cloud_sync.log; aynı saatte öteki lokasyonlarda da var mı",
+            olasi_yer=yer, kanit={"neden": kod, "isler": isler, "son_turdaki_artis": sum(a for a, _, _ in suren)}))
+    return cikti
+
+
+def k_sertifika(o):
+    fn = getattr(o.sunucu, "sertifika", None)
+    if fn is None:
+        raise Atla("sertifika okunamıyor")
+    ortak = {"tekrar_adimi": "Tarayıcıda thapps.acibadem.com.tr → kilit simgesi → sertifika",
+             "olasi_yer": "sunucunun sertifikası (BT / sistem yöneticisi)"}
+    try:
+        s = fn()
+    except ssl.SSLCertVerificationError as e:
+        return [bulgu("sertifika", "dogrulama", "kritik", "Güvenlik", "Sunucunun güvenlik sertifikası doğrulanamıyor",
+                      "sertifika geçerli ve bilinen bir köke bağlı",
+                      "%s — lokasyon programları da bağlanamayabilir" % (getattr(e, "verify_message", "") or e), **ortak)]
+    except OSError as e:
+        raise Atla("sunucuya bağlanılamadı: %s" % e)
+    simdi, cikti = o.simdi(), []
+    kalan = (s["bitis"] - simdi).total_seconds() / 86400
+    if kalan <= SERTIFIKA_DIKKAT_GUN:
+        cikti.append(bulgu(
+            "sertifika", "bitis", "kritik" if kalan <= SERTIFIKA_KRITIK_GUN else "uyari", "Güvenlik",
+            "Sunucunun güvenlik sertifikası %d gün sonra bitiyor" % kalan, "bitişten önce yenilenir",
+            "bitiş: %s" % s["bitis"].strftime("%d.%m.%Y %H:%M"), **ortak))
+    h = _HAFIZA.setdefault("sertifika", {"seri": s["seri"], "degisim": None})
+    if h["seri"] != s["seri"]:
+        h.update(seri=s["seri"], degisim=simdi)
+    degisti = h["degisim"] and simdi - h["degisim"] <= timedelta(hours=SERTIFIKA_DEGISIM_SAAT)
+    if degisti or simdi - s["baslangic"] <= timedelta(days=SERTIFIKA_YENI_GUN):
+        cikti.append(bulgu(
+            "sertifika", "degisti", "uyari" if degisti else "bilgi", "Güvenlik",
+            "Sunucunun güvenlik sertifikası yenilendi, lokasyonların bağlantısını kontrol edin" if degisti
+            else "Sunucunun güvenlik sertifikası yeni", "lokasyon programları yeni sertifikayla da bağlanır",
+            "veren: %s, geçerlilik: %s – %s" % (s["veren"], s["baslangic"].strftime("%d.%m.%Y"),
+                                                s["bitis"].strftime("%d.%m.%Y")), **ortak))
+    return cikti
+
+
 def k_surum(o):
     loklar = [l for l in o.oku("lokasyonlar?select=lokasyon_id,versiyon") if l.get("versiyon")]
     if len(loklar) < 2:
@@ -531,6 +677,8 @@ KONTROLLER = [
     ("yama_kuyrugu", "Yama kuyruğu", k_yama_kuyrugu),
     ("komutlar", "Saha komutları", k_komutlar),
     ("ayar_degisikligi", "Lokasyon ayar değişiklikleri", k_ayar_degisikligi),
+    ("hata_tekrari", "Lokasyon bağlantı hataları", k_hata_tekrari),
+    ("sertifika", "Sunucu sertifikası", k_sertifika),
     ("surum", "Lokasyon sürümleri", k_surum),
     ("anahtarsiz_erisim", "Anahtarsız erişim", k_anahtarsiz_erisim),
     ("synapse_portal", "Synapse portalı", k_synapse_portal),
