@@ -2218,8 +2218,8 @@ async def get_uretim_tuketim_gecmis():
     """Üretilen/talep edilen soğutma kW geçmişini döndürür (canlı çizgi grafik için)."""
     gecmis_file = yollar.yol("configs/uretim_tuketim_gecmis.json", os.path.dirname(__file__))
     try:
-        with open(gecmis_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        from ahu_collector import json_oku
+        data = json_oku(gecmis_file)
     except Exception:
         data = []
     return {"success": True, "gecmis": data}
@@ -3653,8 +3653,8 @@ async def last_auto_analysis(ozet: int = 0):
     if not os.path.exists(AUTO_RESULT_FILE):
         raise HTTPException(status_code=404, detail="Henüz otomatik analiz yapılmamış.")
     try:
-        with open(AUTO_RESULT_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        from ahu_collector import json_oku
+        data = json_oku(AUTO_RESULT_FILE)
         if ozet:
             return JSONResponse({"success": True, "auto_timestamp": data.get("timestamp", "")})
         sonuc = data.get("sonuc", {})
@@ -3679,8 +3679,8 @@ async def onay_ver():
     if not os.path.exists(AUTO_RESULT_FILE):
         raise HTTPException(status_code=404, detail="Analiz sonucu bulunamadı.")
     try:
-        with open(AUTO_RESULT_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        from ahu_collector import json_oku
+        data = json_oku(AUTO_RESULT_FILE)
 
         rows = data["sonuc"]["recs_table"]["rows"]
         ts   = datetime.datetime.fromisoformat(

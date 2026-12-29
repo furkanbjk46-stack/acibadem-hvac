@@ -58,6 +58,10 @@ class YearOverYearAnalyzer:
         previous_data = (self.merger.merge_monthly_data(last_year, month, son_gun=son_gun) if kismi
                          else self.merger.merge_monthly_data(last_year, month))
         previous_summary = previous_data.get("summary", {})
+        if current_summary.get("sorun_yontem") != previous_summary.get("sorun_yontem"):
+            # biri günün bütün analizlerinden, öteki yalnız son analizden: fark sorunların değil hesabın farkıdır
+            previous_summary = dict(previous_summary, total_critical_issues=None, total_warning_issues=None,
+                                    sat_issues_daily=None)
         
         # Karşılaştırma
         comparisons = {}

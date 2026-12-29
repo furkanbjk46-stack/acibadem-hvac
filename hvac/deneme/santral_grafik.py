@@ -68,19 +68,24 @@ def sinif(onem, kural, durum):
     return "d" if analiz_disi_mi({"Rule": kural, "Status": durum}) else "n"
 
 
+UFLEME_KURALLARI = ("NOT_COOLING", "NOT_HEATING", "SAT_HIGH", "SAT_LOW")      # hvac_history ile aynı sayım
+
+
 def _analiz_dosyasi(yol):
-    """({(lokasyon, santral): (sınıf, metin)}, {chiller / kazan: ((sınıf, metin), ΔT, set)})"""
-    d, m = {}, {}
+    """({(lokasyon, santral): (sınıf, metin)}, {chiller / kazan: ((sınıf, metin), ΔT, set)}, üfleme sorunu sayısı)"""
+    d, m, ufleme = {}, {}, 0
     with open(yol, newline="", encoding="utf-8-sig", errors="replace") as f:
         for r in csv.DictReader(f):
             onem = next((v for k, v in r.items() if k and k.startswith("Sid")), "")   # sütun adında Kiril harf var
             metin = re.sub(r"^(KRİTİK|UYARI|ANALİZ DIŞI)\s*[:—-]\s*", "", r.get("Aksiyon") or "")
             sonuc = (sinif(onem, r.get("Kural"), r.get("Durum")), metin)
+            sat = str(r.get("SAT_Durum") or "").upper()
+            ufleme += r.get("Kural") in UFLEME_KURALLARI or "NOT_COOLING" in sat or "NOT_HEATING" in sat
             if str(r.get("Tip") or "").upper() == "AHU":
                 d[(r.get("Mahal") or "", r.get("Ekipman") or "")] = sonuc
             else:
                 m[r.get("Ekipman") or ""] = (sonuc, _sayi(r.get("Delta_T_C")), _sayi(r.get("Set_C")))
-    return d, m
+    return d, m, ufleme
 
 
 def _yuk_dosyasi(yol):
@@ -129,10 +134,11 @@ def _ort(degerler, basamak):
 
 class _Olay:
     """Bir analizin bütün kayıtları (dakika farkıyla yazılan dosyalar aynı olayda toplanır)."""
-    __slots__ = ("zaman", "okuma", "sonuc", "merkez_sonuc", "yuk", "merkez")
+    __slots__ = ("zaman", "okuma", "sonuc", "merkez_sonuc", "ufleme", "yuk", "merkez")
 
-    def __init__(self, zaman, okuma=None, sonuc=None, merkez_sonuc=None):
+    def __init__(self, zaman, okuma=None, sonuc=None, merkez_sonuc=None, ufleme=0):
         self.zaman, self.okuma, self.sonuc, self.merkez_sonuc = zaman, okuma or {}, sonuc or {}, merkez_sonuc or {}
+        self.ufleme = ufleme
         self.yuk, self.merkez = {}, {}
 
 
@@ -159,7 +165,7 @@ def _olaylar(base, bas, simdi):
         except ValueError:
             continue
         if zaman <= simdi:
-            sonuc = _oku(analiz[damga], _analiz_dosyasi, ({}, {})) if damga in analiz else ({}, {})
+            sonuc = _oku(analiz[damga], _analiz_dosyasi, ({}, {}, 0)) if damga in analiz else ()
             olaylar.append(_Olay(zaman, _oku(okuma[damga], _okuma_dosyasi), *sonuc))
     for alan, okuyucu, p in aylik:
         zamanlar = [o.zaman for o in olaylar]
@@ -182,6 +188,13 @@ def _olaylar(base, bas, simdi):
     return olaylar
 
 
+def gun_olaylari(base, gun):
+    """Bir günün analizleri, eskiden yeniye. Aylık birleşik rapor da bu okumaları kullanır (monthly_report/analiz_ozet)."""
+    bas = datetime(gun.year, gun.month, gun.day)
+    with _KILIT:
+        return _olaylar(base, bas, bas + timedelta(hours=23, minutes=59))
+
+
 def _dilimle(zamanlar, bas, simdi, periyot_dk):
     """Dilim → kayıt sıraları. Boş dilim, son okuma analiz sıklığının 1,5 katından yeniyse onunla dolar."""
     dilim, onceki, siralar = {}, None, []
@@ -200,7 +213,7 @@ def _dilimle(zamanlar, bas, simdi, periyot_dk):
     return siralar
 
 
-def _merkez_deger(olay, ad, tur):
+def merkez_deger(olay, ad, tur):
     """Chiller / kazanın bir okuması: [yük, giriş, çıkış, set, ΔT, çalışma]; bilinmiyorsa None."""
     kayit, satir, yuk = olay.merkez.get(ad), olay.merkez_sonuc.get(ad), olay.yuk.get(ad)
     if kayit:
@@ -252,7 +265,7 @@ def hazirla(base=None, simdi=None, periyot_dk=None):
     if olaylar:
         for ad, c in merkez_cihaz.cihazlar(base).items():
             cihazlar.append(diziler({"tur": c["tur"], "l": "", "a": ad}, (("y", 0), ("g", 1), ("k", 1), ("s", 1), ("f", 1)),
-                                    lambda o: _merkez_deger(o, ad, c["tur"]),
+                                    lambda o: merkez_deger(o, ad, c["tur"]),
                                     lambda o: (o.merkez_sonuc.get(ad) or (None,))[0]))
     ilk = next((o.zaman for o in olaylar if o.merkez), None)
     return {"success": True, "baslangic": bas.strftime("%Y-%m-%d"), "gun": GUN, "dilim_dk": DILIM_DK,

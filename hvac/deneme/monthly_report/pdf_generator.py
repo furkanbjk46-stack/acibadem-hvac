@@ -3,9 +3,10 @@
 # Kurumsal görünüm (10.12.2026): kurumsal_pdf.KurumsalPDF — bölümler (verisi olmayan atlanır, numara kaymaz):
 #   1. Özet göstergeler ve yıllık karşılaştırma
 #   2. Chiller yükü ve hesaplanan COP (birlesik.chiller_bolumu çıktısı)
-#   3. Çok yıllık trend ve tüketim tahmini (grafik PDF içinde çizilir)
-#   4. Tüketim alışkanlıkları ve santral davranışı (tasarruf/rapor.aylik_bolum çıktısı)
-#   5. Öncelikli aksiyonlar ve önceki önerilerin takibi
+#   3. Chiller ve kazan çalışması (analiz_ozet.cihazlar çıktısı)
+#   4. Çok yıllık trend ve tüketim tahmini (grafik PDF içinde çizilir)
+#   5. Tüketim alışkanlıkları ve santral davranışı (tasarruf/rapor.aylik_bolum çıktısı)
+#   6. Öncelikli aksiyonlar ve önceki önerilerin takibi
 # Giriş / çıkış öncekiyle aynı: generate(...) → PDF bytes.
 
 from __future__ import annotations
@@ -90,7 +91,8 @@ class MonthlyReportPDFGenerator:
                  forecast_data: Dict = None,
                  aliskanlik: Dict = None,
                  chiller: Dict = None,
-                 veri_notlari: List[str] = None) -> bytes:
+                 veri_notlari: List[str] = None,
+                 cihazlar: Dict = None) -> bytes:
         """PDF rapor oluştur. ``charts`` (portalın plotly görselleri) kurumsal düzende kullanılmaz;
         uyumluluk için parametre olarak kalır."""
         ay_adi = self.AYLAR.get(month, str(month))
@@ -110,6 +112,7 @@ class MonthlyReportPDFGenerator:
         self.bolum_no = 0
         self._bolum_ozet(summary, yoy_analysis, veri_notlari or [], ay_adi)
         self._bolum_chiller(chiller)
+        self._bolum_cihazlar(cihazlar)
         if forecast_data:
             self._bolum_tahmin(year, forecast_data)
         self._bolum_aliskanlik(aliskanlik)
@@ -214,6 +217,21 @@ class MonthlyReportPDFGenerator:
                 + (" Önerileri son bölümdedir." if ust or alt else " Sınır dışı gün yok."), "Kural sınırları:")
         p.yer_ac(14)                                   # açıklama iki sayfaya bölünmesin
         p.paragraf(chiller_kaynak_metni(o), boyut=8, renk=SOLUK)
+
+    # ─── Chiller ve kazan çalışması ───
+    def _bolum_cihazlar(self, c: Optional[Dict]):
+        if not c or not c.get("satirlar"):
+            return
+        from .analiz_ozet import kaynak_metni, tablo_satirlari
+        p = self.pdf
+        self._bolum_basligi("Chiller ve Kazan Çalışması")
+        bas, satirlar = tablo_satirlari(c)
+        for s, r in zip(satirlar, c["satirlar"]):
+            if r["kritik"] >= 1:                       # tek okumalık (birkaç dakika) sonuç vurgulanmaz
+                s[4] = dict(metin=s[4], renk=KIRMIZI, kalin=True)
+        p.tablo(bas, satirlar, [22, 26, 26, 24, 24, 24] + [28, 28] * (len(bas) > 6), ["L"] + ["R"] * (len(bas) - 1))
+        p.yer_ac(18)                                   # açıklama iki sayfaya bölünmesin
+        p.paragraf(kaynak_metni(c), boyut=8, renk=SOLUK)
 
     # ─── Trend ve tahmin ───
     def _bolum_tahmin(self, year: int, fc: Dict):
@@ -397,7 +415,8 @@ class MonthlyReportPDFGenerator:
         if s.get("total_ahu_analyzed"):
             hvac = (f"{s.get('hvac_days_with_data', 0)} gün analiz │ Günde ortalama {s['total_ahu_analyzed']} santral, "
                     f"{tr_sayi(s.get('total_critical_issues') or 0, 1)} kritik ve "
-                    f"{tr_sayi(s.get('total_warning_issues') or 0, 1)} uyarı")
+                    f"{tr_sayi(s.get('total_warning_issues') or 0, 1)} uyarı"
+                    + (" (günün bütün analizleri)" if s.get("sorun_yontem") == "gun_boyu" else ""))
             if s.get("cooling_mode_percentage") is not None and s.get("heating_mode_percentage") is not None:
                 hvac += (f" │ Soğutmada {tr_yuzde(s['cooling_mode_percentage'], 0, isaret=False)}, "
                          f"ısıtmada {tr_yuzde(s['heating_mode_percentage'], 0, isaret=False)}")

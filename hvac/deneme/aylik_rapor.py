@@ -62,12 +62,12 @@ DEGER = {
     "MCC_SPIKE": ("change_pct", "%", "geçen yıla göre artış", True),
     "SIMUL_HEAT_COOL": (("cooling_pct", "heating_pct"), "%", "iki modun birlikte görüldüğü pay", True),
     "LOW_DELTA_T": ("avg_delta_t", "°C", "ortalama su ΔT", False),
-    "HIGH_CRITICAL_COUNT": ("critical_count", "adet", "günlük ortalama kritik sorun", True),
+    "HIGH_CRITICAL_COUNT": ("critical_count", "adet", "gün boyu ortalama kritik sorun", True),
     "TOTAL_CONSUMPTION_INCREASE": ("change_pct", "%", "geçen yıla göre artış", True),
     "CHILLER_HIGH_DELTA_LOW": ("chiller_change", "%", "soğutma tüketimi artışı", True),
     "CHILLER_SET_VS_CONSUMPTION": ("consumption_change", "%", "soğutma tüketimi artışı", True),
     "SIMUL_HEAT_COOL_HIGH_CONSUMPTION": ("consumption_change", "%", "tüketim artışı", True),
-    "SAT_OPTIMIZATION": ("sat_issues", "adet", "günlük ortalama üfleme sorunu", True),
+    "SAT_OPTIMIZATION": ("sat_issues", "adet", "gün boyu ortalama üfleme sorunu", True),
     "VRF_BYPASS_DETECTED": ("vrf_change", "%", "VRF/Split tüketimi artışı", True),
     "FREE_COOLING_POTENTIAL": ("cooling_pct", "%", "soğutma modunda geçen pay", True),
     "EFFICIENCY_INDEX_DROP": ("index_change", "%", "beklenenden fazla tüketim", True),
@@ -236,7 +236,8 @@ def ozet_hazirla(yil, ay, r, aliskanlik, gunler, surum=""):
                      "gerceklesen": _sayi(s.get("model_gerceklesen"), 0)},
         "chiller": chiller,
         "santral": {"kritik": _sayi(s.get("total_critical_issues"), 1), "uyari": _sayi(s.get("total_warning_issues"), 1),
-                    "santral": _sayi(s.get("total_ahu_analyzed"), 0), "ufleme": _sayi(s.get("sat_issues_daily"), 1)},
+                    "santral": _sayi(s.get("total_ahu_analyzed"), 0), "ufleme": _sayi(s.get("sat_issues_daily"), 1),
+                    "yontem": s.get("sorun_yontem")},
         "maddeler": maddeler(r["oneriler"], aliskanlik, notlar),
         "olculen": olculen_konular(r, gunler, aliskanlik, not_olculen),
         "karar_verilen": sorted({KONU.get(k, k) for k in (aliskanlik or {}).get("susturulan") or []}),
@@ -313,7 +314,7 @@ def uret(yil, ay):
     oneriler = birlesik.set_onerisini_birlestir(r["oneriler"], aliskanlik)
     pdf = MonthlyReportPDFGenerator().generate(
         yil, ay, r["veri"], r["kiyas"], oneriler, forecast_data=r["tahmin"], aliskanlik=aliskanlik,
-        chiller=r["chiller"], veri_notlari=r["notlar"])
+        chiller=r["chiller"], cihazlar=r["cihazlar"], veri_notlari=r["notlar"])
     ozet["uretim"] = datetime.now().astimezone().isoformat(timespec="seconds")
     pdf_yolu, json_yolu = dosyalar(yil, ay)
     _yaz(pdf_yolu, bytes(pdf))

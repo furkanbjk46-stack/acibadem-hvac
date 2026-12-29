@@ -4148,6 +4148,9 @@ with tab5:
                             st.metric("Ort. Chiller Set", f"{chiller_set:.1f}".replace(".", ",") + " °C", delta, delta_color="off")
                         else:
                             st.metric("Ort. Chiller Set", "Veri yok")
+                    if summary.get("total_ahu_analyzed"):
+                        st.caption(f"Santraller: günde ortalama {_rapor_sayi(summary.get('total_critical_issues') or 0, 1)} "
+                                   f"kritik ve {_rapor_sayi(summary.get('total_warning_issues') or 0, 1)} uyarı sorunu.")
                     for _not in _rapor["notlar"]:
                         st.caption(f"⚠️ {_not}")
 
@@ -4178,6 +4181,15 @@ with tab5:
                                     f"{_chl['alt_adet']:g} chiller çalışırken **{_chl['alt_gun']} gün** "
                                     f"%{_chl['alt_sinir']:g} sınırının altında kaldı.")
                         st.caption(_birlesik.chiller_kaynak_metni(_co))
+
+                # Chiller ve kazan: cihaz başına çalışma saati, ΔT, sorunlu süre, su sıcaklığı
+                _cih = _rapor["cihazlar"]
+                if _cih:
+                    from monthly_report import analiz_ozet as _analiz_ozet
+                    with _bolum_karti("kart_rapor_cihazlar", "🏭 Chiller ve Kazan Çalışması"):
+                        _cb, _cs = _analiz_ozet.tablo_satirlari(_cih)
+                        st.dataframe(pd.DataFrame(_cs, columns=_cb), hide_index=True, use_container_width=True)
+                        st.caption(_analiz_ozet.kaynak_metni(_cih))
                 
                 
                 # ═══ TAHMİN VE TREND ANALİZİ ═══
@@ -4478,7 +4490,8 @@ with tab5:
                         pdf_gen = MonthlyReportPDFGenerator()
                         pdf_bytes = pdf_gen.generate(report_year, report_month, unified_data, yoy_analysis, recommendations, charts=pdf_charts,
                                                      forecast_data=_rapor["tahmin"], aliskanlik=_alis_metin,
-                                                     chiller=_rapor["chiller"], veri_notlari=_rapor["notlar"])
+                                                     chiller=_rapor["chiller"], cihazlar=_rapor["cihazlar"],
+                                                     veri_notlari=_rapor["notlar"])
                     
                         ay_adi = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran",
                                   "Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"][report_month-1]

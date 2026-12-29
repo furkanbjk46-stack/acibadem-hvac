@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """Aylık Birleşik Tasarruf Raporu (23.12.2026): chiller yükü kaydı ve bölümü, yük kuralları, eşit gün kıyası,
-HVAC özetinin analiz geçmişinden gelmesi, veri notları, Türkçe sayı biçimi."""
+HVAC özetinin analiz geçmişinden gelmesi, veri notları, Türkçe sayı biçimi; sorun sayısının günün bütün
+analizlerinden gelmesi, chiller / kazan bölümü (29.12.2026)."""
+import csv as csvm
+import json
 import logging
 import os
 import sys
@@ -15,8 +18,11 @@ except Exception:
     pass
 logging.disable(logging.CRITICAL)
 import pandas as pd                                              # noqa: E402
+import aylik_rapor as AR                                         # noqa: E402
 import chiller_yuk as CY                                         # noqa: E402
+import merkez_cihaz as MC                                        # noqa: E402
 from kural_tanimlari import TASARRUF                             # noqa: E402
+from monthly_report import analiz_ozet as AO                     # noqa: E402
 from monthly_report import birlesik as B                         # noqa: E402
 from monthly_report import savings_engine as SE                  # noqa: E402
 from monthly_report.data_merger import UnifiedDataMerger         # noqa: E402
@@ -41,6 +47,9 @@ def c(ad, kosul, ek=""):
 d = tempfile.mkdtemp(prefix="birlesik_")
 yuk_klasor = os.path.join(d, "yuk")
 _eski_yol, _eski_adet = CY.yollar.yol, CY.kurulu_adet
+AO.BURASI = AR.BURASI = kok = os.path.join(d, "kok")              # gerçek kayıtlara dokunulmaz
+for _k in ("ayar", "veri/ahu_okuma_gecmis", "veri/ahu_analiz_gecmis", "veri/merkez_okuma_gecmis", AR.KLASOR):
+    os.makedirs(os.path.join(kok, _k))
 CY.yollar.yol = lambda g, b=None: yuk_klasor if g == CY.KLASOR else _eski_yol(g, b)
 CY.kurulu_adet = lambda: 5
 UST = TASARRUF["CHILLER_YUK_YUKSEK"]["sinir"]
@@ -185,6 +194,102 @@ try:
     pdf = ur.generate(2026, 3, r["veri"], r["kiyas"], r["oneriler"], forecast_data=r["tahmin"], chiller=b,
                       veri_notlari=r["notlar"])
     c("PDF üretilir, bölüm numaraları ardışık", pdf[:4] == b"%PDF" and ur.bolum_no == 4, ur.bolum_no)
+
+    # ── 6) Günün bütün analizleri ──
+    def analiz(z, kritik=0, uyari=0, cihaz=(), ufleme=0):
+        """Bir analizin iki dosyası; cihaz: [(ad, tip, önem, ΔT)] yalnız çalışanlar (program da öyle yazar)."""
+        damga = z.strftime("%Y%m%d_%H%M")
+        with open(os.path.join(kok, "veri", "ahu_okuma_gecmis", "ahu_bacnet_%s.csv" % damga), "w", newline="",
+                  encoding="utf-8-sig") as f:
+            csvm.writer(f).writerows([["Timestamp", "AHU_Adi", "Lokasyon", "Nokta_Tipi", "Deger", "Durum"],
+                                      [damga, "S-1", "A", "Start/Stop", 1, "OK"]])
+        with open(os.path.join(kok, "veri", "ahu_analiz_gecmis", "hvac_analysis_%s.csv" % damga), "w", newline="",
+                  encoding="utf-8-sig") as f:
+            w = csvm.writer(f)
+            w.writerow(["Mahal", "Tip", "Ekipman", "Aksiyon", "Delta_T_C", "Durum", "Sidd\u0435\u0442", "Kural", "Set_C"])
+            onem = ["CRITICAL"] * kritik + ["WARNING"] * uyari + ["OPTIMAL"]
+            for i, x in enumerate(onem):
+                w.writerow(["A", "AHU", "S-%d" % i, "", "", "", x, "NOT_COOLING" if i < ufleme else "", ""])
+            for ad, tip, x, dt in cihaz:
+                w.writerow(["A", tip, ad, "", dt, "", x, "", 7])
+
+    with open(os.path.join(kok, "ayar", "bacnet_esleme.json"), "w", encoding="utf-8") as f:
+        json.dump({"noktalar": {"CH-1 DURUM": "_ch_dur_1", "CH-2 DURUM": "_ch_dur_2", "KAZAN-1 DURUM": "_kaz_dur_1"}}, f)
+    c("deneme cihazları eşlemeden gelir", list(MC.cihazlar(kok)) == ["CH-1", "CH-2", "Kazan-1"], MC.cihazlar(kok))
+    c("süre: kesinti sayılmaz, son okuma aralık kadar", AO.sureler([bas + timedelta(minutes=x) for x in (0, 15, 30, 300, 315)])
+      == [0.25] * 5 and AO.sureler([bas]) == [AO.TEK_OKUMA_SAAT] and AO.sureler([]) == [])
+    CH, KZ = "Chiller", "Heat Exchanger"
+    for i in range(96):                                           # 01.03: gündüz 12 saat 8 kritik, gece sorunsuz
+        gunduz = 24 <= i < 72
+        cih = [("CH-1", CH, "CRITICAL" if i < 36 else "WARNING", 4.0 if gunduz else 2.0)] if i >= 24 else []
+        analiz(datetime(2026, 3, 1) + timedelta(minutes=15 * i), 8 if gunduz else 0, 4, cih + [("Kollektör", "Collector", "WARNING", 5)],
+               ufleme=2)
+    tb = AO.ay(2026, 3, bugun=date(2026, 3, 2))
+    so = AO.sorunlar(tb)["2026-03-01"]
+    c("günün bütün analizleri: kritik 12 saat 8, 12 saat 0 → 4 (+chiller 3 saat); üfleme sorunu ayrı",
+      (so["Kapsam"], so["Kritik"], so["Ufleme"]) == (24.0, 4.12, 2.0) and abs(so["Uyari"] - 5.62) < 0.02, so)
+    ci = AO.cihazlar(tb, 2026, 3)
+    ch1, ch2 = ci["satirlar"][:2]
+    c("chiller: çalışma saati, sorunlu süre, süreye göre ortalama ΔT",
+      (ch1["saat"], ch1["kritik"], ch1["uyari"], round(ch1["oran"]), round(ch1["dt"], 2)) == (18.0, 3.0, 15.0, 75, 3.33), ch1)
+    c("hiç çalışmayan chiller 0 saat, ΔT'si boş; kollektör cihaz sayılmaz",
+      (ch2["saat"], ch2["dt"]) == (0.0, None) and [x["ad"] for x in ci["satirlar"]] == ["CH-1", "CH-2", "Kazan-1"])
+    c("biten gün bir kez özetlenir: ham dosya silinse de kalır", [os.remove(os.path.join(kok, "veri", k, a))
+      for k in ("ahu_okuma_gecmis", "ahu_analiz_gecmis") for a in os.listdir(os.path.join(kok, "veri", k))]
+      and AO.sorunlar(AO.ay(2026, 3, bugun=date(2026, 3, 2))) == {"2026-03-01": so})
+    for i in range(3):                                            # 03.03: 6 dakikalık kayıt tam gün sayılmaz
+        analiz(datetime(2026, 3, 3, 20, 30) + timedelta(minutes=2 * i), 40)
+    analiz(datetime(2026, 3, 11, 9), 40)                          # bugün: gün bitmedi
+    c("bugün özetlenmez", set(AO.sorunlar(AO.ay(2026, 3, bugun=date(2026, 3, 11)))) == {"2026-03-01", "2026-03-03"})
+    for k in ("ahu_okuma_gecmis/ahu_bacnet", "ahu_analiz_gecmis/hvac_analysis"):
+        os.remove(os.path.join(kok, "veri", k + "_20260311_0900.csv"))
+    s = m.merge_monthly_data(2026, 3)["summary"]                  # 02.03 yalnız geçmiş dosyasında (8 kritik)
+    c("aylık ortalama analiz saatine göre; ham kaydı olmayan gün son analizden",
+      s["total_critical_issues"] == round((24 * 4.12 + 24 * 8 + 0.1 * 40) / 48.1, 1)
+      and (s["sorun_yontem"], s["sorun_gun_boyu"], s["sorun_gun"]) == ("karisik", 2, 3), s)
+    k = YearOverYearAnalyzer(m).compare_month(2026, 3)
+    c("hesabı farklı iki yıl kıyaslanmaz", k["comparisons"]["total_critical_issues"]["previous"] is None
+      and k["comparisons"]["total_critical_issues"]["status"] == "no_data")
+    nt = [x["kod"] for x in B.veri_notlari_kodlu(pd.DataFrame(), k)[0]]
+    c("not: eksik günler söylenir; eski rapor yoksa hesap notu yok", nt == ["AY_EKSIK", "SORUN_KAYNAK"], nt)
+    with open(AR.dosyalar(2026, 2)[1], "w", encoding="utf-8") as f:
+        json.dump({"santral": {"kritik": 5.0}}, f)
+    nt = {x["kod"]: x for x in B.veri_notlari_kodlu(pd.DataFrame(), k)[0]}
+    c("not: önceki ayın raporu eski hesaplaysa söylenir, sorun sayılmaz",
+      "tek başına sorunların arttığını göstermez" in nt["SORUN_YONTEM"]["metin"] and nt["SORUN_YONTEM"]["onem"] is None, nt)
+    with open(AR.dosyalar(2026, 2)[1], "w", encoding="utf-8") as f:
+        json.dump({"santral": {"kritik": 5.0, "yontem": "gun_boyu"}}, f)
+    c("not: önceki rapor da yeni hesaplaysa kalkar",
+      "SORUN_YONTEM" not in [x["kod"] for x in B.veri_notlari_kodlu(pd.DataFrame(), k)[0]])
+
+    # ── 7) Su sıcaklığı ve rapor bölümü ──
+    c("su kaydı yokken su sütunu yok", len(AO.tablo_satirlari(ci)[0]) == 6 and "Su sıcaklıkları 0" not in AO.kaynak_metni(ci))
+    with open(os.path.join(kok, MC.KLASOR, "2026-03.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csvm.writer(f)
+        w.writerow(MC.BASLIK)
+        for i in range(96):                                       # 05.03: CH-1 ilk 6 saat çalışır; duruyorken su ısınır
+            z = datetime(2026, 3, 5) + timedelta(minutes=15 * i)
+            analiz(z, 0, 0, [("CH-1", CH, "OPTIMAL", 3.0)] if i < 24 else [])
+            w.writerow([z.strftime("%Y-%m-%d %H:%M"), "CH-1", int(i < 24), 60 if i < 24 else 0, 12 if i < 24 else 20,
+                        7.5 if i < 24 else 20, 7])
+            if i < 48:                                            # kazanın okuması öğlen kesildi
+                w.writerow([z.strftime("%Y-%m-%d %H:%M"), "Kazan-1", 1, "", 50, 60, ""])
+    ci = AO.cihazlar(AO.ay(2026, 3, bugun=date(2026, 3, 11)), 2026, 3)
+    ch1, kz = ci["satirlar"][0], ci["satirlar"][2]
+    c("su sıcaklığı yalnız çalışırken ölçülenden", (ch1["giris"], ch1["cikis"], ch1["saat"]) == (12.0, 7.5, 24.0), ch1)
+    c("okunamayan saat çalışmaya da durmaya da sayılmaz", (kz["saat"], kz["giris"], kz["cikis"]) == (12.0, 50.0, 60.0)
+      and abs(kz["kapsam"] - 36.1) < 0.01 and kz["dt"] == 10.0, kz)
+    bs, sat = AO.tablo_satirlari(ci)
+    c("tablo: su sütunları gelir, durmuş cihaz '—'", bs[-1] == "Çıkış suyu (°C)" and sat[0][-2:] == ["12,0", "7,5"]
+      and sat[1][3:] == ["—"] * 5 and sat[0][:3] == ["CH-1", "24,0", "%50"], sat)
+    km = AO.kaynak_metni(ci)
+    c("açıklama: eksik saat ve su kaydının başladığı gün", "744 saatinin 48 saatinde" in km and "05.03.2026 tarihinden beri" in km, km)
+    r = B.hazirla(2026, 3, en, tahmin, merger=m, motor=motor)
+    ur = MonthlyReportPDFGenerator()
+    pdf = ur.generate(2026, 3, r["veri"], r["kiyas"], r["oneriler"], forecast_data=r["tahmin"], chiller=b,
+                      cihazlar=r["cihazlar"], veri_notlari=r["notlar"])
+    c("PDF: chiller ve kazan bölümü eklenir", r["cihazlar"] and pdf[:4] == b"%PDF" and ur.bolum_no == 5, ur.bolum_no)
+    c("cihazı olmayan lokasyonda bölüm yok", AO.cihazlar(AO.ay(2025, 3), 2025, 3) is None and B.cihaz_bolumu(2025, 3) is None)
 finally:
     CY.yollar.yol, CY.kurulu_adet = _eski_yol, _eski_adet
 

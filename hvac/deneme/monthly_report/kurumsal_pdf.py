@@ -201,7 +201,7 @@ class KurumsalPDF(FPDF):
 
     def bolum(self, baslik: str):
         self.yer_ac(26)
-        if self.get_y() > 45:
+        if self.get_y() > (45 if self.page == 1 else self.t_margin + 1):     # kapağın / sayfa başının altında boşluk var
             self.ln(5)
         self.set_x(self.SOL)
         self.yazi("B", 13.5, LACIVERT, self.B)

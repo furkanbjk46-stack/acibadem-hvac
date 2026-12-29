@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Aylık Birleşik Tasarruf Raporu'nun hesap akışı (ekran ve PDF aynı sonucu kullanır).
 
-hazirla(...) → {"veri", "kiyas", "oneriler", "tahmin", "chiller", "notlar"}
+hazirla(...) → {"veri", "kiyas", "oneriler", "tahmin", "chiller", "cihazlar", "notlar"}
 """
 from __future__ import annotations
 
@@ -27,6 +27,26 @@ def ay_gunleri(df: Optional[pd.DataFrame], yil: int, ay: int) -> pd.DataFrame:
     return df[(t.dt.year == yil) & (t.dt.month == ay)]
 
 
+def _onceki_yontem_farkli(yil, ay) -> bool:
+    """Bu ayın ya da önceki ayın üretilmiş otomatik raporu sorunları eski hesapla (son analiz) mı saydı?"""
+    if not yil or not ay:
+        return False
+    import json
+    import os
+    import aylik_rapor
+    for y, a in ((yil, ay), (yil, ay - 1) if ay > 1 else (yil - 1, 12)):
+        yol = aylik_rapor.dosyalar(y, a)[1]
+        if os.path.exists(yol):
+            try:
+                with open(yol, encoding="utf-8") as f:
+                    santral = json.load(f).get("santral") or {}
+            except (OSError, ValueError):
+                continue
+            if santral.get("kritik") is not None and santral.get("yontem", "son_analiz") == "son_analiz":
+                return True
+    return False
+
+
 def veri_notlari_kodlu(gunler: pd.DataFrame, kiyas: Dict) -> Tuple[List[Dict], List[str]]:
     """Rapordaki sayıları yanıltabilecek kayıt eksikleri: (notlar, bu ay denetlenebilen kodlar).
 
@@ -40,6 +60,14 @@ def veri_notlari_kodlu(gunler: pd.DataFrame, kiyas: Dict) -> Tuple[List[Dict], L
 
     if kiyas.get("kismi_gun"):
         ekle("AY_EKSIK", f"Ay tamamlanmadı: geçen yılın da ilk {kiyas['kismi_gun']} günüyle karşılaştırıldı.")
+    ozet = kiyas.get("current_summary") or {}
+    if ozet.get("sorun_yontem") == "karisik":
+        ekle("SORUN_KAYNAK", f"Santrallerin kritik ve uyarı sayısı {ozet['sorun_gun']} günün {ozet['sorun_gun_boyu']} gününde bütün "
+             "analizlerin ortalamasıdır; ham kaydı kalmayan diğer günlerde yalnız günün son analizi sayıldı.")
+    if ozet.get("sorun_gun_boyu") and _onceki_yontem_farkli(kiyas.get("current_year"), kiyas.get("current_month")):
+        ekle("SORUN_YONTEM", "Santrallerin kritik ve uyarı sayısının hesabı düzeltildi: artık günün bütün analizlerinin ortalamasıdır, "
+             "önceki raporlarda yalnız gece yapılan son analiz sayılıyordu. Önceki rapora göre yüksek görünmesi tek "
+             "başına sorunların arttığını göstermez.")
     if gunler.empty:
         return notlar, olculen
     n = lambda s: (pd.to_numeric(gunler[s], errors="coerce") if s in gunler.columns
@@ -101,6 +129,12 @@ def chiller_bolumu(df: Optional[pd.DataFrame], yil: int, ay: int) -> Optional[Di
                                          and y < alt["YUK_ALT"], alt["SURE_SAAT"]))}
 
 
+def cihaz_bolumu(yil: int, ay: int) -> Optional[Dict]:
+    """Chiller ve kazanların aylık çalışma, ΔT ve sorun süreleri; kaydı yoksa None."""
+    from . import analiz_ozet
+    return analiz_ozet.cihazlar(analiz_ozet.ay(yil, ay), yil, ay)
+
+
 def chiller_kaynak_metni(o: Dict) -> str:
     """Yük değerlerinin nereden geldiği (ekran ve PDF aynı cümleyi yazar)."""
     s, n = o["surekli_gun"], o["gun"]
@@ -152,5 +186,10 @@ def hazirla(yil: int, ay: int, df: Optional[pd.DataFrame], tahmin: Optional[Dict
     except Exception as e:                      # yük bölümü raporun geri kalanını durdurmasın
         print(f"Chiller yükü bölümü hazırlanamadı: {e}")
         chiller = None
+    try:
+        cihazlar = cihaz_bolumu(yil, ay)
+    except Exception as e:
+        print(f"Chiller ve kazan bölümü hazırlanamadı: {e}")
+        cihazlar = None
     return {"veri": veri, "kiyas": kiyas, "oneriler": oneriler, "tahmin": tahmin,
-            "chiller": chiller, "notlar": veri_notlari(gunler, kiyas)}
+            "chiller": chiller, "cihazlar": cihazlar, "notlar": veri_notlari(gunler, kiyas)}

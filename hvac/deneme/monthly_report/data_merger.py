@@ -235,14 +235,20 @@ class UnifiedDataMerger:
             # Günde bir analiz satırı saklanır; aylık toplam aynı sorunu her gün yeniden sayar → günlük ortalama
             _gun = hvac_monthly["days_with_data"]
             _gunluk = lambda k: round(float(hvac_monthly.get(k) or 0) / _gun, 1)
+            _sorun = self._gunluk_sorunlar(year, month) or {
+                "kritik": _gunluk("total_critical"), "uyari": _gunluk("total_warning"),
+                "ufleme": _gunluk("sat_issues_total"), "yontem": "son_analiz", "gun_boyu": 0, "gun": _gun}
             summary.update({
                 "hvac_history_available": True,
                 "total_ahu_analyzed": int(round(float(hvac_monthly.get("avg_ahu_count") or 0))),
                 "cooling_mode_percentage": hvac_monthly.get("avg_cooling_pct"),
                 "heating_mode_percentage": hvac_monthly.get("avg_heating_pct"),
-                "total_critical_issues": _gunluk("total_critical"),
-                "total_warning_issues": _gunluk("total_warning"),
-                "sat_issues_daily": _gunluk("sat_issues_total"),
+                "total_critical_issues": _sorun["kritik"],
+                "total_warning_issues": _sorun["uyari"],
+                "sat_issues_daily": _sorun["ufleme"],
+                "sorun_yontem": _sorun["yontem"],            # gun_boyu / son_analiz / karisik
+                "sorun_gun_boyu": _sorun["gun_boyu"],
+                "sorun_gun": _sorun["gun"],
                 "hvac_days_with_data": hvac_monthly.get("days_with_data", 0),
                 "hvac_avg_delta_t": hvac_monthly.get("avg_delta_t"),
                 "hvac_total_critical": hvac_monthly.get("total_critical", 0),
@@ -269,6 +275,28 @@ class UnifiedDataMerger:
             "summary": summary,
             "hvac_monthly_summary": hvac_monthly
         }
+    
+    def _gunluk_sorunlar(self, year: int, month: int) -> Optional[Dict]:
+        """Günlük ortalama sorun sayısı: günün BÜTÜN analizlerinden (analiz_ozet), analizi bulunan saate göre
+        ağırlıklı: birkaç dakika analiz yapılmış gün tam gün kadar sayılmaz. Ham kaydı kalmamış günde geçmiş
+        dosyasındaki tek satır (günün son analizi) bütün günü temsil eder. Hiç gün boyu kayıt yoksa None."""
+        try:
+            from . import analiz_ozet
+            gunler = analiz_ozet.sorunlar(analiz_ozet.ay(year, month))
+            if not gunler:
+                return None
+            tam = len(gunler)
+            for _, r in self.hvac_history.get_history_for_month(year, month).iterrows():
+                gunler.setdefault(str(r["Tarih"])[:10], {
+                    a: _safe_mean([r.get(s)]) or 0.0 for a, s in (("Kritik", "Kritik_Sorun_Adet"),
+                                                                  ("Uyari", "Uyari_Adet"), ("Ufleme", "SAT_Sorun_Adet"))} | {"Kapsam": 24.0})
+            saat = sum(g["Kapsam"] for g in gunler.values())
+            ort = lambda a: round(sum(g[a] * g["Kapsam"] for g in gunler.values()) / saat, 1)
+            return {"kritik": ort("Kritik"), "uyari": ort("Uyari"), "ufleme": ort("Ufleme"), "gun_boyu": tam,
+                    "gun": len(gunler), "yontem": "gun_boyu" if tam >= 0.8 * len(gunler) else "karisik"}
+        except Exception as e:
+            print(f"Gün boyu analiz özeti okunamadı, günün son analizi kullanılıyor: {e}")
+            return None
     
     def _get_hvac_history_summary(self, year: int, month: int) -> Optional[Dict]:
         """HVAC history'den aylık özet al"""

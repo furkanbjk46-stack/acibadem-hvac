@@ -79,8 +79,8 @@ def _json_oku(o, *yol):
     p = o.yol(*yol)
     if not os.path.exists(p):
         raise Atla("%s yok" % "/".join(yol))
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
+    from ahu_collector import json_oku            # analiz o anda yazılıyorsa kısa süre bekler
+    return json_oku(p)
 
 
 def _periyot_dk(o):

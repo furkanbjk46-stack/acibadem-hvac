@@ -48,6 +48,40 @@ GECMIS_MAKS_KAYIT = 1008  # 5 dk aralıkla ~3,5 gün; 2 sa aralıkla ~12 hafta
 ANALIZ_PERIYOT_VARSAYILAN = 120
 
 
+def _json_yaz(yol: str, veri, indent=None):
+    """Dosyayı yanında hazırlayıp tek adımda yerine koyar: ekran ve agent yarım yazılmış dosya okumaz.
+    (29.12.2026: /api/last_auto_analysis analiz yazılırken okunursa 500 veriyordu, RPR-2026-1223-001.)"""
+    metin = json.dumps(veri, ensure_ascii=False, indent=indent)
+    gecici = yol + ".tmp"
+    with open(gecici, "w", encoding="utf-8") as f:
+        f.write(metin)
+    bitis = time.monotonic() + 5
+    while time.monotonic() < bitis:
+        try:
+            os.replace(gecici, yol)
+            return
+        except PermissionError:          # Windows: dosya o anda okunuyor, birkaç milisaniyede bırakılır
+            time.sleep(0.01)
+    logger.warning("%s 5 saniyedir kullanımda, doğrudan yazılıyor", os.path.basename(yol))
+    with open(yol, "w", encoding="utf-8") as f:
+        f.write(metin)
+    os.remove(gecici)
+
+
+def json_oku(yol: str):
+    """_json_yaz ile yazılan dosyayı okur. Dosya tam o anda yer değiştiriyorsa Windows birkaç milisaniye
+    erişim vermez; en çok yarım saniye yeniden denenir, sonra hata çağırana gider."""
+    bitis = time.monotonic() + 0.5
+    while True:
+        try:
+            with open(yol, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (PermissionError, ValueError):
+            if time.monotonic() >= bitis:
+                raise
+            time.sleep(0.01)
+
+
 def analiz_periyot_dk(dosya: str = None) -> int:
     """Otomatik analiz sıklığı (dakika): Mekanik Zeka → Ayarlar, ANALIZ_PERIYOT_DK (5 ve katları).
     Ayar yoksa ya da bozuksa 120. cloud_sync ve mekanik_zeka_agent her turda buradan okur."""
@@ -877,8 +911,7 @@ def gecmis_kaydet(uretilen_kw: float, talep_kw: float,
         gecmis.append(kayit)
         gecmis = gecmis[-GECMIS_MAKS_KAYIT:]
 
-        with open(URETIM_TUKETIM_GECMIS_FILE, "w", encoding="utf-8") as f:
-            json.dump(gecmis, f, ensure_ascii=False)
+        _json_yaz(URETIM_TUKETIM_GECMIS_FILE, gecmis)
     except Exception as e:
         logger.error("Üretim/tüketim geçmişi kaydedilemedi: %s", e)
 
@@ -1211,8 +1244,7 @@ def sonuclari_kaydet(sonuc: dict, veriler: dict, ahu_sayisi: int, oat: float):
         "oat":        oat,
         "sonuc":      sonuc,
     }
-    with open(AHU_RESULTS_FILE, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
+    _json_yaz(AHU_RESULTS_FILE, out, indent=2)
 
     # 2) Ham BACnet okuma CSV
     bacnet_okuma_csv_kaydet(veriler, zaman_damgasi)
