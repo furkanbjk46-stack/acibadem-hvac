@@ -102,6 +102,13 @@ def _oku(yol: str) -> pd.DataFrame:
         {"Cihaz": "", "Tur": ""})
 
 
+def _ters_gunler(tablo: pd.DataFrame) -> set:
+    """Kazan ΔT'si ters yazılmışken (14.49–14.57) özetlenmiş günler — merkez_cihaz.TERS_KAYIT."""
+    import merkez_cihaz
+    d = tablo[tablo["Tur"] == "kaz"]
+    return {g for g, dt in zip(d["Tarih"], d["DeltaT"]) if merkez_cihaz.ters_mi(g.replace("-", ""), dt)}
+
+
 def ay(yil: int, ay_no: int, base: str = None, bugun: date = None) -> pd.DataFrame:
     """Ayın biten günlerinin satırları; özetlenmemiş günler ham dosyalardan hesaplanıp kaydedilir."""
     base, bugun = base or BURASI, bugun or date.today()
@@ -112,6 +119,9 @@ def ay(yil: int, ay_no: int, base: str = None, bugun: date = None) -> pd.DataFra
     var, yeni = set(tablo["Tarih"]), []
     klasor = yollar.yol("ahu_analiz_gecmis", base)
     ham = {a[14:22] for a in os.listdir(klasor) if a.startswith("hvac_analysis_")} if os.path.isdir(klasor) else set()
+    ters = _ters_gunler(tablo) & {"%s-%s-%s" % (h[:4], h[4:6], h[6:]) for h in ham}
+    if ters:                                              # kazan ΔT'si ters kaydedilmiş günler yeniden özetlenir
+        tablo, var = tablo[~tablo["Tarih"].isin(ters)], var - ters
     for g in gunler:
         if g < bugun and g.isoformat() not in var and g.strftime("%Y%m%d") in ham:
             yeni += gun_ozeti(g, base)

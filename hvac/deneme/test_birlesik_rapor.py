@@ -243,6 +243,23 @@ try:
     c("bugün özetlenmez", set(AO.sorunlar(AO.ay(2026, 3, bugun=date(2026, 3, 11)))) == {"2026-03-01", "2026-03-03"})
     for k in ("ahu_okuma_gecmis/ahu_bacnet", "ahu_analiz_gecmis/hvac_analysis"):
         os.remove(os.path.join(kok, "veri", k + "_20260311_0900.csv"))
+    # 14.49–14.57: kazan ΔT'si ters yazılmışken özetlenen gün, düzeltme gelince yeniden özetlenir
+    hq = MC._esikler(kok)["TARGET_DT_HEAT_EXCHANGER"]
+    for i in range(4):
+        analiz(datetime(2026, 12, 24, 10) + timedelta(minutes=15 * i), 0, 0, [("Kazan-1", KZ, "WARNING", -hq)])
+    dogru, MC.TERS_KAYIT = MC.TERS_KAYIT, ("9", "0")              # düzeltmeden önceki özet
+    eski = AO.cihazlar(AO.ay(2026, 12, bugun=date(2026, 12, 25)), 2026, 12)["satirlar"][-1]
+    MC.TERS_KAYIT = dogru
+    __import__("santral_grafik")._ONBELLEK.clear()                # yama sonrası portal yeniden başlar
+    tb = AO.ay(2026, 12, bugun=date(2026, 12, 25))
+    yeni = AO.cihazlar(tb, 2026, 12)["satirlar"][-1]
+    c("ters kaydedilmiş kazan günü yeniden özetlenir", (eski["dt"], eski["uyari"]) == (-hq, 1.0) and (yeni["dt"], yeni["uyari"], yeni["saat"])
+      == (hq, 0.0, 1.0) and AO.sorunlar(tb)["2026-12-24"]["Uyari"] == 0 and list(tb["Tarih"]).count("2026-12-24") == 4, (eski, yeni))
+    for k in ("ahu_okuma_gecmis", "ahu_analiz_gecmis"):
+        for a in os.listdir(os.path.join(kok, "veri", k)):
+            if "_20261224_" in a:
+                os.remove(os.path.join(kok, "veri", k, a))
+    c("diğer günlerin özeti korunur", set(AO.sorunlar(AO.ay(2026, 3, bugun=date(2026, 3, 11)))) == {"2026-03-01", "2026-03-03"})
     s = m.merge_monthly_data(2026, 3)["summary"]                  # 02.03 yalnız geçmiş dosyasında (8 kritik)
     c("aylık ortalama analiz saatine göre; ham kaydı olmayan gün son analizden",
       s["total_critical_issues"] == round((24 * 4.12 + 24 * 8 + 0.1 * 40) / 48.1, 1)

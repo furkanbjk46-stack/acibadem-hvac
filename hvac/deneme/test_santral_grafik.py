@@ -165,6 +165,27 @@ c("bütün diziler aynı uzunlukta (merkez)", all(len(x[k]) == r["dolu"] for x i
 topla = open(os.path.join(BURASI, "ahu_collector.py"), encoding="utf-8").read()
 c("analiz her turda merkez cihazları kaydeder", "merkez_cihaz.kaydet(enerji_verileri)" in topla)
 
+# 14.49–14.57'nin ters yazdığı kazan / kollektör satırları okurken düzelir (ham dosya değişmez)
+SID = "Sidd\u0435\u0442"
+ters = lambda tip, dt, gun="20261225": M.kayit_duzelt({"Tip": tip, "Delta_T_C": dt, "Hedef_C": "15.00", "Kural": "BAND_LOW",
+                                                       "Aksiyon": "ΔT Hedef Altında - Akış Azalt", SID: "WARNING"}, gun)
+esik = M._esikler()
+hk, hq, tol = esik["TARGET_DT_COLLECTOR"], esik["TARGET_DT_HEAT_EXCHANGER"], esik["TOLERANCE_NORMAL"]
+x = ters("Collector", str(-hk))
+c("ters kollektör: ΔT artı, hedef kendi ayarı, normal", (x["Delta_T_C"], x["Hedef_C"], x["Aksiyon"], x["Kural"], x[SID])
+  == (hk, hk, "Normal", "IN_BAND", "OPTIMAL"), x)
+x = ters("Heat Exchanger", str(-(hq + tol + 1)))
+c("ters kazan: yüksek ΔT uyarısı kalır", (x["Kural"], x[SID]) == ("BAND_HIGH", "WARNING") and x["Aksiyon"].startswith("Yüksek ΔT"), x)
+c("ters kazan: düşük ΔT uyarısı kalır", ters("Heat Exchanger", "-1.0")["Kural"] == "BAND_LOW" and ters("Heat Exchanger", "-1.0")["Delta_T_C"] == 1.0)
+c("chiller, artı ΔT, boş ΔT ve dönem dışı kayda dokunulmaz", all(ters(*a)["Hedef_C"] == "15.00" for a in (
+  ("Chiller", "-3"), ("Heat Exchanger", "6"), ("Collector", ""), ("Collector", "-10", "20261222"), ("Collector", "-10", "20270116"))))
+with open(os.path.join(ANALIZ, "hvac_analysis_20261225_1000.csv"), "w", newline="", encoding="utf-8-sig") as f:
+    w = csv.writer(f)
+    w.writerow(["Mahal", "Tip", "Ekipman", "Aksiyon", "Durum", SID, "Kural", "Delta_T_C", "Set_C"])
+    w.writerow(["Blok A", "Heat Exchanger", "Kazan-1", "ΔT Hedef Altında - Akış Azalt", "LOW", "WARNING", "BAND_LOW", str(-hq), ""])
+x = S._analiz_dosyasi(os.path.join(ANALIZ, "hvac_analysis_20261225_1000.csv"))[1]["Kazan-1"]
+c("grafik ve rapor düzeltilmiş satırı görür", x == (("n", "Normal"), hq, None), x)
+
 # Ekran ↔ sunucu
 html = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
 js = open(os.path.join(BURASI, "static", "santral_grafik.js"), encoding="utf-8").read()

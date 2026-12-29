@@ -75,10 +75,12 @@ def _okuma_ozeti(gun, dosyalar):
 
 
 def _analiz_ozeti(gun, dosyalar):
+    import merkez_cihaz
     grup = defaultdict(lambda: {"n": 0, "sid": Counter(), "kural": Counter(), "dt": []})
     for p in dosyalar:
         with open(p, newline="", encoding="utf-8", errors="replace") as f:
             for r in csv.DictReader(f):
+                r = merkez_cihaz.kayit_duzelt(r, gun)
                 g = grup[(r.get("Mahal", ""), r.get("Ekipman", ""))]
                 g["n"] += 1
                 sid = next((v for k, v in r.items() if k and k.startswith("Sidd")), "") or ""

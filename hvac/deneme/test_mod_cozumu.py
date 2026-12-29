@@ -146,6 +146,30 @@ p = az.extract_equipment_profile({"Location": "L", "Name": "A", "Type": "AHU", "
                                   "SAT (°C)": 16.0, "Return (°C)": 24.0, "Cool Valve (%)": 0, "Heat Valve (%)": 0})
 c("vanaları kapalı santral eskisi gibi AUTO sayılır", p.mode == "AUTO", p.mode)
 
+# ── Otomatik okumanın kazan ve kollektör satırı (29.12.2026): giriş = dönüş suyu, çıkış = gidiş ──
+import ahu_collector as _ac
+
+
+def _merkezi(oku, kol_gidis=None, kol_donus=None):
+    kapali = {**{f"CH-{n} DURUM BILGISI": 0 for n in range(1, 6)}, **{f"KAZAN-{n} DURUM BILGISI": 0 for n in (1, 2, 3)}}
+    satir = _ac.ek_ekipman_satirlari_olustur(None, None, kol_gidis, kol_donus, enerji_verileri={**kapali, **oku})
+    return {r["Name"]: az.analyze_equipment(az.extract_equipment_profile(dict(r)), None, None, None, 2.0, 3.0) for r in satir}
+
+
+_kz = lambda g, k: {"KAZAN-1 DURUM BILGISI": 1, "KAZAN-1 INLET": g, "KAZAN-1 OUTLET": k}
+r = _merkezi(_kz(62.0, 71.0), 60.0, 50.0)
+k1, kol = r["Kazan-1"], r["Isitma Kollektoru"]
+c("otomatik okuma: kazan 62 → 71 °C ΔT +9, hedef kazan ayarı, normal",
+  (k1.delta_t, k1.target_delta_t, k1.rule) == (9.0, az.config["TARGET_DT_HEAT_EXCHANGER"], "IN_BAND"), (k1.delta_t, k1.target_delta_t, k1.rule))
+c("otomatik okuma: kollektör gidiş 60 / dönüş 50 ΔT +10, hedef kollektör ayarı, normal",
+  (kol.delta_t, kol.target_delta_t, kol.rule) == (10.0, az.config["TARGET_DT_COLLECTOR"], "IN_BAND"), (kol.delta_t, kol.target_delta_t, kol.rule))
+k1 = _merkezi(_kz(62.0, 63.0))["Kazan-1"]
+c("gerçekten düşük kazan ΔT'si yine uyarır", (k1.delta_t, k1.rule) == (1.0, "BAND_LOW"), (k1.delta_t, k1.rule))
+k1 = _merkezi(_kz(71.0, 62.0))["Kazan-1"]
+c("noktaları ters bağlı kazan eksi ΔT ile görünür", (k1.delta_t, k1.rule) == (-9.0, "BAND_LOW"), (k1.delta_t, k1.rule))
+m, dt = _su("Kazan", "HEATING", 62.0, 71.0)
+c("elle yüklenen kazanda mod yazılsa da ΔT = çıkış − giriş", dt == 9.0, (m, dt))
+
 gecen = sum(1 for _, k, _ in T if k)
 for ad, k, d in T:
     print(("PASS " if k else "FAIL ") + ad + ("" if k else "   [%s]" % (d,)))

@@ -74,8 +74,11 @@ UFLEME_KURALLARI = ("NOT_COOLING", "NOT_HEATING", "SAT_HIGH", "SAT_LOW")      # 
 def _analiz_dosyasi(yol):
     """({(lokasyon, santral): (sınıf, metin)}, {chiller / kazan: ((sınıf, metin), ΔT, set)}, üfleme sorunu sayısı)"""
     d, m, ufleme = {}, {}, 0
+    gun = _DAMGA.search(os.path.basename(yol))
+    gun = gun.group(1)[:8] if gun else ""
     with open(yol, newline="", encoding="utf-8-sig", errors="replace") as f:
         for r in csv.DictReader(f):
+            r = merkez_cihaz.kayit_duzelt(r, gun)
             onem = next((v for k, v in r.items() if k and k.startswith("Sid")), "")   # sütun adında Kiril harf var
             metin = re.sub(r"^(KRİTİK|UYARI|ANALİZ DIŞI)\s*[:—-]\s*", "", r.get("Aksiyon") or "")
             sonuc = (sinif(onem, r.get("Kural"), r.get("Durum")), metin)

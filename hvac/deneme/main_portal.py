@@ -688,6 +688,17 @@ class HVACAnalyzer:
             return "HEAT" in str(effective_mode).upper()
         return self.utils.is_heating_mode(profile.mode)
 
+    @staticmethod
+    def _mod_sudan(effective_mode: Optional[str]) -> bool:
+        """Mod yazılmamış, su sıcaklığından bulunmuş mu? (determine_effective_mode 2-0)"""
+        return str(effective_mode or "").endswith("(Su sıcaklığı)")
+
+    @staticmethod
+    def _kazan_mi(profile: EquipmentProfile) -> bool:
+        """Kazan satırı: tipi kazan ya da adı "Kazan-1" gibi (otomatik okumada tipi Heat Exchanger'dır)."""
+        return bool(re.search(r"kazan|boiler", str(profile.type or "").lower())
+                    or re.fullmatch(r"(kazan|boiler)\W*\d*", str(profile.name or "").strip().lower()))
+
     def calculate_delta_t(self, profile: EquipmentProfile, effective_mode: Optional[str] = None) -> Tuple[Optional[float], str]:
         """Calculate **WATER** ΔT (coil/plant). 
 
@@ -713,6 +724,13 @@ class HVACAnalyzer:
                 # uygulanıp ΔT negatif çıkıyor, sağlıklı chiller sahte CHILLER_BYPASS (-4)
                 # olarak KRİTİK işaretleniyordu.
                 delta_t = inlet - outlet
+            elif self._kazan_mi(profile):
+                # Kazan da ÜRETİM tarafıdır: dönüş suyu soğuk girer, ısınıp çıkar (mod ne olursa olsun)
+                delta_t = outlet - inlet
+            elif self._mod_sudan(effective_mode) and self._isitma_modunda(profile, effective_mode):
+                # Mod su sıcaklığından bulundu: otomatik okumada giriş = dönüş suyu, elle yüklemede
+                # giriş = gidiş. İkisinde de ΔT = sıcak − soğuk (14.49–14.57 otomatik okumada eksi veriyordu)
+                delta_t = abs(inlet - outlet)
             elif self._isitma_modunda(profile, effective_mode):
                 delta_t = inlet - outlet
             else:
@@ -766,6 +784,11 @@ class HVACAnalyzer:
         mode_for_check = effective_mode if effective_mode else profile.mode
         is_heating = self.utils.is_heating_mode(mode_for_check)
         
+        # Mod yazılmamış, su sıcaklığından bulunmuşsa (otomatik okuma) kollektör ve kazan kendi hedefini
+        # kullanır: KOLLEKTOR_HEDEF_DT / KAZAN_ESANJOR_HEDEF_DT. Isıtma hedefi yalnız yazılan modda geçerlidir.
+        if self._mod_sudan(effective_mode) and eq_type in (EquipmentType.COLLECTOR, EquipmentType.HEAT_EXCHANGER):
+            is_heating = False
+
         # Heating mode target (type-specific)
         if is_heating and eq_type != EquipmentType.CHILLER:
             # AHU: hava ΔT hedefi (SAT-Return)

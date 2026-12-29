@@ -12,10 +12,12 @@ _ch_ic_N, _kaz_dur_N, varsa _kaz_yuz_N); giriş/çıkış suyu aynı ön ekli IN
 Mekanik Zeka → Grafik Tablosu okur (santral_grafik.py).
 """
 import csv
+import json
 import os
 import re
 from datetime import datetime
 
+import kural_tanimlari
 import yollar
 
 BURASI = os.path.dirname(os.path.abspath(__file__))
@@ -87,3 +89,47 @@ def dosya_oku(yol: str) -> dict:
         for r in csv.DictReader(f):
             d.setdefault(r.get("Zaman") or "", {})[r.get("Cihaz") or ""] = [_sayi(r.get(k)) for k in BASLIK[2:]]
     return d
+
+
+# 14.49–14.57 (23.12.2026'dan beri) kazan ve ısıtma kollektörünün ΔT'sini ters işaretle, kollektörün hedefini de
+# 10 yerine 15 °C yazdı: sağlıklı cihaz "ΔT Hedef Altında" uyarısı aldı. Ham kayıt değiştirilmez, okurken düzeltilir.
+TERS_KAYIT = ("20261223", "20270115")               # son gün, düzeltme yaması gecikirse diye geniş
+TERS_HEDEF = {"COLLECTOR": "TARGET_DT_COLLECTOR", "HEAT EXCHANGER": "TARGET_DT_HEAT_EXCHANGER"}
+
+
+def _esikler(base: str = None) -> dict:
+    d = dict(kural_tanimlari.ESIKLER)
+    try:
+        with open(yollar.yol("configs/hvac_settings.json", base or BURASI), encoding="utf-8") as f:
+            d.update({k: float(v) for k, v in json.load(f).items() if k in d and isinstance(v, (int, float))})
+    except (OSError, ValueError):
+        pass
+    return d
+
+
+def ters_mi(gun: str, dt) -> bool:
+    """O dönemde yazılmış eksi kazan / kollektör ΔT'si mi? gun: YYYYMMDD"""
+    return dt is not None and dt < 0 and TERS_KAYIT[0] <= gun <= TERS_KAYIT[1]
+
+
+def kayit_duzelt(r: dict, gun: str, base: str = None) -> dict:
+    """Analiz kaydının satırı; ters yazılmış kazan / kollektör satırı doğru ΔT ve sonuçla döner."""
+    hedef_ad, dt = TERS_HEDEF.get(str(r.get("Tip") or "").upper()), _sayi(r.get("Delta_T_C"))
+    if not hedef_ad or not ters_mi(gun, dt):
+        return r
+    e = _esikler(base)
+    dt, hedef, tol = -dt, e[hedef_ad], e["TOLERANCE_NORMAL"]
+    if dt < hedef - tol:
+        durum, kural, aksiyon = "LOW", "BAND_LOW", "ΔT Hedef Altında - Akış Azalt"
+    elif dt > hedef + tol:
+        durum, kural = "HIGH", "BAND_HIGH"
+        aksiyon = ("ΔT Hedef Üstünde - Akış Artır" if hedef_ad == "TARGET_DT_COLLECTOR"
+                   else "Yüksek ΔT - Akış Azalt / Pompa Hızını Kontrol Et")
+    else:
+        durum = kural = "IN_BAND"
+        aksiyon = "Normal"
+    y = dict(r, Delta_T_C=dt, Hedef_C=hedef, Sapma=round(dt - hedef, 2), Durum=durum, Kural=kural, Aksiyon=aksiyon)
+    for k in r:
+        if k and k.startswith("Sid"):               # sütun adında Kiril harf var
+            y[k] = "OPTIMAL" if kural == "IN_BAND" else "WARNING"
+    return y
