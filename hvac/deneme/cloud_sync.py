@@ -1173,6 +1173,12 @@ def start_background_sync():
                     # değer doğrulama kapısı (5-40 °C) ve denetim izi korunur.
                     if _bacnet_writer_ok and _sb_url and _sb_key:
                         _komutlari_isle(_sb_url, _sb_key, lokasyon_id)
+                    # Şebeke sayacının 10 dakikalık okuması (sebeke_okuma, 29.12.2026): bekleyen yoksa istek atmaz
+                    try:
+                        import sebeke_okuma
+                        sebeke_okuma.gonder(client, lokasyon_id)
+                    except Exception as _soe:
+                        logger.warning(f"Şebeke okuması gönderilemedi: {_soe}")
                     # Her 2 turda bir (≈2 dk): heartbeat + güncelleme kontrolü
                     if _tick % 2 == 0:
                         send_heartbeat(client, lokasyon_id)

@@ -114,6 +114,8 @@ KAYIT = [
     ("veri/kojen_calisma.json", []),
     ("durum/sayac_endeks_ozet.json", []),
     ("veri/sayac_endeks.json", []),
+    ("veri/sebeke_okuma.json", []),
+    ("durum/sebeke_okuma_ozet.json", []),
     ("veri/ahu_okuma_gunluk.csv", []),
     ("veri/ahu_analiz_gunluk.csv", []),
     ("durum/ayar_gonderilmeyen.json", []),

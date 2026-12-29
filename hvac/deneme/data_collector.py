@@ -636,6 +636,13 @@ def start():
     except Exception as e:
         logger.warning("Saatlik endeks kaydi baslatilamadi: %s", e)
 
+    # Şebeke sayacının bütün değerleri 10 dakikada bir (sebeke_okuma.py, 29.12.2026)
+    try:
+        import sebeke_okuma
+        sebeke_okuma.baslat(kilit_al=cihaz_kilidi)
+    except Exception as e:
+        logger.warning("Sebeke sayaci okumasi baslatilamadi: %s", e)
+
     return t1, t2
 
 if __name__ == "__main__":
