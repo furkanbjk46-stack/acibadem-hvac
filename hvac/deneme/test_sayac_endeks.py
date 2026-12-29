@@ -115,6 +115,53 @@ c("10:04'te başlayan program hâlâ okur", SE.sirasi_mi(t10.replace(minute=4), 
 c("10:05'ten sonra o saat atlanır (uydurulmaz)", not SE.sirasi_mi(t10.replace(minute=5), None))
 c("12:00 yeni saattir", SE.sirasi_mi(t10.replace(hour=12), s10))
 
+# 3b) GEÇİCİ 10 dakikalık deneme (29.12.2026 16:00'da kendiliğinden biter; sonraki yamada silinecek)
+g = lambda *a: SE.ara_anahtari(datetime(2026, 12, *a))  # noqa: E731
+c("10 dakikalık aralık anahtarı", g(29, 15, 10, 3)[:19] == "2026-12-29T15:10:00" and g(29, 15, 19, 59) == g(29, 15, 10))
+c("saat başı aralığı normal kayda kalır", g(29, 15, 4) is None)
+c("16:00'da ve sonrasında deneme biter", g(29, 16, 0) is None and g(29, 16, 10) is None and g(30, 9, 20) is None)
+
+
+class Dur(Exception):
+    pass
+
+
+def dongu_dene(saatler):
+    """Döngüyü verilen anlarda birer tur çalıştırır; yazılan {anahtar: sayaçlar} döner."""
+    import data_collector as dc
+    kl, an = tempfile.mkdtemp(prefix="endeks_"), iter(saatler)
+    asil = SE.oku, SE.kaydet, SE.datetime, SE.time.sleep, SE.ana_sayaclar, dc.modbus_get_kwh, dc.modbus_get_reaktif
+
+    class Saat(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.an
+
+    def uyu(_):
+        try:
+            Saat.an = Saat(*next(an))
+        except StopIteration:
+            raise Dur
+    okur, yazar = SE.oku, SE.kaydet
+    SE.oku, SE.kaydet = lambda b=None: okur(kl), lambda s, x, b=None: yazar(s, x, kl)
+    SE.ana_sayaclar = lambda a, l: [({"name": "T"}, "trafo"), ({"name": "S"}, "sebeke")]
+    dc.modbus_get_kwh, dc.modbus_get_reaktif = lambda d: 7.0, lambda d: (2.0, 1.0)
+    SE.datetime, SE.time.sleep = Saat, uyu
+    try:
+        uyu(0)
+        SE.dongu()
+    except Dur:
+        pass
+    finally:
+        SE.oku, SE.kaydet, SE.datetime, SE.time.sleep, SE.ana_sayaclar, dc.modbus_get_kwh, dc.modbus_get_reaktif = asil
+    return {k[11:16]: [x["sayac"] for x in v] for k, v in okur(kl).items()}
+
+
+y = dongu_dene([(2026, 12, 29, 15, 7), (2026, 12, 29, 15, 10, 5), (2026, 12, 29, 15, 10, 25), (2026, 12, 29, 15, 21),
+                (2026, 12, 29, 16, 0, 5), (2026, 12, 29, 16, 10), (2026, 12, 29, 17, 0, 5)])
+c("döngü: 16:00'ya kadar 10 dk'da bir yalnız şebeke, sonra yalnız saat başı bütün sayaçlar",
+  y == {"15:10": ["S"], "15:20": ["S"], "16:00": ["T", "S"], "17:00": ["T", "S"]}, y)
+
 # 4) Kayıt ve gönderim
 d = tempfile.mkdtemp(prefix="endeks_")
 s12 = SE.saat_anahtari(t10.replace(hour=12))

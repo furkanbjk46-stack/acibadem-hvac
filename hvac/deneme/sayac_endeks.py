@@ -39,6 +39,10 @@ OZET = "durum/sayac_endeks_ozet.json"
 TABLO = "sayac_endeks"
 TURLER = ("trafo", "uretim", "sebeke")
 REAKTIF = ("enduktif_kvarh", "kapasitif_kvarh")
+# GEÇİCİ (29.12.2026): endüktif / kapasitif endeksi hemen görmek için şebeke bu saate kadar 10 dakikada bir
+# okunur, sonra kendiliğinden yalnız saat başına döner. Sonraki yamada silinecek.
+GECICI_BITIS = datetime(2026, 12, 29, 16, 0)
+GECICI_DK = 10
 PENCERE_DK = 5                # saat başından sonra en geç bu kadar dakika içinde başlanır; geçtiyse o saat atlanır
 DENEME = 3
 DENEME_BEKLEME_SN = 5.0
@@ -114,6 +118,14 @@ def sirasi_mi(simdi: datetime, son_saat) -> bool:
     return simdi.minute < PENCERE_DK and saat_anahtari(simdi) != son_saat
 
 
+def ara_anahtari(simdi: datetime):
+    """GEÇİCİ deneme: süre dolmadıysa 10 dakikalık aralığın anahtarı; saat başı aralığında ve sonrasında None."""
+    dk = simdi.minute // GECICI_DK * GECICI_DK
+    if simdi >= GECICI_BITIS or not dk:
+        return None
+    return simdi.replace(minute=dk, second=0, microsecond=0).astimezone().isoformat(timespec="seconds")
+
+
 def kaydet(saat, satirlar, base_dir=None):
     p = yollar.dosya_icin(DOSYA, base_dir or BURASI)
     with _dosya_kilidi:
@@ -143,6 +155,10 @@ def dongu(kilit_al=None):
                 eksik = [s["sayac"] for s in satirlar if s["endeks_kwh"] is None]
                 logger.info("Endeks kaydı %s: %d/%d okundu%s", son_saat, len(satirlar) - len(eksik), len(satirlar),
                             " — okunamayan: " + ", ".join(eksik) if eksik else "")
+            ara = ara_anahtari(simdi)
+            if ara and ara not in oku():
+                kaydet(ara, olc([x for x in cihazlar if x[1] == "sebeke"], dc.modbus_get_kwh, kilit_al,
+                                reaktif=dc.modbus_get_reaktif))
         except Exception as e:
             logger.warning("Endeks kaydı yapılamadı: %s", e)
         time.sleep(KONTROL_SN)
