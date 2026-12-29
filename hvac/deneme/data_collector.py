@@ -153,6 +153,12 @@ URETIM_ENERJI_REG = {
 # Adresler: SENTRON PAC3200 Modbus tablosu, Double, Wh.
 SEBEKE_ENERJI_REG = {"siemens": ((801, 805), (809, 813))}
 
+# ŞEBEKE sayacının REAKTİF enerjisi (29.12.2026): (endüktif T1+T2), (kapasitif T1+T2).
+# Adresler: SENTRON PAC3200 kılavuzu A5E01168664B-04, s.43 — 817/821 "Reactive Energy Import"
+# (pozitif = endüktif), 825/829 "Reactive Energy Export" (negatif = kapasitif), Double, varh.
+# Akım trafosu ters bağlıysa ikisi yer değiştirir: EDAŞ sayacıyla karşılaştırılır.
+SEBEKE_REAKTIF_REG = {"siemens": ((817, 821), (825, 829))}
+
 
 def _siemens_double(ip, adres):
     """Siemens PAC: tek double (4 register) oku. Hata → None."""
@@ -246,6 +252,17 @@ def modbus_get_kwh(device):
     except Exception:
         pass
     return None  # Baglanti hatasi
+
+def modbus_get_reaktif(device):
+    """Şebeke sayacının reaktif endeksi: (endüktif, kapasitif) kVArh.
+    Okunamadı → None (yeniden denenir); bu sayaçta adresi bilinmiyorsa → (None, None)."""
+    net = SEBEKE_REAKTIF_REG.get(device.get("brand")) if device.get("sebeke") else None
+    if not net:
+        return None, None
+    okunan = [[_siemens_double(device["ip"], r) for r in grup] for grup in net]
+    if any(v is None for grup in okunan for v in grup):
+        return None                          # yarım değer yazılmaz
+    return tuple(round(sum(grup) / 1000, 3) for grup in okunan)  # varh → kVArh
 
 def modbus_thread():
     logger.info("Modbus thread baslatildi (%d analizor, gunluk saat %02d:%02d)",

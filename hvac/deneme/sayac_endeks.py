@@ -17,6 +17,10 @@ NASIL:
 
 İki saat arasındaki tüketim = sonraki endeks − önceki endeks. Kojen endeksi Giren + Verilen toplamı,
 şebeke endeksi Giren − Verilen'dir (data_collector.modbus_get_kwh).
+
+REAKTİF (29.12.2026): şebeke sayacının endüktif ve kapasitif endeksi (kVArh) aynı satıra yazılır
+(data_collector.modbus_get_reaktif; tablo sütunları: veritabani/degisiklikler/017). Diğer sayaçlarda boştur.
+Reaktif okunamazsa kWh kaydı bundan etkilenmez.
 """
 import json
 import logging
@@ -24,6 +28,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import datetime
 
 import yollar
@@ -33,6 +38,7 @@ DOSYA = "veri/sayac_endeks.json"
 OZET = "durum/sayac_endeks_ozet.json"
 TABLO = "sayac_endeks"
 TURLER = ("trafo", "uretim", "sebeke")
+REAKTIF = ("enduktif_kvarh", "kapasitif_kvarh")
 PENCERE_DK = 5                # saat başından sonra en geç bu kadar dakika içinde başlanır; geçtiyse o saat atlanır
 DENEME = 3
 DENEME_BEKLEME_SN = 5.0
@@ -61,7 +67,8 @@ def _json_yaz(p, veri):
 
 
 def oku(base_dir=None) -> dict:
-    """{"2026-12-16T10:00:00+03:00": [{"sayac", "tur", "endeks_kwh", "okuma_zamani"}, ...]}"""
+    """{"2026-12-16T10:00:00+03:00": [{"sayac", "tur", "endeks_kwh", "enduktif_kvarh", "kapasitif_kvarh",
+    "okuma_zamani"}, ...]} — reaktif alanlar 29.12.2026 öncesi kayıtlarda yoktur."""
     return _json_oku(yollar.dosya_icin(DOSYA, base_dir or BURASI))
 
 
@@ -71,24 +78,25 @@ def ana_sayaclar(analizorler, sayac_listesi) -> list:
     return [(d, tur[d.get("name")]) for d in analizorler or [] if tur.get(d.get("name")) in TURLER]
 
 
-def olc(cihazlar, okuyucu, kilit_al=None, deneme=DENEME, bekleme=DENEME_BEKLEME_SN) -> list:
-    """Bütün sayaçları aynı anda okur; okunamayanı yeniden dener."""
+def olc(cihazlar, okuyucu, kilit_al=None, deneme=DENEME, bekleme=DENEME_BEKLEME_SN, reaktif=None) -> list:
+    """Bütün sayaçları aynı anda okur; okunamayanı yeniden dener. reaktif: şebeke sayacının
+    (endüktif, kapasitif) okuyucusu; okunamazsa None döner."""
     def tek(dev, tur):
-        deger = None
+        deger, reak = None, None if reaktif and tur == "sebeke" else (None, None)
         for i in range(max(1, deneme)):
             if i:
                 time.sleep(bekleme)
             try:
-                if kilit_al:
-                    with kilit_al(dev):
+                with kilit_al(dev) if kilit_al else nullcontext():
+                    if deger is None:
                         deger = okuyucu(dev)
-                else:
-                    deger = okuyucu(dev)
+                    if reak is None:
+                        reak = reaktif(dev)
             except Exception as e:
                 logger.warning("%s endeksi okunamadı: %s", dev.get("name"), e)
-            if deger is not None:
+            if deger is not None and reak is not None:
                 break
-        return {"sayac": dev.get("name"), "tur": tur, "endeks_kwh": deger,
+        return {"sayac": dev.get("name"), "tur": tur, "endeks_kwh": deger, **dict(zip(REAKTIF, reak or (None, None))),
                 "okuma_zamani": datetime.now().astimezone().isoformat(timespec="seconds")}
 
     if not cihazlar:
@@ -130,7 +138,7 @@ def dongu(kilit_al=None):
             simdi = datetime.now()
             if sirasi_mi(simdi, son_saat):
                 son_saat = saat_anahtari(simdi)
-                satirlar = olc(cihazlar, dc.modbus_get_kwh, kilit_al)
+                satirlar = olc(cihazlar, dc.modbus_get_kwh, kilit_al, reaktif=dc.modbus_get_reaktif)
                 kaydet(son_saat, satirlar)
                 eksik = [s["sayac"] for s in satirlar if s["endeks_kwh"] is None]
                 logger.info("Endeks kaydı %s: %d/%d okundu%s", son_saat, len(satirlar) - len(eksik), len(satirlar),
@@ -160,7 +168,7 @@ def gonder(client, lokasyon_id, base_dir=None) -> dict:
     giden = set(_json_oku(p).get(lokasyon_id) or [])
     bekleyen = sorted(s for s in veri if s not in giden)[:GONDER_SAAT]
     sonuc = {"saat": len(bekleyen), "satir": 0}
-    satirlar = [dict(x, lokasyon_id=lokasyon_id, saat=s) for s in bekleyen for x in veri[s]]
+    satirlar = [{**dict.fromkeys(REAKTIF), **x, "lokasyon_id": lokasyon_id, "saat": s} for s in bekleyen for x in veri[s]]
     if not satirlar:
         return sonuc
     try:

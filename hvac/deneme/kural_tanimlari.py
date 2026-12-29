@@ -1253,11 +1253,12 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                       '±2 °C',
               'AHU — ısıtma (hava)': '10 °C',
               'Chiller': '5 °C',
-              'Kollektör': 'Soğutmada 10 °C (KOLLEKTOR_HEDEF_DT), ısıtmada 15 °C (ISITMA_HEDEF_DT)',
-              'Kazan': "Isıtmada 15 °C (ISITMA_HEDEF_DT); kazan 'Diğer' tipte sayılır, soğutma modunda 5 °C "
-                       '(DEFAULT_HEDEF_DT)',
-              'Eşanjör': 'Soğutmada 10 °C (KAZAN_ESANJOR_HEDEF_DT), ısıtmada 8 °C (ESANJOR_ISITMA_HEDEF, Sabit '
-                         'Sınırlar)',
+              'Kollektör': '10 °C (KOLLEKTOR_HEDEF_DT). Elle yüklenen dosyada ısıtma modu yazılırsa 15 °C '
+                           '(ISITMA_HEDEF_DT)',
+              'Kazan': '10 °C (KAZAN_ESANJOR_HEDEF_DT). Elle yüklenen dosyada tipi "Kazan" yazılırsa \'Diğer\' '
+                       'sayılır: ısıtmada 15 °C (ISITMA_HEDEF_DT), değilse 5 °C (DEFAULT_HEDEF_DT)',
+              'Eşanjör': '10 °C (KAZAN_ESANJOR_HEDEF_DT). Elle yüklenen dosyada ısıtma modu yazılırsa 8 °C '
+                         '(ESANJOR_ISITMA_HEDEF, Sabit Sınırlar)',
               'Diğer': '5 °C (DEFAULT_HEDEF_DT)',
               'FCU': 'Analiz edilmez (16.12.2026)'},
  'Ek Kontroller': {'Üfleme Ayarlar aralığının dışında': 'Yalnız AHU. Üfleme, o moddaki ayarlı aralığın (± '
@@ -1269,12 +1270,12 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                  '(vanası olmayan santral AUTO sayılır; kollektör, eşanjör ve '
                                                  "chiller'de yazılan mod kullanılır)  1b) AUTO'da santral dışı su "
                                                  'ekipmanı: su ≥ SU_ISITMA_SINIRI ısıtma, iki su da ≤ '
-                                                 "SU_SOGUTMA_SINIRI soğutma  2) AUTO'da iki vana da ≥ MOD_VANA → "
-                                                 'belirsiz  3) bir vana tam açık → o vana  4) mahal-set farkı ≥ '
-                                                 'TALEP_MAHAL_FARK → mahal sıcaksa soğutma, soğuksa ısıtma  5) açık '
-                                                 'olan vana  6) üfleme-emiş farkı > MOD_UFLEME_FARK  7) dış hava '
-                                                 '(MOD_OAT_ISITMA / MOD_OAT_SOGUTMA). Hiçbiri olmazsa üfleme '
-                                                 'kontrolü yapılmaz',
+                                                 'SU_SOGUTMA_SINIRI soğutma (kollektör ve kazan kendi ΔT hedefini '
+                                                 "kullanır)  2) AUTO'da iki vana da ≥ MOD_VANA → belirsiz  3) bir "
+                                                 'vana tam açık → o vana  4) mahal-set farkı ≥ TALEP_MAHAL_FARK → '
+                                                 'mahal sıcaksa soğutma, soğuksa ısıtma  5) açık olan vana  6) '
+                                                 'üfleme-emiş farkı > MOD_UFLEME_FARK  7) dış hava (MOD_OAT_ISITMA / '
+                                                 'MOD_OAT_SOGUTMA). Hiçbiri olmazsa üfleme kontrolü yapılmaz',
                    'Santralde hangi kural yazılır': '1) Bakım kartı  2) Ön kontrol: kapalı, fan, basınç, sensör, '
                                                     'veri yok  3) Veri eksik / inandırıcı olmayan emiş  4) Vana '
                                                     'kapalı / bekleme  5) ΔT kuralları (TERS_ΔT, DUSUK_ΔT, '

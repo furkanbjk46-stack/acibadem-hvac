@@ -69,6 +69,42 @@ gorulen = []
 SE.olc([({"name": "A"}, "trafo")], lambda d: gorulen.append(kilit.locked()) or 1.0, kilit_al=lambda d: kilit)
 c("okuma cihaz kilidi altında", gorulen == [True] and not kilit.locked(), gorulen)
 
+# 2b) Şebekenin reaktif endeksi (29.12.2026)
+SEB = [({"name": "S"}, "sebeke"), ({"name": "K"}, "uretim")]
+rs = []
+
+
+def reaktif(d):
+    rs.append(d["name"])
+    return None if len(rs) < 2 else (10.5, 3.25)       # ilk okuma kopuk
+
+
+kwh = []
+r = {x["sayac"]: x for x in SE.olc(SEB, lambda d: kwh.append(d["name"]) or 5.0, bekleme=0, reaktif=reaktif)}
+c("şebekede endüktif ve kapasitif yazılır", (r["S"]["enduktif_kvarh"], r["S"]["kapasitif_kvarh"]) == (10.5, 3.25), r["S"])
+c("reaktif yalnız şebekeden okunur, kopunca yeniden denenir", rs == ["S", "S"], rs)
+c("kojen satırında reaktif boş", r["K"]["enduktif_kvarh"] is None and r["K"]["kapasitif_kvarh"] is None, r["K"])
+c("reaktif yeniden denenirken okunmuş kWh yeniden okunmaz", kwh.count("S") == 1, kwh)
+r = SE.olc(SEB[:1], lambda d: 5.0, bekleme=0, reaktif=lambda d: None)[0]
+c("reaktif hiç okunamazsa kWh yine yazılır", r["endeks_kwh"] == 5.0 and r["enduktif_kvarh"] is None, r)
+r = SE.olc(SEB[:1], lambda d: None, bekleme=0, reaktif=lambda d: (1.0, 2.0))[0]
+c("kWh okunamazsa reaktif yine yazılır", r["endeks_kwh"] is None and r["kapasitif_kvarh"] == 2.0, r)
+
+import data_collector as DCM  # noqa: E402
+REG = {817: 900000.0, 821: 100000.0, 825: 40000.0, 829: 2500.0}     # varh
+asil, DCM._siemens_double = DCM._siemens_double, lambda ip, adres: REG.get(adres)
+try:
+    c("PAC3200: endüktif 817+821, kapasitif 825+829, kVArh",
+      DCM.modbus_get_reaktif({"ip": "x", "brand": "siemens", "sebeke": True}) == (1000.0, 42.5))
+    c("şebeke olmayan ya da adresi bilinmeyen sayaç: boş, hata değil",
+      DCM.modbus_get_reaktif({"ip": "x", "brand": "siemens"}) == (None, None)
+      and DCM.modbus_get_reaktif({"ip": "x", "brand": "janitza", "sebeke": True}) == (None, None))
+    del REG[829]
+    c("bir adres okunamazsa yarım değer yazılmaz",
+      DCM.modbus_get_reaktif({"ip": "x", "brand": "siemens", "sebeke": True}) is None)
+finally:
+    DCM._siemens_double = asil
+
 # 3) Zamanlama
 t10 = datetime(2026, 12, 16, 10, 0, 1)
 s10 = SE.saat_anahtari(t10)
@@ -109,8 +145,9 @@ c("tablo yokken hata fırlatmaz", "hata" in SE.gonder(Istemci(True), "maslak", d
 ist = Istemci()
 s = SE.gonder(ist, "maslak", d)
 c("bekleyen saatler tablo açılınca gider", s["satir"] == 2 and len(ist.giden) == 2, s)
-c("satır sütunları tabloyla aynı", set(ist.giden[0]) ==
-  {"lokasyon_id", "saat", "sayac", "tur", "endeks_kwh", "okuma_zamani"}, ist.giden[0])
+c("satır sütunları tabloyla aynı (reaktifsiz eski kayıtta da)", all(set(x) ==
+  {"lokasyon_id", "saat", "sayac", "tur", "endeks_kwh", "enduktif_kvarh", "kapasitif_kvarh", "okuma_zamani"}
+  for x in ist.giden), ist.giden[0])
 c("gönderilen saat yeniden gönderilmez", SE.gonder(Istemci(), "maslak", d)["saat"] == 0)
 eski = SE.SAKLA_SAAT
 SE.SAKLA_SAAT = 1
@@ -122,11 +159,14 @@ c("yerel dosya sınırlı, en yeni saat kalır", list(SE.oku(d)) == [s12])
 DC = open(os.path.join(BURASI, "data_collector.py"), encoding="utf-8").read()
 CS = open(os.path.join(BURASI, "cloud_sync.py"), encoding="utf-8").read()
 c("data_collector kendi kilidiyle başlatır", "sayac_endeks.baslat(kilit_al=cihaz_kilidi)" in DC)
+c("döngü reaktifi okutur", "reaktif=dc.modbus_get_reaktif" in open(SE.__file__, encoding="utf-8").read())
 c("cloud_sync gönderir", "sayac_endeks.gonder(client, lokasyon_id)" in CS)
 c("dosya katmanları", yollar.katman(SE.DOSYA) == "veri" and yollar.katman(SE.OZET) == "durum")
 SQLP = os.path.join(BURASI, "..", "..", "veritabani", "degisiklikler", "014_sayac_endeks.sql")
 if os.path.exists(SQLP):                             # acibadem-hvac reposunda veritabani/ yok
     SQL = open(SQLP, encoding="utf-8").read()
+    SQL17 = open(os.path.join(os.path.dirname(SQLP), "017_sayac_endeks_reaktif.sql"), encoding="utf-8").read()
+    c("reaktif sütunları SQL'de", all("ADD COLUMN IF NOT EXISTS %s double precision" % s in SQL17 for s in SE.REAKTIF))
     c("SQL anahtarı gönderimle aynı", "PRIMARY KEY (%s)" % ist.cakisma.replace(",", ", ") in SQL, ist.cakisma)
 
 print("\n%d/%d PASS" % (gecti, gecti + basarisiz))
