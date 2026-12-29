@@ -193,7 +193,9 @@ c("[kaynak] log dosyası kilidi alan süreçte kuruluyor",
 c("[kaynak] modül düzeyinde RotatingFileHandler kurulmuyor",
   "_RFH(" not in _cs.split("def log_dosyasi_kur")[0])
 
-# Temizlik
+# Temizlik (kilit dosyası açıkken Windows sildirmez: her koşudan .kilit_test_*.lock kalıyordu)
+for _f in kilit._tutulan.values():
+    _f.close()
 for _ek in ("", "_k", "_h"):
     try:
         os.remove(kilit._dosya(AD + _ek))

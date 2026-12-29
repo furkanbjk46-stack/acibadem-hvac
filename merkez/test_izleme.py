@@ -172,7 +172,7 @@ c("agent sayfası exec (app_merkez) ve doğrudan açılışta bulunur",
 c("örnek raporlar gerçek arıza değildir diye işaretli", "ÖRNEK · gerçek arıza değildir" in _agh)
 
 # ── Kurulum SQL'i ─────────────────────────────────────────────────────────
-_sql = open(os.path.join(BURASI, "izleme_kurulum.sql"), encoding="utf-8").read()
+_sql = open(os.path.join(BURASI, "eski_sql", "izleme_kurulum.sql"), encoding="utf-8").read()
 c("fonksiyon salt okur (STABLE)", "STABLE" in _sql)
 c("fonksiyon service_role'a açılır", "GRANT EXECUTE" in _sql and "service_role" in _sql)
 c("anon/authenticated yetkisi geri alınır",

@@ -80,7 +80,7 @@ kaynak = open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read()
 c("portal SCHEMA hava sütunlarını içeriyor (yoksa her açılışta SİLER)",
   "SCHEMA = SCHEMA + _HAVA_SUTUNLARI" in kaynak and "from hava_durumu import HAVA_SUTUNLARI" in kaynak)
 c("portal sayısal hava sütunlarını sayıya çeviriyor", "] + _HAVA_SAYISAL" in kaynak)
-sql = open(os.path.join(BURASI, "..", "..", "merkez", "energy_data_hava_sutunlari.sql"), encoding="utf-8").read()
+sql = open(os.path.join(BURASI, "..", "..", "merkez", "eski_sql", "energy_data_hava_sutunlari.sql"), encoding="utf-8").read()
 c("Supabase SQL'i her sütunu ekliyor", all('"%s"' % s in sql for s in HD.HAVA_SUTUNLARI))
 c("nem BACnet noktası eşleşmiş", DB.BACNET_MAP.get("DIS HAVA NEM") == "Dis_Hava_Nem_Yuzde")
 satir = DB.build_daily_row("2026-10-23", {"DIS HAVA": 16.4, "DIS HAVA NEM": 71.5}, None)

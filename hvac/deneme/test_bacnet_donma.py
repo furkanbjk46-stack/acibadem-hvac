@@ -129,7 +129,7 @@ c("Kojen_Adet şemada ve donma temizliğinde",
 _kaynak = open(os.path.join(BURASI, "app_portal.py"), encoding="utf-8").read()
 c("portal SCHEMA ve NUMERIC_COLS Kojen_Adet içeriyor (yoksa portal SİLER)",
   _kaynak.count('"Kojen_Adet"') >= 2)
-c("Supabase SQL'i hazır", os.path.exists(os.path.join(BURASI, "..", "..", "merkez", "energy_data_kojen_adet.sql")))
+c("Supabase SQL'i hazır", os.path.exists(os.path.join(BURASI, "..", "..", "merkez", "eski_sql", "energy_data_kojen_adet.sql")))
 
 hata = [x for x in T if not x[1]]
 for ad, ok, detay in T:

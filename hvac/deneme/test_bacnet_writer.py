@@ -352,8 +352,8 @@ for _n, _v, _ok in [("CH1_REM_SET", 7.5, True), ("CH1_REM_SET", 5.5, False), ("C
                     ("TANIMSIZ_NOKTA", 35, True), ("TANIMSIZ_NOKTA", 41, False)]:
     c("[aralik] %s = %s %s" % (_n, _v, "kabul" if _ok else "red"), bw.komut_degeri_gecerli(_v, _n)[0] == _ok)
 _sql = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                         "merkez", "rls_komut_aralik.sql"), encoding="utf-8").read()     if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                   "merkez", "rls_komut_aralik.sql")) else None
+                         "merkez", "eski_sql", "rls_komut_aralik.sql"), encoding="utf-8").read()     if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                   "merkez", "eski_sql", "rls_komut_aralik.sql")) else None
 if _sql is not None:     # yalnız geliştirme deposunda: veritabanı tetikleyicisi AYNI aralıkları kullanır
     for _d, _a, _u in bw.NOKTA_ARALIKLARI:
         c("[aralik] SQL tetikleyicisi aynı: %s" % _d,

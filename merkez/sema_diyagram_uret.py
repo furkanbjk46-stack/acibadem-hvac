@@ -92,7 +92,7 @@ def izleme_html(kullanim, lim):
                 "<span class='nokta' style='background:#fab219'></span>"
                 "Kullanım ve izleme</h2>"
                 "<div class='uyari-kutu'>Bu bölüm için tek seferlik kurulum gerekiyor: "
-                "<code>merkez/izleme_kurulum.sql</code> dosyasını Supabase → SQL Editor'de "
+                "<code>merkez/eski_sql/izleme_kurulum.sql</code> dosyasını Supabase → SQL Editor'de "
                 "çalıştırın, sonra üreteci yeniden koşun. Fonksiyon salt okurdur ve "
                 "yalnızca service_role'a açılır.</div></section>")
 
@@ -340,7 +340,7 @@ def main():
     lim = izleme.limitler()
     kullanim = izleme.kullanim_oku(URL, _anahtar())
     if kullanim is None:
-        print("NOT: synapse_kullanim() yok - once merkez/izleme_kurulum.sql calistirilmali.")
+        print("NOT: synapse_kullanim() yok - once merkez/eski_sql/izleme_kurulum.sql calistirilmali.")
     with open(CIKTI, "w", encoding="utf-8") as f:
         f.write(html_uret(tablolar, sayilar, izleme_html(kullanim, lim)))
     for sev, bas, _a in izleme.alarmlar(kullanim, lim):

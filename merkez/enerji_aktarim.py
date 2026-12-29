@@ -5,7 +5,7 @@ ENERJİ AKTARIMI — Canlı İzleme → Enerji Yönetim portalı (aylık dosya)
 
 Enerji Yönetim portalı (ayrı uygulama, ayrı veritabanı) lokasyonların günlük
 şebeke tüketimini ve kojen üretimini bu modülün yazdığı dosyadan okur; Synapse
-veritabanına bağlanmaz (veritabani/ENERJI_AKTARIM_KLASOR_TALEBI.md).
+veritabanına bağlanmaz (belgeler/sunucu_talepleri/ENERJI_AKTARIM_KLASOR_TALEBI.md).
 
 Klasör: ENERJI_AKTARIM_KLASOR ortam değişkeni, yoksa /opt/ortak/enerji_aktarim
 

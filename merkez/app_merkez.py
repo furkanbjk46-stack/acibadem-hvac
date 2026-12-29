@@ -4516,7 +4516,7 @@ with st.container(key="ayarlar_panel"):
         _ea_liste = _ea.mevcut()
         if _ea_liste is None:
             st.info("Aktarım klasörü bu sunucuda yok ya da okunamıyor. Klasör yönetici tarafından "
-                    "açılınca (veritabani/ENERJI_AKTARIM_KLASOR_TALEBI.md) dosyalar burada görünür.")
+                    "açılınca (belgeler/sunucu_talepleri/ENERJI_AKTARIM_KLASOR_TALEBI.md) dosyalar burada görünür.")
         else:
             for _ea_u in (_ea.uyarilar() or []):
                 (st.warning if _ea_u[1] == "uyari" else st.info)("%s — %s" % (_ea_u[2], _ea_u[3]))

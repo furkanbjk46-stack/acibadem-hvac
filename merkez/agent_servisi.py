@@ -3,7 +3,7 @@
 AGENT SERVİSİ — üst agent + hava besleyici, Synapse'ten BAĞIMSIZ süreç (thapps)
 ==============================================================================
 
-Yönetici systemd servisi olarak kurar (veritabani/UST_AGENT_SERVIS_TALEBI.md):
+Yönetici systemd servisi olarak kurar (belgeler/sunucu_talepleri/UST_AGENT_SERVIS_TALEBI.md):
 
     WorkingDirectory=/opt/canliizleme_app/merkez
     EnvironmentFile=/etc/canliizleme/ust_agent.env     # SYNAPSE_URL, SYNAPSE_AGENT_KEY
