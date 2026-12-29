@@ -1,5 +1,5 @@
 /* MEKANİK ZEKA — "Grafik Tablosu" sekmesi (28.12.2026)
-   Santral, chiller ve kazanların cihaz cihaz son 7 günü, 15 dakikalık: çalışma, vana / yük, sıcaklık, analiz sonucu.
+   Santral, chiller ve kazanların cihaz cihaz son 7 günü, 15 dakikalık: çalışma, vana / yük, sıcaklık.
    Veri: /api/santral_grafik (santral_grafik.py). index.html: mzGorunum('grafik') → mzSantralAc(). */
 (function () {
     "use strict";
@@ -21,7 +21,7 @@
 #sgAna { display: flex; flex-direction: column; gap: 12px; } #sgAna > * { flex-shrink: 0; }
 .sg-bas { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
 .sg-bas h2 { font-size: 17px; font-weight: 800; letter-spacing: -.01em; margin: 0; color: var(--y-yazi); } .sg-bas h2 span { font-size: 12px; font-weight: 600; color: var(--y-soluk); margin-left: 6px; letter-spacing: 0; }
-.sg-kutular { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sg-kutular { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .sg-k { background: var(--y-ic); border: 1px solid var(--y-cizgi); border-radius: 14px; padding: 9px 13px; } .sg-k small { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--y-ikinci); font-weight: 600; }
 .sg-k b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; } .sg-k em { font-style: normal; font-size: 11px; color: var(--y-soluk); }
 .sg-nk { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
@@ -32,14 +32,14 @@
 .sg-cb { display: flex; align-items: center; gap: 7px; height: 18px; } .sg-cb div { height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; } .sg-cb span { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sg-tablo { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .sg-tablo th { text-align: right; font-weight: 700; color: var(--y-ikinci); font-size: 11px; padding: 5px 8px; border-bottom: 1px solid #cbd5e1; white-space: nowrap; background: #fff; text-transform: none; letter-spacing: 0; }
-.sg-tablo td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #eef2f6; white-space: nowrap; } .sg-tablo th:first-child, .sg-tablo td:first-child, .sg-tablo .sol { text-align: left; }
+.sg-tablo td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #eef2f6; white-space: nowrap; } .sg-tablo th:first-child, .sg-tablo td:first-child { text-align: left; }
 .sg-gun tbody tr { cursor: pointer; } .sg-gun tbody tr:hover, .sg-gun tr.sec { background: #f0fdf9; }
-.sg-kay { overflow: auto; } .sg-uzun { max-height: 62vh; } .sg-uzun th { position: sticky; top: 0; }
+.sg-kay { overflow: auto; }
 .sg-ip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 14px 34px -12px rgba(15,23,42,.3); padding: 8px 11px; font-size: 11.5px; min-width: 178px; z-index: 5; display: none; }
 .sg-ip p { font-weight: 700; margin: 0 0 4px; } .sg-ip div { display: flex; align-items: center; gap: 7px; line-height: 1.55; } .sg-ip div b { min-width: 48px; } .sg-ip div span { color: var(--y-ikinci); } .sg-ip u { width: 12px; height: 0; border-top: 3px solid; border-radius: 2px; flex-shrink: 0; }
 .sg-lej { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 11px; color: var(--y-ikinci); } .sg-lej span { display: inline-flex; gap: 6px; align-items: center; } .sg-ramp { width: 110px; height: 9px; border-radius: 3px; display: inline-block; }
 .sg-bos { padding: 60px 20px; text-align: center; color: var(--y-ikinci); font-size: 13px; } .sg-bos b { display: block; font-size: 15px; color: var(--y-yazi); margin-bottom: 4px; }
-@media (max-width: 1100px) { #mzSantral { grid-template-columns: minmax(0, 1fr); } .sg-liste { max-height: 300px; } .sg-ana { overflow: visible; } .sg-ikili { grid-template-columns: minmax(0, 1fr); } .sg-kutular { grid-template-columns: repeat(2, minmax(0, 1fr)); } }`;
+@media (max-width: 1100px) { #mzSantral { grid-template-columns: minmax(0, 1fr); } .sg-liste { max-height: 300px; } .sg-ana { overflow: visible; } .sg-ikili { grid-template-columns: minmax(0, 1fr); } }`;
     document.head.appendChild(st);
 
     var RENK = { c: "#257de0", h: "#f47230", u: "#6a4ce2", e: "#00a888", s: "#475569", y: "#257de0", g: "#00a888", k: "#6a4ce2", f: "#257de0", acik: "#10b981", kapali: "#cbd5e1" };
@@ -62,7 +62,7 @@
     };
     var OLCU = { o: "Çalışma", c: "Soğutma vanası", h: "Isıtma vanası", y: "Yük", d: "Analiz sonucu" };
     var V = null, S = [], GUN = [], TOPLAM = 672, SON = -1;       // SON: verisi olan son dilim
-    var tur = "ahu", secili = {}, lok = "", en = 0, aralik = -1, gor = "grafik", olcu = "o", ara = "", alindi = 0, yukleniyor = false;
+    var tur = "ahu", secili = {}, lok = "", en = 0, aralik = -1, olcu = "o", ara = "", alindi = 0, yukleniyor = false;
 
     var $ = id => document.getElementById(id);
     var esc = t => String(t).replace(/[&<>"']/g, k => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[k]));
@@ -80,7 +80,6 @@
     var sayi = v => (v === Math.round(v) ? sy(v) : sy(v, 1));
     var kimlik = s => s.l + "|" + s.a;
     var sonuc = (s, i) => s.d[i] == null ? null : V.sonuclar[s.d[i]];
-    var sonucYazi = d => SINIF[d[0]][0] + (d[1] && d[1] !== SINIF[d[0]][0] ? " · " + esc(d[1]) : "");
 
     // Yalnız cihaz çalışırkenki değerler; Start/Stop hiç okunmuyorsa bütün okumalar
     function degerler(s, k, a, b) {
@@ -89,13 +88,13 @@
         return l;
     }
     function ozet(s, a, b) {
-        let on = 0, bilinen = 0, kr = 0, uy = 0;
+        let on = 0, bilinen = 0, kr = 0;
         for (let i = a; i < b && i <= SON; i++) {
             if (s.o[i] != null) { bilinen++; on += s.o[i]; }
             const d = sonuc(s, i);
-            if (d && d[0] === "k") kr++; else if (d && d[0] === "u") uy++;
+            if (d && d[0] === "k") kr++;
         }
-        return { on: on / 4, yuz: bilinen ? 100 * on / bilinen : null, kr: kr / 4, uy: uy / 4 };
+        return { on: on / 4, yuz: bilinen ? 100 * on / bilinen : null, kr: kr / 4 };
     }
     // Aynı değerin sürdüğü aralıklar: [{v, a, b}]
     function parcalar(fn, a, b) {
@@ -136,11 +135,10 @@
         $("sgAra").oninput = () => { ara = $("sgAra").value; listeCiz(); };
     }
     function tamCiz() {
-        const yer = q => { const e = document.querySelector(q); return e ? e.scrollTop : 0; }, y1 = yer("#sgListe"), y2 = yer("#sgKaydir"), y3 = yer("#sgIc .sg-uzun"), odak = document.activeElement && document.activeElement.id === "sgAra";
+        const yer = q => { const e = document.querySelector(q); return e ? e.scrollTop : 0; }, y1 = yer("#sgListe"), y2 = yer("#sgKaydir"), odak = document.activeElement && document.activeElement.id === "sgAra";
         if (!S.length) return iskelet('<div class="sg-bos"><b>Henüz kayıtlı okuma yok</b>Cihazlar okunup analiz edildikçe son 7 gün burada görünür.</div>');
         iskelet(); listeCiz(); ciz();
         $("sgListe").scrollTop = y1; $("sgKaydir").scrollTop = y2;
-        if (y3 && document.querySelector("#sgIc .sg-uzun")) document.querySelector("#sgIc .sg-uzun").scrollTop = y3;
         if (odak) $("sgAra").focus();
     }
     function sec_(k) { secili[tur] = k; listeCiz(); ciz(); $("sgKaydir").scrollTop = 0; }
@@ -181,10 +179,9 @@
             const alt = !l.length ? (s.oku && !o.on ? "hiç çalışmadı" : "kayıt yok") : s.tur === "ahu" ? sy(l.filter(x => x >= 75).length / 4, 1) + " saat %75 ve üstü açık" : `en düşük ${bicim(k, Math.min(...l))} · en yüksek ${bicim(k, Math.max(...l))}`;
             return kutu(r, SERI[k][0] + ", ortalama", bicim(k, ort(l)), alt);
         };
-        $("sgAna").innerHTML = `<div class="sg-bas"><h2>${esc(s.a)}<span>${s.l ? esc(s.l) + " · " : ""}${altYazi(b)}</span></h2><div class="sg-grup" id="sgGor"><button type="button" data-v="grafik" class="${gor === "grafik" ? "acik" : ""}">Grafik</button><button type="button" data-v="tablo" class="${gor === "tablo" ? "acik" : ""}">15 dk tablosu</button></div></div>${gunSeridi()}
-<div class="sg-kutular">${kutu(RENK.acik, "Çalışma süresi", s.oku ? sy(o.on, 1) + " saat" : "—", s.oku ? "kayıtlı süreye oranı " + yz(o.yuz) : "çalışma bilgisi okunamıyor")}${T.kutu.map(k => olcum(k, RENK[k])).join("")}${kutu(SINIF.k[1], "Kritik sonuç", sy(o.kr, 1) + " saat", "Uyarı " + sy(o.uy, 1) + " saat")}</div><div id="sgIc"></div>`;
-        document.querySelectorAll("#sgGor button").forEach(x => { x.onclick = () => { gor = x.dataset.v; ciz(); }; });
-        if (gor === "tablo") tablo(s, a, b); else grafik(s, a, b);
+        $("sgAna").innerHTML = `<div class="sg-bas"><h2>${esc(s.a)}<span>${s.l ? esc(s.l) + " · " : ""}${altYazi(b)}</span></h2></div>${gunSeridi()}
+<div class="sg-kutular">${kutu(RENK.acik, "Çalışma süresi", s.oku ? sy(o.on, 1) + " saat" : "—", s.oku ? "kayıtlı süreye oranı " + yz(o.yuz) : "çalışma bilgisi okunamıyor")}${T.kutu.map(k => olcum(k, RENK[k])).join("")}</div><div id="sgIc"></div>`;
+        grafik(s, a, b);
     }
     // Chiller ve kazan kaydı sonradan başladı: öncesinin nereden geldiği yazılır
     function kaynakNotu(s, a, b) {
@@ -194,11 +191,11 @@
 
     function grafik(s, a, b) {
         const T = TUR[s.tur];
-        $("sgIc").innerHTML = `<div class="sg-alan" id="sgCizim"><div class="sg-ip" id="sgIpucu"></div></div><div class="sg-lej" style="margin:4px 0 12px 46px">${nk(RENK.acik, "Çalışıyor / Normal")}${nk(SINIF.u[1], "Uyarı")}${nk(SINIF.k[1], "Kritik")}${nk(RENK.kapali, "Durdu / analiz dışı")}${nk("#eef2f6;border:1px solid #cbd5e1", "Gri zemin: " + T.birim + " duruyor")}</div>${kaynakNotu(s, a, b)}<div class="sg-ikili"><div class="sg-bolum" id="sgBant"></div><div class="sg-bolum" id="sgGun"></div></div>`;
-        const W = Math.max(340, $("sgCizim").clientWidth), L = 46, R = 14, y1 = 12, y2 = 34, gunluk = b - a === 96, x = i => L + (i - a) / (b - a) * (W - L - R);
+        $("sgIc").innerHTML = `<div class="sg-alan" id="sgCizim"><div class="sg-ip" id="sgIpucu"></div></div><div class="sg-lej" style="margin:4px 0 12px 46px">${nk(RENK.acik, "Çalışıyor")}${nk(RENK.kapali, "Durdu")}${nk("#eef2f6;border:1px solid #cbd5e1", "Gri zemin: " + T.birim + " duruyor")}</div>${kaynakNotu(s, a, b)}<div class="sg-ikili"><div class="sg-bolum" id="sgBant"></div><div class="sg-bolum" id="sgGun"></div></div>`;
+        const W = Math.max(340, $("sgCizim").clientWidth), L = 46, R = 14, y1 = 12, gunluk = b - a === 96, x = i => L + (i - a) / (b - a) * (W - L - R);
         const tx = (X, Y, t, o) => `<text x="${X}" y="${Y}" font-size="11" fill="#64748b" ${o || ""}>${t}</text>`;
         // Paneller alt alta: [üst, alt] ve değer → y
-        let alt = 36;
+        let alt = 14;
         const P = T.panel.filter(p => !p[4] || p[2].some(k => s[k].some(v => v != null))).map(([ad, h, seriler, enB]) => {
             const p = { ad: ad, seriler: seriler, ust: alt + 42, alt: alt + 42 + h, mn: 0, mx: 100, adim: h > 120 ? 25 : 50, dolu: false };
             alt = p.alt;
@@ -221,8 +218,7 @@
             if (q.v === 0) P.forEach(p => { g += `<rect x="${X}" y="${p.ust}" width="${w}" height="${p.alt - p.ust}" fill="#f1f5f9"/>`; });
             if (q.v != null) g += `<rect x="${X}" y="${y1}" width="${w}" height="13" fill="${q.v ? RENK.acik : RENK.kapali}"/>`;
         });
-        parcalar(i => (sonuc(s, i) || [null])[0], a, b).forEach(p => { if (p.v) g += `<rect x="${x(p.a)}" y="${y2}" width="${x(p.b) - x(p.a)}" height="13" fill="${SINIF[p.v][1]}"/>`; });
-        g += tx(0, y1 + 10, "Çalışma") + tx(0, y2 + 10, "Sonuç");
+        g += tx(0, y1 + 10, "Çalışma");
         if (!s.oku) g += tx(L + 2, y1 + 10, "Çalışma bilgisi okunamıyor");
         P.forEach(p => { for (let q = p.mn; q <= p.mx + 1e-9; q += p.adim) g += `<line x1="${L}" x2="${W - R}" y1="${p.y(q)}" y2="${p.y(q)}" stroke="#e2e8f0"/>` + (p.dolu ? tx(L - 7, p.y(q) + 4, p.birim(q), 'text-anchor="end"') : ""); });
         const adim = gunluk ? (W < 560 ? 24 : W < 800 ? 12 : 8) : 96;
@@ -258,7 +254,7 @@
             im.setAttribute("x1", X); im.setAttribute("x2", X); im.setAttribute("visibility", "visible");
             ip.innerHTML = `<p>${zaman(i)}</p>` + ipucu(s, i);
             ip.style.display = "block";
-            ip.style.left = (X + ip.offsetWidth + 18 > W ? X - ip.offsetWidth - 12 : X + 12) + "px"; ip.style.top = "70px";
+            ip.style.left = (X + ip.offsetWidth + 18 > W ? X - ip.offsetWidth - 12 : X + 12) + "px"; ip.style.top = "48px";
         };
         bantlar(s, a, b); gunler(s);
     }
@@ -281,15 +277,6 @@
             return `<tr data-g="${n}" class="${aralik === n ? "sec" : ""}"><td>${g}</td><td>${o.yuz == null ? "—" : sy(o.on, 1) + " sa"}</td><td>${t}</td>${T.kutu.map(k => `<td>${bicim(k, ort(degerler(s, k, a, b)))}</td>`).join("")}<td>${sy(o.kr, 1)} sa</td></tr>`;
         }).join("")}</tbody></table></div>`;
         document.querySelectorAll(".sg-gun tbody tr").forEach(r => { r.onclick = () => gunSec(+r.dataset.g); });
-    }
-    function tablo(s, a, b) {
-        const K = TUR[s.tur].tablo;
-        let h = "";
-        for (let i = Math.min(b - 1, SON); i >= a; i--) {
-            const d = sonuc(s, i);
-            h += `<tr><td>${zaman(i)}</td><td>${durum(s.o[i])}</td>${K.map(k => `<td>${SERI[k][1] === "%" ? yz(s[k][i]) : sy(s[k][i], 1)}</td>`).join("")}<td class="sol">${d ? `<i class="sg-nk" style="background:${SINIF[d[0]][1]};margin-right:6px"></i>${sonucYazi(d)}` : "—"}</td></tr>`;
-        }
-        $("sgIc").innerHTML = kaynakNotu(s, a, b).replace('class="sg-not"', 'class="sg-not" style="margin-left:0"') + `<div class="sg-kay sg-uzun"><table class="sg-tablo"><thead><tr><th>Zaman</th><th>Çalışma</th>${K.map(k => `<th>${SERI[k][0]}${SERI[k][1] === "%" ? "" : " °C"}</th>`).join("")}<th class="sol">Analiz sonucu</th></tr></thead><tbody>${h || `<tr><td colspan="${K.length + 3}">Bu gün için kayıt yok</td></tr>`}</tbody></table></div>`;
     }
 
     function ton(k, v) { const r = RAMPA[k], t = Math.max(0, Math.min(100, v)) / 50, i = t < 1 ? 0 : 1; return "rgb(" + r[i].map((q, j) => Math.round(q + (r[i + 1][j] - q) * (t - i))) + ")"; }
