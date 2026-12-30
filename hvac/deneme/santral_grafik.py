@@ -8,11 +8,13 @@ Kendisi kayıt TUTMAZ, her analizde yazılan dosyaları okur:
   veri/ahu_analiz_gecmis/hvac_analysis_YYYYMMDD_HHMM.csv  analiz sonucu; çalışan chiller / kazanın ΔT'si (90 gün)
   veri/merkez_okuma_gecmis/YYYY-AA.csv                    chiller / kazan okumaları (merkez_cihaz.py)
   veri/chiller_yuk_gecmis/YYYY-AA.csv                     çalışan chiller'ın yükü (chiller_yuk.py)
+  veri/ahu_okuma_gecmis/ameliyathane_YYYYMMDD.csv         ameliyathane salonları (ameliyathane.py, 90 gün)
 
 hazirla() → son 7 gün (bugün dahil), 15 dakikalık dilimler; cihaz başına aynı uzunlukta diziler:
   hepsi            o çalışma (1/0), d sonuç (sonuclar listesindeki sıra), s set °C
   ahu              c/h soğutma/ısıtma vanası %, u/e üfleme/emiş °C
   ch, kaz          y yük %, g/k giriş/çıkış suyu °C, f ΔT °C (işini doğru yapıyorsa artı)
+  aml              t/n sıcaklık/nem, vu/ve üfleme/emiş debisi, p/b fark basıncı/seti, x aralık (ameliyathane.grafik)
 Chiller / kazanın kendi kaydı başlamadan önceki dilimlerde (merkez_ilk) çalışma, analiz satırından bilinir:
 program yalnız çalışan cihazı analiz eder. Su sıcaklığı o dilimlerde yoktur.
 Okunamayan değer None kalır (0 sayılmaz). Dilimde birden çok okuma varsa ortalaması, çalışma ve sonuçta
@@ -27,6 +29,8 @@ import re
 import threading
 from datetime import datetime, timedelta
 
+import ameliyathane
+import kural_tanimlari
 import merkez_cihaz
 import yollar
 
@@ -34,6 +38,7 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 DILIM_DK = 15
 GUN = 7
 AYNI_ANALIZ_DK = 5             # aynı analizin dosyaları bu kadar arayla yazılabilir
+SALON_GECIKME_DK = 12          # salonlar santrallerden sonra okunur: bu kadar sonrası aynı analiz sayılır
 NOKTA = {"Cool Valve (%)": 0, "Heat Valve (%)": 1, "SAT (°C)": 2, "Return (°C)": 3, "Set (°C)": 4, "Start/Stop": 5}
 logger = logging.getLogger("santral_grafik")
 _DAMGA = re.compile(r"_(\d{8}_\d{4})\.csv$")
@@ -235,6 +240,12 @@ def merkez_deger(olay, ad, tur):
     return [y, giris, cikis, set_, fark, calisma]
 
 
+def _salon_zamani(z, zamanlar):
+    """Salon okumasının ait olduğu analizin zamanı (salonlar santrallerden birkaç dakika sonra okunur)."""
+    i = bisect.bisect_right(zamanlar, z) - 1
+    return zamanlar[i] if i >= 0 and z - zamanlar[i] <= timedelta(minutes=SALON_GECIKME_DK) else z
+
+
 def hazirla(base=None, simdi=None, periyot_dk=None):
     base, simdi = base or BURASI, simdi or datetime.now()
     if periyot_dk is None:
@@ -244,6 +255,12 @@ def hazirla(base=None, simdi=None, periyot_dk=None):
     with _KILIT:
         olaylar = _olaylar(base, bas, simdi)
     siralar = _dilimle([o.zaman for o in olaylar], bas, simdi, periyot_dk)
+    salon = ameliyathane.gecmis(base, bas, simdi)
+    zamanlar = [o.zaman for o in olaylar]
+    salon_sira = _dilimle([_salon_zamani(z, zamanlar) for z, _ in salon], bas, simdi, periyot_dk)
+    dolu = max(len(siralar), len(salon_sira))                     # bütün cihazların dizileri aynı uzunlukta olsun
+    siralar += [[] for _ in range(dolu - len(siralar))]
+    salon_sira += [[] for _ in range(dolu - len(salon_sira))]
     sonuclar, sonuc_no = [], {}
 
     def diziler(kimlik, alanlar, deger, sonuc):
@@ -272,9 +289,16 @@ def hazirla(base=None, simdi=None, periyot_dk=None):
             cihazlar.append(diziler({"tur": c["tur"], "l": "", "a": ad}, (("y", 0), ("g", 1), ("k", 1), ("s", 1), ("f", 1)),
                                     lambda o: merkez_deger(o, ad, c["tur"]),
                                     lambda o: (o.merkez_sonuc.get(ad) or (None,))[0]))
+    esik = merkez_cihaz._esikler(base)
+    if salon:
+        cihazlar += ameliyathane.grafik(salon, salon_sira, base, esik, kural_tanimlari.SABIT)
     ilk = next((o.zaman for o in olaylar if o.merkez), None)
     return {"success": True, "baslangic": bas.strftime("%Y-%m-%d"), "gun": GUN, "dilim_dk": DILIM_DK,
             "periyot_dk": periyot_dk, "son_okuma": olaylar[-1].zaman.strftime("%d.%m.%Y %H:%M") if olaylar else "",
             "merkez_ilk": ilk.strftime("%d.%m.%Y %H:%M") if ilk else "",
             "merkez_ilk_dilim": int((ilk - bas).total_seconds() // 60 // DILIM_DK) if ilk else None,
-            "dolu": len(siralar), "sonuclar": sonuclar, "cihazlar": cihazlar}
+            "salon_ilk": salon[0][0].strftime("%d.%m.%Y %H:%M") if salon else "",
+            "salon_ilk_dilim": int((salon[0][0] - bas).total_seconds() // 60 // DILIM_DK) if salon else None,
+            "salon_son": salon[-1][0].strftime("%d.%m.%Y %H:%M") if salon else "",
+            "salon_sinir": ameliyathane.genel_sinir(esik), "salon_sapma": esik["AML_BASINC_SET_SAPMA"],
+            "dolu": dolu, "sonuclar": sonuclar, "cihazlar": cihazlar}

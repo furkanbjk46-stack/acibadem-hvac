@@ -186,6 +186,75 @@ with open(os.path.join(ANALIZ, "hvac_analysis_20261225_1000.csv"), "w", newline=
 x = S._analiz_dosyasi(os.path.join(ANALIZ, "hvac_analysis_20261225_1000.csv"))[1]["Kazan-1"]
 c("grafik ve rapor düzeltilmiş satırı görür", x == (("n", "Normal"), hq, None), x)
 
+# ── Ameliyathane salonları (AML sekmesi) ────────────────────────────
+import ameliyathane as A  # noqa: E402
+KS = tempfile.mkdtemp(prefix="santral_aml_")
+os.makedirs(os.path.join(KS, "ayar"))
+os.makedirs(os.path.join(KS, "veri", "ahu_okuma_gecmis"))
+SALON = ("Blok A", "Salon-2"), ("Blok A", "Salon-10"), ("Blok B", "Salon-1")
+json.dump([{"lokasyon": b, "ahu_adi": s_, "nokta_tipi": t} for b, s_ in SALON for t in A.NOKTA_TIPLERI
+           if (s_, t) != ("Salon-1", A.BASINC_SET)], open(os.path.join(KS, "ayar", "bacnet_noktalari.json"), "w", encoding="utf-8"))
+json.dump([{"bina": "Blok A", "salon": "Salon-2", "santral": "S-1", "ufleme_min": 2000, "ufleme_max": 2500},
+           {"bina": "Blok A", "salon": "Salon-10", "santral": "S-1"}, {"bina": "Blok B", "salon": "Salon-1", "santral": "S-2"}],
+          open(os.path.join(KS, "ayar", "ameliyathaneler.json"), "w", encoding="utf-8"))
+json.dump({"AML_BASINC_MAX": 14}, open(os.path.join(KS, "ayar", "hvac_settings.json"), "w", encoding="utf-8"))
+
+
+def sal(uf=3200, em=2000, p=10, ps=10, dolu=1, t=20.44, st=20, nem=45.4):
+    return dict(zip(A.NOKTA_TIPLERI, (st, t, nem, uf, em, p, ps, dolu)))
+
+
+def oku_yaz(saat, **k):
+    A.okuma_kaydet({(s_, b): v for (b, s_), v in zip(SALON, (k.get("a"), k.get("b"), k.get("c"))) if v},
+                   KS, datetime(2026, 12, 28, *saat))
+
+
+def satir(k, i, r):
+    x = {(y["l"], y["a"]): y for y in r["cihazlar"] if y["tur"] == "aml"}[k]
+    return {a: x[a][i] for a in ("t", "s", "n", "vu", "ve", "p", "b", "o", "m", "x")}
+
+
+G = 6 * 96
+os.makedirs(os.path.join(KS, "veri", "ahu_analiz_gecmis"))
+with open(os.path.join(KS, "veri", "ahu_okuma_gecmis", "ahu_bacnet_20261228_0014.csv"), "w", encoding="utf-8-sig") as f:
+    f.write("Timestamp,AHU_Adi,Lokasyon,Nokta_Tipi,Deger,Durum\nx,S-1,Blok A,SAT (°C),17,Basarili\n")
+oku_yaz((0, 16), a=sal(uf=2200), b=sal(uf=2900), c=sal(ps=None))                                # santraller 00:14'te okundu
+oku_yaz((1, 0), a=sal(uf=2600, em=1400, p=4.9), b=sal(p=14.4), c=sal(p=-1, ps=None))
+oku_yaz((2, 0), a=sal(uf=900, em=300, p=1, dolu=0), b=sal(uf=2000, em=3300, p=-9, ps=-10), c=sal(uf=3276.7 * 10, ps=None))
+oku_yaz((3, 0), a=sal(dolu=None, uf=None, em=None, p=None), b=sal(p=-3, ps=-10), c=sal(p=-20, ps=None))
+oku_yaz((3, 5), a=sal(uf=2100), b=sal(ps=None))
+oku_yaz((4, 0), a=sal(uf=2400, dolu=0, p=2))
+oku_yaz((4, 6), a=sal(uf=2300, p=8))
+oku_yaz((4, 8), a=sal(uf=2500, p=9))
+open(os.path.join(KS, "veri", "ahu_okuma_gecmis", "ameliyathane_20261227.csv"), "wb").write(b"\xff\x00bozuk\n1,2")
+r = S.hazirla(KS, SIMDI, 15)
+aml = [x for x in r["cihazlar"] if x["tur"] == "aml"]
+c("salonlar ayrı türde, bina ve numara sırasıyla", [(x["l"], x["a"]) for x in aml] == list(SALON), [x["a"] for x in aml])
+c("salonun kendi sınırı, yoksa Ayarlar'daki", aml[0]["sinir"] == {"vu": [2000, 2500], "ve": [1500, 2500], "p": [5, 14]}
+  and aml[1]["sinir"]["vu"] == [3000, 3500] == r["salon_sinir"]["vu"], aml[0]["sinir"])
+x = satir(SALON[0], G, r)
+c("salon okuması santralin dilimine düşer, değerler yuvarlanır", (x["t"], x["n"], x["vu"], x["x"], x["o"], x["m"]) == (20.4, 45, 2200, 0, 1, 1), x)
+c("öbür salon aynı debide aralık altında", satir(SALON[1], G, r)["x"] == 1)
+c("üfleme üstünde, emiş ve basınç altında", satir(SALON[0], G + 4, r)["x"] == 2 + 4 + 16, satir(SALON[0], G + 4, r))
+c("basınç üst sınırı Ayarlar'dan", satir(SALON[1], G + 4, r)["x"] == 32)
+c("basınç seti noktası hiç yoksa salon pozitif sayılır", satir(SALON[2], G + 4, r)["x"] == 16 and satir(SALON[2], G + 4, r)["m"] == 1)
+x = satir(SALON[0], G + 8, r)
+c("salon boşken aralık aranmaz, değer görünür", (x["o"], x["x"], x["vu"]) == (0, None, 900), x)
+x = satir(SALON[1], G + 8, r)
+c("negatif basınçta sabit debi aranmaz", (x["m"], x["x"]) == (-1, 0), x)
+c("olamayacak değer aralık dışı değil, değerlendirme dışıdır", satir(SALON[2], G + 8, r)["x"] == 0, satir(SALON[2], G + 8, r))
+c("dilimde set okunamadıysa yön bilinmez", (satir(SALON[1], G + 12, r)["m"], satir(SALON[1], G + 12, r)["x"]) == (None, None), satir(SALON[1], G + 12, r))
+x = satir(SALON[0], G + 12, r)
+c("kullanım okunamazsa salon dolu sayılır, okunamayan 0 olmaz", (x["o"], x["vu"], x["x"]) == (1, 2100, 0), x)
+x = satir(SALON[0], G + 16, r)
+c("dilim içinde dolan salon: yalnız dolu okumaların ortalaması", (x["o"], x["vu"], x["p"], x["x"]) == (1, 2400, 8.5, 0), x)
+c("negatif set, basınç zayıf", A.grafik([(SIMDI, {SALON[1]: sal(p=-3, ps=-10)})], [[0]], KS, S.merkez_cihaz._esikler(KS), S.kural_tanimlari.SABIT)[0]["x"] == [16])
+c("ilk ve son salon okuması bildirilir", (r["salon_ilk"], r["salon_son"]) == ("28.12.2026 00:16", "28.12.2026 04:08"), (r["salon_ilk"], r["salon_son"]))
+c("bütün cihazların dizileri aynı uzunlukta (santral + salon)", {len(x["o"]) for x in r["cihazlar"]} == {r["dolu"]}
+  and all(len(x[k]) == r["dolu"] for x in aml for k in ("t", "s", "n", "vu", "ve", "p", "b", "m", "x", "d")), r["dolu"])
+c("salon girilmemiş lokasyonda AML yok", not [x for x in S.hazirla(KOK, SIMDI, 15)["cihazlar"] if x["tur"] == "aml"])
+json.dumps(r, allow_nan=False)
+
 # Ekran ↔ sunucu
 html = open(os.path.join(BURASI, "static", "index.html"), encoding="utf-8").read()
 js = open(os.path.join(BURASI, "static", "santral_grafik.js"), encoding="utf-8").read()
@@ -193,6 +262,8 @@ portal = open(os.path.join(BURASI, "main_portal.py"), encoding="utf-8").read()
 c("üçüncü sekme ve bölümü sayfada", "mzGorunum('grafik')" in html and 'id="mzSantral"' in html and "/static/santral_grafik.js" in html)
 c("ekranın çağırdığı uç sunucuda var", "/api/santral_grafik" in js and '@app.get("/api/santral_grafik")' in portal)
 c("index.html'in çağırdığı işlevler betikte", all("window.%s =" % f in js for f in set(re.findall(r"\b(mzSantral\w+)\(\)", html))))
+c("ekranın okuduğu salon alanları sunucudan gelir", all('"%s"' % a in open(os.path.join(BURASI, "santral_grafik.py"), encoding="utf-8").read()
+  for a in set(re.findall(r"\bV\.(salon_\w+)", js))) and "V.salon_sinir" in js)
 c("dış adres yok (internetsiz lokasyon)", not re.search(r"https?://", js))
 c("lokasyon adı koda yazılmamış", not re.search(r"MAS-\d|maslak", js + open(os.path.join(BURASI, "santral_grafik.py"), encoding="utf-8").read(), re.I))
 

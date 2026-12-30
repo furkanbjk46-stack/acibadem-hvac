@@ -179,14 +179,19 @@ class _Salon:
         return any(k in kurallar for k, _ in self.bulgu)
 
 
+def _olasi(SABIT):
+    """{nokta tipi: (alt, üst, birim)} — bunun dışındaki değer ölçüm değil, sensör arızasıdır."""
+    return {SICAKLIK: (SABIT["AML_SICAKLIK_OLASI_MIN"], SABIT["AML_SICAKLIK_OLASI_MAX"], "°C"),
+            SET: (SABIT["AML_SICAKLIK_OLASI_MIN"], SABIT["AML_SICAKLIK_OLASI_MAX"], "°C"),
+            NEM: (SABIT["AML_NEM_OLASI_MIN"], SABIT["AML_NEM_OLASI_MAX"], "%"),
+            UFLEME: (0, SABIT["AML_DEBI_OLASI_MAX"], "m³/h"), EMIS: (0, SABIT["AML_DEBI_OLASI_MAX"], "m³/h"),
+            BASINC: (-SABIT["AML_BASINC_OLASI_MAX"], SABIT["AML_BASINC_OLASI_MAX"], "Pa"),
+            BASINC_SET: (-SABIT["AML_BASINC_OLASI_MAX"], SABIT["AML_BASINC_OLASI_MAX"], "Pa")}
+
+
 def _sensor(s, d, simdi, cfg, SABIT):
     """Olamayacak değer ya da uzun süre hiç değişmeyen değer → arızalı; o ölçüm öbür kurallara girmez."""
-    aralik = {SICAKLIK: (SABIT["AML_SICAKLIK_OLASI_MIN"], SABIT["AML_SICAKLIK_OLASI_MAX"], "°C"),
-              SET: (SABIT["AML_SICAKLIK_OLASI_MIN"], SABIT["AML_SICAKLIK_OLASI_MAX"], "°C"),
-              NEM: (SABIT["AML_NEM_OLASI_MIN"], SABIT["AML_NEM_OLASI_MAX"], "%"),
-              UFLEME: (0, SABIT["AML_DEBI_OLASI_MAX"], "m³/h"), EMIS: (0, SABIT["AML_DEBI_OLASI_MAX"], "m³/h"),
-              BASINC: (-SABIT["AML_BASINC_OLASI_MAX"], SABIT["AML_BASINC_OLASI_MAX"], "Pa"),
-              BASINC_SET: (-SABIT["AML_BASINC_OLASI_MAX"], SABIT["AML_BASINC_OLASI_MAX"], "Pa")}
+    aralik = _olasi(SABIT)
     eski, yeni = d.get("sabit") or {}, {}
     for t, (alt, ust, birim) in aralik.items():
         v = s.ham.get(t)
@@ -471,6 +476,96 @@ def analiz(satirlar: list, santral_satirlari: list, cfg: dict, SABIT: dict, kura
         json.dump(durum, f, ensure_ascii=False)
     os.replace(yol + ".tmp", yol)
     return sonuc
+
+
+# ═══════════════════════════ Grafik Tablosu (santral_grafik) ═══════════════════════════
+GRAFIK = (("t", SICAKLIK, 1), ("s", SET, 1), ("n", NEM, 0), ("vu", UFLEME, 0), ("ve", EMIS, 0), ("p", BASINC, 1),
+          ("b", BASINC_SET, 1))
+_ISARET = {"AML_UFLEME_DEBISI_DUSUK": 1, "AML_UFLEME_DEBISI_YUKSEK": 2, "AML_EMIS_DEBISI_DUSUK": 4,
+           "AML_EMIS_DEBISI_YUKSEK": 8, "AML_BASINC_DUSUK": 16, "AML_BASINC_TERS": 16, "AML_BASINC_YUKSEK": 32}
+
+
+def gecmis(base: str, bas: datetime, simdi: datetime) -> list:
+    """okuma_kaydet'in yazdığı okumalar, eskiden yeniye: [(zaman, {(bina, salon): {nokta tipi: değer}})]"""
+    klasor, d = yollar.yol("ahu_okuma_gecmis", base or BURASI), {}
+    for n in range((simdi.date() - bas.date()).days + 1):
+        yol = os.path.join(klasor, "ameliyathane_%s.csv" % (bas + timedelta(days=n)).strftime("%Y%m%d"))
+        if not os.path.exists(yol):
+            continue
+        try:
+            with open(yol, newline="", encoding="utf-8", errors="replace") as f:
+                for r in csv.DictReader(f):
+                    try:
+                        z = datetime.strptime(r.get("Zaman") or "", "%Y-%m-%d %H:%M")
+                        v = {t: float(r[t]) for t in NOKTA_TIPLERI if r.get(t)}
+                    except ValueError:
+                        continue                           # yarım yazılmış satır
+                    if bas <= z <= simdi:
+                        d.setdefault(z, {})[(r.get("Bina") or "", r.get("Salon") or "")] = v
+        except (OSError, csv.Error) as e:
+            logger.warning("Ameliyathane kaydı okunamadı (%s): %s", os.path.basename(yol), e)
+    return sorted(d.items())
+
+
+def genel_sinir(cfg: dict) -> dict:
+    """Ayarlar'daki ortak aralıklar; salonun kendi sınırı yoksa bunlar geçerlidir."""
+    return {"vu": [cfg["AML_UFLEME_DEBI_MIN"], cfg["AML_UFLEME_DEBI_MAX"]],
+            "ve": [cfg["AML_EMIS_DEBI_MIN"], cfg["AML_EMIS_DEBI_MAX"]], "p": [cfg["AML_BASINC_MIN"], cfg["AML_BASINC_MAX"]]}
+
+
+def grafik(okumalar: list, siralar: list, base: str, cfg: dict, SABIT: dict) -> list:
+    """Salon başına 15 dakikalık diziler (siralar: dilim → okuma sıraları). GRAFIK'teki değerler ve
+      o  kullanımda 1 / boş 0        m  basınç yönü 1 pozitif / -1 negatif
+      x  aralık dışı işaretleri (_ISARET toplamı), 0 hepsi aralıkta, None bakılamadı
+    Aralık, alarmın baktığı kurallarla (_tek_okuma) aynı yerden gelir; üst üste okuma ve bekleme burada aranmaz."""
+    try:
+        with open(yollar.yol("configs/ahu_nokta_konfig.json", base or BURASI), encoding="utf-8-sig") as f:
+            noktalar = [n for n in json.load(f) if salon_noktasi_mi(n)]
+    except (OSError, ValueError):
+        noktalar = []
+    tanimli = defaultdict(set)
+    for n in noktalar:
+        tanimli[(n.get("lokasyon") or "", n.get("ahu_adi") or "")].add(n["nokta_tipi"])
+    sinir = {(s.get("bina") or "", s["salon"]): s for s in salonlar(base)}
+    olasi = _olasi(SABIT)
+
+    def salon(k, deger):
+        s = sinir.get(k, {})
+        return _Salon({"Name": k[1], "Location": k[0], "AML": {
+            "sinir": {a: s[a] for a in SINIR_ALANLARI if s.get(a) is not None},
+            "deger": dict({t: None for t in tanimli.get(k, ())}, **deger)}}, cfg)
+
+    def sira(k):
+        return [k[0]] + [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", k[1])]
+
+    cikan = []
+    for k in sorted({k for _, o in okumalar for k in o}, key=sira):
+        L = salon(k, {}).sinir
+        c = {"tur": "aml", "l": k[0], "a": k[1], "sinir": {
+            "vu": [L["ufleme_min"], L["ufleme_max"]], "ve": [L["emis_min"], L["emis_max"]],
+            "p": [L["basinc_min"], cfg["AML_BASINC_MAX"]]}}
+        c.update({a: [] for a, _, _ in GRAFIK}, o=[], m=[], x=[], d=[])
+        for l in siralar:
+            okunan = [salon(k, v) for v in (okumalar[n][1].get(k) for n in l) if v]
+            # Dilim içinde salon boşaldıysa ya da basınç yönü döndüyse yalnız son duruma ait okumalar
+            okunan = [s for s in okunan if (s.dolu, s.yon) == (okunan[-1].dolu, okunan[-1].yon)]
+            v = {}
+            for a, t, basamak in GRAFIK:
+                q = [s.ham[t] for s in okunan if s.ham.get(t) is not None]
+                v[t] = round(sum(q) / len(q), basamak) if q else None
+                c[a].append(int(v[t]) if v[t] is not None and not basamak else v[t])
+            s = okunan[-1] if okunan else None
+            c["o"].append(int(s.dolu) if s else None)
+            c["m"].append({"+": 1, "-": -1}.get(s.yon) if s else None)
+            c["d"].append(None)
+            x = None
+            if s and s.dolu and s.yon:
+                s.v = {t: q if q is None or olasi[t][0] <= q <= olasi[t][1] else None for t, q in v.items()}
+                if s.v[BASINC] is not None or (s.yon == "+" and (s.v[UFLEME] is not None or s.v[EMIS] is not None)):
+                    x = sum(_ISARET.get(a, 0) for a in _tek_okuma(s, True, cfg))
+            c["x"].append(x)
+        cikan.append(c)
+    return cikan
 
 
 def ozet(sonuc: list) -> dict:
