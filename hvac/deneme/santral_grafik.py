@@ -78,6 +78,8 @@ def _analiz_dosyasi(yol):
     gun = gun.group(1)[:8] if gun else ""
     with open(yol, newline="", encoding="utf-8-sig", errors="replace") as f:
         for r in csv.DictReader(f):
+            if r.get("Tip") == "Ameliyathane":             # ayrı grup: santral / chiller sayımına girmez
+                continue
             r = merkez_cihaz.kayit_duzelt(r, gun)
             onem = next((v for k, v in r.items() if k and k.startswith("Sid")), "")   # sütun adında Kiril harf var
             metin = re.sub(r"^(KRİTİK|UYARI|ANALİZ DIŞI)\s*[:—-]\s*", "", r.get("Aksiyon") or "")

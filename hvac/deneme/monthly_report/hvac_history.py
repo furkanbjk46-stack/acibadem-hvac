@@ -29,7 +29,8 @@ def analiz_disi_mi(r: Dict) -> bool:
 
 
 def ortalama_skor(results: List[Dict]) -> Optional[float]:
-    """Analiz edilen satırların ortalama risk skoru (ekrandaki 'Ortalama Risk Skoru' ile aynı)."""
+    """Analiz edilen satırların ortalama risk skoru (ekrandaki 'Ortalama Risk Skoru' ile aynı).
+    Ameliyathane satırları bu listeye hiç girmez (main_portal ayrı tutar); ekran da ortalamaya katmaz."""
     skorlar = []
     for r in results or []:
         if analiz_disi_mi(r):

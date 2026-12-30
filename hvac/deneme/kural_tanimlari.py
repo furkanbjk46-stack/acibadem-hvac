@@ -476,7 +476,155 @@ KURALLAR = {'SIMUL_HEAT_COOL': {'severity': 'CRITICAL',
                          'santral sahibine bilgi verin'],
                'causes': ['Planlı kapatma / mahal kullanım dışı',
                           'BMS zaman programı santrali kapatıyor',
-                          'Bakım için elle durdurulmuş']}}
+                          'Bakım için elle durdurulmuş']},
+ 'AML_VERI_HATASI': {'severity': 'WARNING',
+                     'score': 5.0,
+                     'title': 'Salon Verisi Eksik',
+                     'description': 'Salonun tanımlı BACnet noktalarından en az biri okunamıyor. O değeri kullanan '
+                                    'kurallar bu okumada çalışmaz, salon izlenmeden kalır.',
+                     'steps': ['Noktayı BMS ekranında kontrol edin',
+                               'Adresi Lokasyon Donanımı → Ameliyathane noktalarıyla karşılaştırın'],
+                     'causes': ['BACnet noktası yanıt vermiyor', 'Nokta adresi yanlış']},
+ 'AML_SENSOR_ARIZALI': {'severity': 'WARNING',
+                        'score': 3.0,
+                        'title': 'Salon Sensörü Arızalı',
+                        'description': 'Salon sensörü gerçek olamayacak bir değer gösteriyor ya da saatlerdir hiç '
+                                       'değişmiyor. Arızalı değer öbür salon kurallarına katılmaz.',
+                        'steps': ['Sahada ölçü aletiyle karşılaştırın', 'Basınç sensörünün hortumunu kontrol edin'],
+                        'causes': ['Sensör arızası ya da kablo kopukluğu', 'Basınç hortumu çıkmış']},
+ 'AML_UFLEME_DEBISI_DUSUK': {'severity': 'WARNING',
+                             'score': 6.0,
+                             'title': 'Üfleme Debisi Düşük',
+                             'description': 'Salona giren temiz hava en az debinin altında. Hava değişimi azalır, '
+                                            'salon basıncı ve sıcaklığı tutmayabilir.',
+                             'steps': ['Aynı santralin diğer salonuna bakın',
+                                       'VAV komutu ile gerçek debiyi karşılaştırın',
+                                       'HEPA ve santral filtre basınçlarını kontrol edin'],
+                             'causes': ['VAV damperi ya da motoru arızalı',
+                                        'Filtre kirli',
+                                        'Santralin kanal basıncı düşük (diğer salon da düşükse)']},
+ 'AML_UFLEME_DEBISI_YUKSEK': {'severity': 'WARNING',
+                              'score': 4.0,
+                              'title': 'Üfleme Debisi Yüksek',
+                              'description': 'Salona gereğinden çok hava veriliyor. Enerji harcar, fark basıncı '
+                                             'yükseltebilir.',
+                              'steps': ['VAV setini ve damper konumunu kontrol edin'],
+                              'causes': ['VAV damperi açık kalmış', 'Debi ölçümü hatalı']},
+ 'AML_EMIS_DEBISI_YUKSEK': {'severity': 'WARNING',
+                            'score': 6.0,
+                            'title': 'Emiş Debisi Yüksek',
+                            'description': 'Salondan gereğinden çok hava çekiliyor. Pozitif basıncı düşürür, '
+                                           'koridordan hava girebilir.',
+                            'steps': ['Emiş VAV setini kontrol edin', 'Fark basıncın düşüp düşmediğine bakın'],
+                            'causes': ['Emiş VAV damperi açık kalmış', 'Egzoz fanı devri yüksek']},
+ 'AML_EMIS_DEBISI_DUSUK': {'severity': 'WARNING',
+                           'score': 4.0,
+                           'title': 'Emiş Debisi Düşük',
+                           'description': 'Salondan yeterli hava çekilmiyor. Kirli hava atılamaz, fark basınç '
+                                          'yükselebilir.',
+                           'steps': ['Egzoz fanının çalıştığını doğrulayın', 'Menfezlerin önünü kontrol edin'],
+                           'causes': ['Emiş VAV damperi kısık', 'Egzoz fanı duruyor', 'Emiş menfezi kapalı']},
+ 'AML_BASINC_TERS': {'severity': 'CRITICAL',
+                     'score': 10.0,
+                     'title': 'Salon Basıncı Ters',
+                     'description': 'Salon basıncı olması gerekenin tersinde: hava yanlış yöne akıyor. Pozitif '
+                                    'salonda koridorun havası içeri, negatif salonda salonun havası dışarı gider.',
+                     'steps': ["BMS'ten hemen doğrulayın ve hijyen ekibine haber verin",
+                               "Üfleme santralini ve VAV'ı kontrol edin"],
+                     'causes': ['Koridordan salona hava giriyor', 'Üfleme durmuş, emiş çalışıyor']},
+ 'AML_BASINC_DUSUK': {'severity': 'CRITICAL',
+                      'score': 9.0,
+                      'title': 'Fark Basınç Düşük',
+                      'description': 'Salon ile koridor arasındaki basınç farkı güvenli sınırın altında. Kapı '
+                                     'açıldığında hava yönü bozulabilir.',
+                      'steps': ['Kapıların kapalı olduğunu doğrulayın',
+                                'Üfleme ve emiş debilerine bakın',
+                                'Debiler normalse sızdırmazlığı ve sensörü kontrol edin'],
+                      'causes': ['Kapı açık kalmış ya da contası bozuk',
+                                 'Üfleme düşük ya da emiş yüksek',
+                                 'Asma tavan / geçiş sızdırıyor']},
+ 'AML_BASINC_YUKSEK': {'severity': 'WARNING',
+                       'score': 5.0,
+                       'title': 'Fark Basınç Yüksek',
+                       'description': 'Fark basınç gereğinden fazla. Kapılar zor açılır, hava dengesi bozuktur.',
+                       'steps': ['Emiş debisini ve egzoz fanını kontrol edin'],
+                       'causes': ['Emiş kısılmış', 'Üfleme fazla']},
+ 'AML_NEM_YUKSEK': {'severity': 'WARNING',
+                    'score': 5.0,
+                    'title': 'Salon Nemi Yüksek',
+                    'description': 'Salon nemi üst sınırın üstünde. Yoğuşma ve hijyen riski oluşur.',
+                    'steps': ['Santralin diğer salonuna bakın',
+                              'Santralin üfleme sıcaklığını ve soğuk su sıcaklığını kontrol edin'],
+                    'causes': ['Santral nemi alamıyor (diğer salon da yüksekse)',
+                               'Soğutma suyu sıcak',
+                               'Nem sensörü kaymış']},
+ 'AML_NEM_DUSUK': {'severity': 'WARNING',
+                   'score': 5.0,
+                   'title': 'Salon Nemi Düşük',
+                   'description': 'Salon nemi alt sınırın altında. Statik elektrik ve doku kuruması riski oluşur.',
+                   'steps': ['Santral nemlendiricisini kontrol edin'],
+                   'causes': ['Nemlendirici çalışmıyor (kışın)', 'Nem sensörü kaymış']},
+ 'AML_SICAKLIK_UYARISI': {'severity': 'WARNING',
+                          'score': 5.0,
+                          'title': 'Sıcaklık Setten Uzak',
+                          'description': 'Salon sıcaklığı setten uzaklaşmış.',
+                          'steps': ['VAV debisine bakın',
+                                    'Son ısıtıcının vanasını sahada kontrol edin (program izleyemiyor)',
+                                    'Aynı santralin diğer salonuyla karşılaştırın'],
+                          'causes': ['VAV yeterince açmıyor',
+                                     'Son ısıtıcı açık kalmış',
+                                     'Isı yükü fazla ya da sensör kaymış']},
+ 'AML_SICAKLIK_KRITIK': {'severity': 'CRITICAL',
+                         'score': 8.0,
+                         'title': 'Sıcaklık Setten Çok Uzak',
+                         'description': 'Salon sıcaklığı setten çok uzaklaşmış; ameliyat koşulları sağlanmıyor.',
+                         'steps': ['Salon kullanımdaysa ameliyathane ekibine hemen haber verin',
+                                   'VAV debisine bakın',
+                                   'Son ısıtıcının vanasını sahada kontrol edin (program izleyemiyor)',
+                                   'Aynı santralin diğer salonuyla karşılaştırın'],
+                         'causes': ['VAV yeterince açmıyor',
+                                    'Son ısıtıcı açık kalmış',
+                                    'Isı yükü fazla ya da sensör kaymış']},
+ 'SALONU_KARSILAMIYOR': {'severity': 'WARNING',
+                         'score': 6.0,
+                         'title': 'Salonu Karşılamıyor',
+                         'description': 'Salon setten sıcak ve sebep yalnız salonda değil: santralin üflediği hava '
+                                        "seti tutturmaya yetmiyor. Alarmda salonun ihtiyacı olan 'gereken hava' "
+                                        'sıcaklığı yazar.',
+                         'steps': ['Alarmda yazan "gereken hava" değerine bakın',
+                                   'Vana tam açık değilse üfleme setini elle düşürüp salonu izleyin',
+                                   'Vana tam açıksa soğuk su sıcaklığını, bataryayı ve filtreyi kontrol edin',
+                                   'Yalnız bir salon sıcaksa önce son ısıtıcısının vanasını sahada kontrol edin'],
+                         'causes': ['Üfleme seti salonun ihtiyacından yüksek',
+                                    'Vana tam açıksa: soğuk su sıcak, batarya / filtre kirli ya da santralin gücü '
+                                    'yetmiyor',
+                                    'Yalnız bir salon sıcaksa: o salonun son ısıtıcısı açık kalmış olabilir']},
+ 'SALON_DEBILERI_YETERSIZ': {'severity': 'WARNING',
+                             'score': 6.0,
+                             'title': 'Santral Salonlara Yeterli Hava Vermiyor',
+                             'description': 'Santralin beslediği dolu salonların hepsinde üfleme debisi düşük: sorun '
+                                            "tek tek VAV'larda değil, santralde.",
+                             'steps': ['Fan devrini ve kanal basıncını kontrol edin',
+                                       'Santral filtrelerinin basıncına bakın'],
+                             'causes': ['Fan devri düşük', 'Santral filtresi kirli', 'Kanal basıncı düşük']},
+ 'SALON_NEMI_TUTMUYOR': {'severity': 'WARNING',
+                         'score': 5.0,
+                         'title': 'Santral Salon Nemini Tutamıyor',
+                         'description': 'Santralin beslediği dolu salonların hepsinde nem aynı yönde sınır dışında: '
+                                        'sorun salonda değil, santralde.',
+                         'steps': ['Soğuk su giriş sıcaklığını kontrol edin', 'Nemlendiriciyi kontrol edin'],
+                         'causes': ['Nem yüksekse: soğutma suyu sıcak, üfleme yeterince soğuk değil',
+                                    'Nem düşükse: nemlendirici çalışmıyor']},
+ 'AML_SUREKLI_BOS': {'severity': 'OPTIMAL',
+                     'score': 0.0,
+                     'title': 'Salon Sürekli Boş Görünüyor',
+                     'description': 'Salon günlerdir kullanımda görünmüyor. Salon boşken kuralları sustuğu için '
+                                    "'kullanımda' noktası takılı kaldıysa arıza gözden kaçar.",
+                     'steps': ['Salonun kullanılıp kullanılmadığını sorun',
+                               "Kullanılıyorsa noktayı BMS'te kontrol edin; takılı kaldığı sürece bu salonun "
+                               'kuralları susar'],
+                     'causes': ['Salon gerçekten kullanılmıyor',
+                                '"Kullanımda" noktası takılmış ya da adresi yanlış']}}
 
 # İç kod → sahanın gördüğü kod
 GORUNEN_KOD = {'SIMUL_HEAT_COOL': 'ES_ZAMANLI_VANA_ORANI',
@@ -513,7 +661,24 @@ GORUNEN_KOD = {'SIMUL_HEAT_COOL': 'ES_ZAMANLI_VANA_ORANI',
  'IN_BAND': 'HEDEF_BANTTA',
  'STANDBY': 'BEKLEMEDE',
  'MAINTENANCE': 'BAKIMDA',
- 'SKIP_STOP': 'ANALIZ_DISI_KAPALI'}
+ 'SKIP_STOP': 'ANALIZ_DISI_KAPALI',
+ 'AML_VERI_HATASI': 'AML_VERI_HATASI',
+ 'AML_SENSOR_ARIZALI': 'AML_SENSOR_ARIZALI',
+ 'AML_UFLEME_DEBISI_DUSUK': 'AML_UFLEME_DEBISI_DUSUK',
+ 'AML_UFLEME_DEBISI_YUKSEK': 'AML_UFLEME_DEBISI_YUKSEK',
+ 'AML_EMIS_DEBISI_YUKSEK': 'AML_EMIS_DEBISI_YUKSEK',
+ 'AML_EMIS_DEBISI_DUSUK': 'AML_EMIS_DEBISI_DUSUK',
+ 'AML_BASINC_TERS': 'AML_BASINC_TERS',
+ 'AML_BASINC_DUSUK': 'AML_BASINC_DUSUK',
+ 'AML_BASINC_YUKSEK': 'AML_BASINC_YUKSEK',
+ 'AML_NEM_YUKSEK': 'AML_NEM_YUKSEK',
+ 'AML_NEM_DUSUK': 'AML_NEM_DUSUK',
+ 'AML_SICAKLIK_UYARISI': 'AML_SICAKLIK_UYARISI',
+ 'AML_SICAKLIK_KRITIK': 'AML_SICAKLIK_KRITIK',
+ 'SALONU_KARSILAMIYOR': 'SALONU_KARSILAMIYOR',
+ 'SALON_DEBILERI_YETERSIZ': 'SALON_DEBILERI_YETERSIZ',
+ 'SALON_NEMI_TUTMUYOR': 'SALON_NEMI_TUTMUYOR',
+ 'AML_SUREKLI_BOS': 'AML_SUREKLI_BOS'}
 
 # Ayar varsayılanları; lokasyonun kendi ayar dosyası önceliklidir
 ESIKLER = {'TARGET_AIR_DT_AHU_COOL': 5.0,
@@ -551,7 +716,21 @@ ESIKLER = {'TARGET_AIR_DT_AHU_COOL': 5.0,
  'DUZELME_OKUMA': 3,
  'MANUAL_SUPPRESS_HOURS': 24,
  'SKIP_ESKALASYON_GUN': 2,
- 'ANALIZ_PERIYOT_DK': 120}
+ 'ANALIZ_PERIYOT_DK': 120,
+ 'AML_UFLEME_DEBI_MIN': 3000,
+ 'AML_UFLEME_DEBI_MAX': 3500,
+ 'AML_EMIS_DEBI_MIN': 1500,
+ 'AML_EMIS_DEBI_MAX': 2500,
+ 'AML_BASINC_MIN': 5,
+ 'AML_BASINC_MAX': 15,
+ 'AML_BASINC_SET_SAPMA': 5,
+ 'AML_SICAKLIK_UYARI': 1,
+ 'AML_SICAKLIK_KRITIK': 1.5,
+ 'AML_NEM_MIN': 30,
+ 'AML_NEM_MAX': 60,
+ 'AML_ONAY_OKUMA': 2,
+ 'AML_SET_BEKLEME_DK': 60,
+ 'AML_SUREKLI_BOS_GUN': 3}
 
 # Ayarın izin verilen aralığı
 ARALIKLAR = {'TARGET_AIR_DT_AHU_COOL': (4.0, 8.0),
@@ -566,7 +745,21 @@ ARALIKLAR = {'TARGET_AIR_DT_AHU_COOL': (4.0, 8.0),
  'SENSOR_VALID_MIN_C': (0.5, 5.0),
  'SENSOR_VALID_MAX_C': (45.0, 60.0),
  'MANUAL_SUPPRESS_HOURS': (1.0, 72.0),
- 'ANALIZ_PERIYOT_DK': (5.0, 240.0)}
+ 'ANALIZ_PERIYOT_DK': (5.0, 240.0),
+ 'AML_UFLEME_DEBI_MIN': (500.0, 10000.0),
+ 'AML_UFLEME_DEBI_MAX': (500.0, 10000.0),
+ 'AML_EMIS_DEBI_MIN': (200.0, 10000.0),
+ 'AML_EMIS_DEBI_MAX': (200.0, 10000.0),
+ 'AML_BASINC_MIN': (1.0, 30.0),
+ 'AML_BASINC_MAX': (5.0, 60.0),
+ 'AML_BASINC_SET_SAPMA': (1.0, 20.0),
+ 'AML_SICAKLIK_UYARI': (0.5, 5.0),
+ 'AML_SICAKLIK_KRITIK': (0.5, 8.0),
+ 'AML_NEM_MIN': (10.0, 50.0),
+ 'AML_NEM_MAX': (40.0, 80.0),
+ 'AML_ONAY_OKUMA': (1.0, 10.0),
+ 'AML_SET_BEKLEME_DK': (0.0, 240.0),
+ 'AML_SUREKLI_BOS_GUN': (1.0, 30.0)}
 
 # Ayar anahtarı → Türkçe ad
 PARAMETRE_ADI = {'TARGET_AIR_DT_AHU_COOL': 'AHU_SOĞUTMA_HAVA_DT_HEDEFI',
@@ -604,7 +797,21 @@ PARAMETRE_ADI = {'TARGET_AIR_DT_AHU_COOL': 'AHU_SOĞUTMA_HAVA_DT_HEDEFI',
  'DUZELME_OKUMA': 'DUZELME_OKUMA',
  'MANUAL_SUPPRESS_HOURS': 'ELLE_SUSTURMA_SAATI',
  'SKIP_ESKALASYON_GUN': 'ANALIZ_DISI_ESKALASYON_GUN',
- 'ANALIZ_PERIYOT_DK': 'ANALIZ_PERIYOT_DK'}
+ 'ANALIZ_PERIYOT_DK': 'ANALIZ_PERIYOT_DK',
+ 'AML_UFLEME_DEBI_MIN': 'AML_UFLEME_EN_AZ',
+ 'AML_UFLEME_DEBI_MAX': 'AML_UFLEME_EN_COK',
+ 'AML_EMIS_DEBI_MIN': 'AML_EMIS_EN_AZ',
+ 'AML_EMIS_DEBI_MAX': 'AML_EMIS_EN_COK',
+ 'AML_BASINC_MIN': 'AML_BASINC_EN_AZ',
+ 'AML_BASINC_MAX': 'AML_BASINC_EN_COK',
+ 'AML_BASINC_SET_SAPMA': 'AML_BASINC_SET_SAPMA',
+ 'AML_SICAKLIK_UYARI': 'AML_SICAKLIK_UYARI',
+ 'AML_SICAKLIK_KRITIK': 'AML_SICAKLIK_KRITIK',
+ 'AML_NEM_MIN': 'AML_NEM_EN_AZ',
+ 'AML_NEM_MAX': 'AML_NEM_EN_COK',
+ 'AML_ONAY_OKUMA': 'AML_ONAY_OKUMA',
+ 'AML_SET_BEKLEME_DK': 'AML_SET_BEKLEME_DK',
+ 'AML_SUREKLI_BOS_GUN': 'AML_SUREKLI_BOS_GUN'}
 
 # Her lokasyonda aynı olan, Ayarlar ekranında bulunmayan sınırlar
 SABIT = {'VANA_KAPALI': 0.5,
@@ -647,7 +854,13 @@ SABIT = {'VANA_KAPALI': 0.5,
  'SKOR_VERI_YOK_KRITIK': 7.5,
  'SKOR_EMIS_SUPHELI': 5.0,
  'TEKRAR_SKOR': 7.0,
- 'TEKRAR_GUN': 5}
+ 'TEKRAR_GUN': 5,
+ 'AML_SICAKLIK_OLASI_MIN': 10,
+ 'AML_SICAKLIK_OLASI_MAX': 40,
+ 'AML_NEM_OLASI_MIN': 5,
+ 'AML_NEM_OLASI_MAX': 99,
+ 'AML_DEBI_OLASI_MAX': 10000,
+ 'AML_BASINC_OLASI_MAX': 100}
 
 # Aylık rapordaki tasarruf kuralları
 TASARRUF = {'CHILLER_SET_LOW': {'etkin': True,
@@ -1248,7 +1461,37 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
               'STANDBY': 'İki vana da kapalı (< %0,5) ve mahal sete yakın; mod OFF; ya da ön kontrol sonucu ardışık '
                          'okumayla teyit bekliyor',
               'MAINTENANCE': 'Personel bakım kartında en az bir bileşeni ARIZALI / BAKIMDA seçmiş',
-              'SKIP_STOP': 'Start KAPALI ve kanal basıncı ≤ 20 Pa'},
+              'SKIP_STOP': 'Start KAPALI ve kanal basıncı ≤ 20 Pa',
+              'AML_VERI_HATASI': 'Tanımlı bir salon noktası okunamıyor (tek okuma yeter)',
+              'AML_SENSOR_ARIZALI': 'Değer olamayacak kadar düşük / yüksek (sıcaklık 10–40 °C, nem %5–99, debi '
+                                    '0–10.000 m³/h, basınç ±100 Pa dışı) ya da 12 okuma ve en az 6 saat hiç '
+                                    'değişmedi',
+              'AML_UFLEME_DEBISI_DUSUK': 'Pozitif sette: üfleme debisi salonun kendi sınırının altında (genel 3000 '
+                                         'm³/h), 2 okuma üst üste',
+              'AML_UFLEME_DEBISI_YUKSEK': 'Pozitif sette: üfleme debisi salonun kendi sınırının üstünde (genel 3500 '
+                                          'm³/h), 2 okuma üst üste',
+              'AML_EMIS_DEBISI_YUKSEK': 'Pozitif sette: emiş debisi salonun kendi sınırının üstünde (genel 2500 '
+                                        'm³/h), 2 okuma üst üste',
+              'AML_EMIS_DEBISI_DUSUK': 'Pozitif sette: emiş debisi salonun kendi sınırının altında (genel 1500 '
+                                       'm³/h), 2 okuma üst üste',
+              'AML_BASINC_TERS': 'Pozitif sette fark basınç ≤ 0 Pa, negatif sette ≥ 0 Pa, 2 okuma üst üste',
+              'AML_BASINC_DUSUK': "Pozitif sette < 5 Pa; negatif sette setten 5 Pa'dan fazla zayıf (set −10 iken > "
+                                  '−5 Pa), 2 okuma üst üste',
+              'AML_BASINC_YUKSEK': "Pozitif sette > 15 Pa; negatif sette setten 5 Pa'dan fazla güçlü (set −10 iken < "
+                                   '−15 Pa), 2 okuma üst üste',
+              'AML_NEM_YUKSEK': 'Nem > %60, 2 okuma üst üste',
+              'AML_NEM_DUSUK': 'Nem < %30, 2 okuma üst üste',
+              'AML_SICAKLIK_UYARISI': '|salon sıcaklığı − set| ≥ 1 °C, 2 okuma üst üste, set değişeli ya da salon '
+                                      'kullanıma geçeli 60 dakika geçmiş',
+              'AML_SICAKLIK_KRITIK': '|salon sıcaklığı − set| ≥ 1,5 °C, 2 okuma üst üste, set değişeli ya da salon '
+                                     'kullanıma geçeli 60 dakika geçmiş',
+              'SALONU_KARSILAMIYOR': 'Salon setten sıcak ve: santralin dolu salonlarının hepsi sıcak ya da debi en '
+                                     'çok değere çıksa da set tutmuyor (Ek Kontroller → Kaynak ayrımı)',
+              'SALON_DEBILERI_YETERSIZ': 'Aynı santralin pozitif setli ve dolu salonlarının (en az 2) hepsinde '
+                                         'Üfleme Debisi Düşük',
+              'SALON_NEMI_TUTMUYOR': 'Aynı santralin dolu salonlarının (en az 2) hepsinde nem aynı yönde sınır '
+                                     'dışında',
+              'AML_SUREKLI_BOS': 'Salon 3 gün aralıksız boş görünüyor'},
  'Hedef ΔT': {'AHU — soğutma (hava)': 'Dinamik: emiş − 16,5 (4–8 °C bandı); emiş yoksa 5 °C; dış havaya göre en çok '
                                       '±2 °C',
               'AHU — ısıtma (hava)': '10 °C',
@@ -1363,7 +1606,30 @@ KOSULLAR = {'Kurallar': {'SIMUL_HEAT_COOL': 'Isıtma ve soğutma vanası aynı a
                                                                                                                            'loga '
                                                                                                                            'yazılır; '
                                                                                                                            'sonuç '
-                                                                                                                           'değiştirilmez'},
+                                                                                                                           'değiştirilmez',
+                   'Hangi lokasyonda çalışır': "Yalnız Lokasyon Donanımı → Ameliyathane'ye salon ve nokta girilmiş "
+                                               'lokasyonda. Salonlar santrallerden sonra okunur; tanımsız nokta için '
+                                               'veri uyarısı verilmez, o değeri kullanan kural çalışmaz.',
+                   'Salon boşken': "'Salon Kullanımda' boş gösterirken yalnız Salon Verisi Eksik, Salon Sensörü "
+                                   'Arızalı ve Salon Sürekli Boş çalışır. Nokta okunamıyorsa salon dolu sayılır.',
+                   'Pozitif / negatif salon': 'Yönü fark basınç seti belirler: eksi set = negatif salon. Negatifte '
+                                              'sabit debi sınırı uygulanmaz, basınç setten AML_BASINC_SET_SAPMA '
+                                              'kadar uzaklaşabilir. Set noktası tanımlı değilse salon pozitiftir; '
+                                              'tanımlı ama okunamıyorsa basınç ve debi kuralları durur.',
+                   'Kaynak ayrımı': 'Aynı santralin dolu salonları karşılaştırılır (en az 2). Hepsi sıcak, hepsinde '
+                                    'debi düşük ya da hepsinde nem aynı yönde bozuksa kaynak santraldir. Yalnız biri '
+                                    'sıcaksa: beklenen = üfleme + (salon − üfleme) × debi ÷ en çok debi; beklenen ≤ '
+                                    'set ise kaynak salon, değilse salon + santral. Boş salon karşılaştırmaya '
+                                    'girmez.',
+                   'Gereken hava': 'Gereken hava = set − (salon sıcaklığı − santralin üflemesi). Vana ≥ '
+                                   'VANA_TAM_ACIK_ESIĞI ise "kapasite yetmiyor", gereken hava santralin üfleme alt '
+                                   'sınırının altındaysa "salon seti gözden geçirilmeli", yoksa "üfleme seti '
+                                   'düşürülebilir" yazar.',
+                   'Tek alarm': 'Salonda birden çok kural tutarsa tek satır çıkar: neden listede en üstteki '
+                                'kuraldan, önem ve skor en ağırından alınır. Ölçülmüş kritik bir bulgu varken veri / '
+                                'sensör uyarısı öne geçmez.',
+                   'Skor': 'Salon satırının skoru kuralın skorudur; sapmaya göre yükselmez. Salonlar santrallerin '
+                           'sayısına, ortalama risk skoruna ve geçmişine katılmaz.'},
  'Tasarruf Kuralları': {'CHILLER_SET_LOW': "Ortalama chiller seti geçen yılın aynı ayından SET_DUSUS °C'den fazla "
                                            'düşük',
                         'MCC_SPIKE': "Toplam MCC tüketimi geçen yılın aynı ayına göre ARTIS_PCT'den fazla artmış",

@@ -115,7 +115,7 @@ def _zaman(m):
 def _analiz(o):
     d = _json_oku(o, "hvac_ahu_analiz_sonuclari.json")
     satirlar = ((d.get("sonuc") or {}).get("recs_table") or {}).get("rows") or []
-    return d, satirlar
+    return d, [r for r in satirlar if r.get("Type") != "Ameliyathane"]     # santral kontrollerinin oranları bozulmasın
 
 
 # ══════════════════════════════════════════════════════════════════════════

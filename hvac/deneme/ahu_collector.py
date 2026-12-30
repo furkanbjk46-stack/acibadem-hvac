@@ -5,6 +5,7 @@
 # cloud_sync._heartbeat_loop tarafından çağrılır (veya bağımsız çalıştırılır).
 
 import yollar  # dosya yolları (ayar/ durum/ veri/; Faz 1)
+import ameliyathane
 import socket
 import struct
 import random
@@ -153,6 +154,16 @@ def _ahu_adi(point_name: str) -> str:
 # ================================================================
 
 def load_ahu_config() -> list:
+    """Santral noktaları. Aynı dosyadaki ameliyathane noktaları buraya karışmaz (load_salon_config)."""
+    return [n for n in _nokta_konfig() if not ameliyathane.salon_noktasi_mi(n)]
+
+
+def load_salon_config() -> list:
+    """Ameliyathane noktaları (Lokasyon Donanımı → Ameliyathane); girilmemişse boş."""
+    return [n for n in _nokta_konfig() if ameliyathane.salon_noktasi_mi(n)]
+
+
+def _nokta_konfig() -> list:
     """AHU nokta konfigürasyonunu JSON dosyasından yükle."""
     yol = _nokta_dosyasi()
     if not os.path.exists(yol):
@@ -1022,6 +1033,21 @@ def _oat_cek(lat: float | None = None, lon: float | None = None, enerji_verileri
 # ANALİZ API ENTEGRASYONU
 # ================================================================
 
+def salon_satirlari_oku() -> list:
+    """Ameliyathane salonlarını okuyup analiz isteği satırlarına çevirir. Salon girilmemişse boş; burada çıkan
+    hiçbir hata santral analizini durdurmaz."""
+    try:
+        noktalar = load_salon_config()
+        if not noktalar:
+            return []
+        okunan = ameliyathane.oku(noktalar, lambda *a: _bacnet_oku(*a))
+        ameliyathane.okuma_kaydet(okunan, BASE_DIR)
+        return ameliyathane.istek_satirlari(okunan, ameliyathane.salonlar(BASE_DIR))
+    except Exception as e:
+        logger.error("Ameliyathane okuması yapılamadı: %s", e)
+        return []
+
+
 def analiz_gonder(rows: list, oat: float = 20.0, chiller_load_percent: float | None = None) -> dict | None:
     """
     main_portal.py /api/recommend_json endpoint'ine POST et.
@@ -1137,7 +1163,7 @@ _BILDIRIM_SAATI = 13
 BILDIRIM_SON_GUN_FILE = yollar.yol("bildirim_son_gun.txt", BASE_DIR)
 
 
-def _bildirim_gunde_bir_gonder(kritik: int, uyari: int, optimal: int, toplam: int):
+def _bildirim_gunde_bir_gonder(kritik: int, uyari: int, optimal: int, toplam: int, aml: dict = None):
     """
     Supabase bildirimi her çalışmada gönderilmez — günde bir kez, saat
     _BILDIRIM_SAATI'nden SONRAKİ ilk analizde gönderilir (bildirim yığını oluşmaz).
@@ -1164,11 +1190,11 @@ def _bildirim_gunde_bir_gonder(kritik: int, uyari: int, optimal: int, toplam: in
     except Exception:
         pass
 
-    _bildirim_gonder(kritik, uyari, optimal, toplam)
+    _bildirim_gonder(kritik, uyari, optimal, toplam, aml)
 
 
 
-def _bildirim_gonder(kritik: int, uyari: int, optimal: int, toplam: int):
+def _bildirim_gonder(kritik: int, uyari: int, optimal: int, toplam: int, aml: dict = None):
     """
     Analiz tamamlanınca Supabase bildirimler tablosuna bildirim ekle.
     Personel app_portal.py'deki banner'da görür.
@@ -1187,9 +1213,10 @@ def _bildirim_gonder(kritik: int, uyari: int, optimal: int, toplam: int):
             return
 
         # Öncelik belirle
-        if kritik > 0:
+        aml = aml or {}
+        if kritik + aml.get("crit", 0) > 0:
             oncelik = "acil"
-        elif uyari > 0:
+        elif uyari + aml.get("warn", 0) > 0:
             oncelik = "uyari"
         else:
             oncelik = "bilgi"
@@ -1197,6 +1224,7 @@ def _bildirim_gonder(kritik: int, uyari: int, optimal: int, toplam: int):
         mesaj = (
             f"🌬️ HVAC Santral Analizi Tamamlandı — "
             f"{toplam} santral | 🔴 {kritik} Kritik | 🟡 {uyari} Uyarı | 🟢 {optimal} Optimal\n"
+            + (f"🏥 {aml['salon']} ameliyathane | 🔴 {aml['crit']} Kritik | 🟡 {aml['warn']} Uyarı\n" if aml else "") +
             f"Sonuçları HVAC portalde kontrol edin ve onaylayın."
         )
 
@@ -1271,6 +1299,7 @@ def sonuclari_kaydet(sonuc: dict, veriler: dict, ahu_sayisi: int, oat: float):
         uyari   = kpi.get("warn", 0),
         optimal = kpi.get("optimal", 0),
         toplam  = kpi.get("total", ahu_sayisi),
+        aml     = kpi.get("aml"),
     )
 
     logger.info("Tüm çıktılar kaydedildi — %d AHU, zaman: %s", ahu_sayisi, zaman_damgasi)
@@ -1453,8 +1482,8 @@ def hvac_analiz_calistir() -> dict | None:
         isitma["ortalama_yuk_pct"], isitma["yontem"]
     )
 
-    # API'ye gönder
-    sonuc = analiz_gonder(rows + uflemesiz, oat=oat, chiller_load_percent=uretim["ortalama_yuzde"])
+    # API'ye gönder (ameliyathane salonları santrallerden sonra okunur; talep hesabına girmez)
+    sonuc = analiz_gonder(rows + uflemesiz + salon_satirlari_oku(), oat=oat, chiller_load_percent=uretim["ortalama_yuzde"])
     if sonuc:
         talep_kw = talep_hesapla(rows)
         isitma_talep_kw = talep_isitma_hesapla(rows)

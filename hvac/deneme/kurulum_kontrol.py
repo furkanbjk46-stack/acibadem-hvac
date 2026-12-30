@@ -165,10 +165,16 @@ def kontrol(base=None, tcp=None, http=None, agent_turu=True, lisans=None):
     ekle("BACnet eşlemesi", TAMAM if esleme.get("noktalar") else EKSIK,
          "%d nokta, %d ısıtma hattı" % (len(esleme.get("noktalar") or {}), len(esleme.get("isitma_hatlari") or []))
          if esleme.get("noktalar") else "ayar/bacnet_esleme.json yok — BACnet değerleri tabloya yazılmaz")
+    import ameliyathane
     noktalar = _json("configs/ahu_nokta_konfig.json", base) or []
+    salon_n = [n for n in noktalar if ameliyathane.salon_noktasi_mi(n)]
+    noktalar = [n for n in noktalar if not ameliyathane.salon_noktasi_mi(n)]
     ekle("AHU nokta listesi (Mekanik Zeka)", TAMAM if noktalar else EKSIK,
          "%d nokta, %d santral" % (len(noktalar), len({(n.get('lokasyon'), n.get('ahu_adi')) for n in noktalar}))
          if noktalar else "ayar/bacnet_noktalari.json yok — Mekanik Zeka analiz yapamaz")
+    if salon_n:                                            # ameliyathanesi olmayan lokasyonda satır çıkmaz
+        ekle("Ameliyathane listesi (Mekanik Zeka)", TAMAM, "%d nokta, %d salon" % (
+            len(salon_n), len({(n.get("lokasyon"), n.get("ahu_adi")) for n in salon_n})))
     ekle("BACnet okuma şablonu", TAMAM if os.path.exists(yollar.yol("configs/hedefli_okuma_sablonu_2.xlsx", base))
          else EKSIK, "ayar/bacnet_okuma_sablonu.xlsx")
 

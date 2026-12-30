@@ -10,6 +10,8 @@ Tablolar (sütun adları standart şablonla aynı: belgeler/lokasyon_donanim_sab
   analizorler : AD, IP ADRESI, BİNA, MARKA, TÜR, KRİTİK, NOT          → ayar/sayaclar.json
   bms         : Gateway IP … Point Name, Durum                        → ayar/bacnet_okuma_sablonu.xlsx
   ahu         : Bina, Santral, Nokta Tipi, Gateway IP … Obj. Instance → ayar/bacnet_noktalari.json
+  salon       : Bina, Salon, Santral, salona özel sınırlar            → ayar/ameliyathaneler.json (30.12.2026)
+  salon_nokta : Bina, Salon, Nokta Tipi, Gateway IP … Obj. Instance   → ayar/bacnet_noktalari.json (nokta tipi ayırır)
 
 IP'si olmayan analizör (sayaç henüz bağlı değil) ile "okunacak" / "yazılabilir değer" BMS noktaları
 programın okuduğu dosyalara GİRMEZ; ayar/donanim_bekleyen.json'da saklanır (liste kaybolmasın).
@@ -46,8 +48,14 @@ BMS_ADRES = ["Gateway IP", "Network (DNET)", "MAC (DADR)", "Device Instance ID",
 BMS_SUTUN = BMS_ADRES + ["Durum", "Nokta Türü", "Sayaç Türü", "Çarpan"]
 AHU_SUTUN = ["Bina", "Santral", "Nokta Tipi", "Gateway IP", "Network (DNET)", "MAC (DADR)",
              "Object Type", "Object Instance"]
-SUTUNLAR = {"analizorler": AN_SUTUN, "bms": BMS_SUTUN, "ahu": AHU_SUTUN}
-TABLO_ADI = {"analizorler": "Analizörler", "bms": "BMS okuma noktaları", "ahu": "AHU noktaları"}
+SALON_SINIR = {"Üfleme En Az": "ufleme_min", "Üfleme En Çok": "ufleme_max", "Emiş En Az": "emis_min",
+               "Emiş En Çok": "emis_max", "Fark Basınç En Az": "basinc_min"}      # boş = genel sınır (Ayarlar)
+SALON_SUTUN = ["Bina", "Salon", "Santral"] + list(SALON_SINIR) + ["Not"]
+SALON_NOKTA_SUTUN = ["Bina", "Salon"] + AHU_SUTUN[2:]
+SUTUNLAR = {"analizorler": AN_SUTUN, "bms": BMS_SUTUN, "ahu": AHU_SUTUN, "salon": SALON_SUTUN,
+            "salon_nokta": SALON_NOKTA_SUTUN}
+TABLO_ADI = {"analizorler": "Analizörler", "bms": "BMS okuma noktaları", "ahu": "AHU noktaları",
+             "salon": "Ameliyathaneler", "salon_nokta": "Ameliyathane noktaları"}
 
 MARKALAR = ("Siemens", "Janitza")
 import sayaclar as _sayaclar  # noqa: E402
@@ -64,6 +72,8 @@ OKUNAN, YAZILABILIR, OKUNACAK = "okunan değer", "yazılabilir değer", "okunaca
 DURUMLAR = (OKUNAN, YAZILABILIR, OKUNACAK)
 NOKTA_TIPLERI = ("SAT (°C)", "Return (°C)", "Set (°C)", "Heat Valve (%)", "Cool Valve (%)",
                  "Start/Stop", "Basınç (Pa)")
+import ameliyathane as _aml  # noqa: E402
+SALON_NOKTA_TIPLERI = _aml.NOKTA_TIPLERI
 TAMSAYI = ("Network (DNET)", "Device Instance ID", "Object Type", "Object Instance")
 
 SAYAC_DOSYA = "ayar/sayaclar.json"
@@ -215,7 +225,8 @@ def _birim(v, tur=None):
 # ═══════════════════════════ mevcut durum ═══════════════════════════
 def _yollar(base):
     return {"sayac": yollar.yol(SAYAC_DOSYA, base), "sablon": yollar.yol(SABLON_DOSYA, base),
-            "nokta": yollar.yol(NOKTA_DOSYA, base), "bekleyen": yollar.yol(BEKLEYEN_DOSYA, base)}
+            "nokta": yollar.yol(NOKTA_DOSYA, base), "bekleyen": yollar.yol(BEKLEYEN_DOSYA, base),
+            "salon": yollar.yol(_aml.SALON_DOSYA, base)}
 
 
 def mevcut(base: str = None) -> dict:
@@ -223,7 +234,7 @@ def mevcut(base: str = None) -> dict:
     base = base or BURASI
     y = _yollar(base)
     bekleyen = _json_oku(y["bekleyen"], {})
-    veri = {"analizorler": [], "bms": [], "ahu": []}
+    veri = {t: [] for t in SUTUNLAR}
 
     sj = _json_oku(y["sayac"], {})
     bms_sayac = {}
@@ -267,10 +278,14 @@ def mevcut(base: str = None) -> dict:
             s["Nokta Türü"] = nokta_turu_tahmin(s.get("Point Name"), es)
 
     for n in _json_oku(y["nokta"], []) or []:
-        veri["ahu"].append({
-            "Bina": n.get("lokasyon"), "Santral": n.get("ahu_adi"), "Nokta Tipi": n.get("nokta_tipi"),
+        salon = _aml.salon_noktasi_mi(n)
+        veri["salon_nokta" if salon else "ahu"].append({
+            "Bina": n.get("lokasyon"), "Salon" if salon else "Santral": n.get("ahu_adi"), "Nokta Tipi": n.get("nokta_tipi"),
             "Gateway IP": n.get("gateway_ip"), "Network (DNET)": n.get("dnet"), "MAC (DADR)": n.get("mac_hex"),
             "Object Type": n.get("obj_type"), "Object Instance": n.get("obj_inst")})
+    for s in _aml.salonlar(base):
+        veri["salon"].append(dict({"Bina": s.get("bina"), "Salon": s.get("salon"), "Santral": s.get("santral")},
+                                  **{a: s.get(k) for a, k in SALON_SINIR.items()}, Not=s.get("not")))
     return veri
 
 
@@ -346,21 +361,21 @@ def _dogal(s):
 
 def ahu_sirala(liste: list) -> list:
     """Santral santral: Bina, santral no (Ahu-3 < Ahu-10), nokta tipi standart sırada — her santralin
-    noktaları alt alta (dosyada Start/Basınç sonradan eklendiği için en sonda duruyordu)."""
-    sira = {t: i for i, t in enumerate(NOKTA_TIPLERI)}
-    return sorted(liste, key=lambda s: (_dogal(s.get("Bina")), _dogal(s.get("Santral")),
+    noktaları alt alta (dosyada Start/Basınç sonradan eklendiği için en sonda duruyordu). Salonlarda da aynı."""
+    sira = {t: i for i, t in enumerate(NOKTA_TIPLERI + SALON_NOKTA_TIPLERI)}
+    return sorted(liste, key=lambda s: (_dogal(s.get("Bina")), _dogal(s.get("Salon") or s.get("Santral")),
                                         sira.get(s.get("Nokta Tipi"), 99)))
 
 
-def ahu_eksikler(liste: list) -> dict:
-    """{nokta tipi: [santral, ...]} — bir santralde hiç olmayan nokta tipleri (panelde uyarı)."""
+def ahu_eksikler(liste: list, kim: str = "Santral", tipler_hepsi=NOKTA_TIPLERI) -> dict:
+    """{nokta tipi: [santral, ...]} — bir santralde (ya da salonda) hiç olmayan nokta tipleri (panelde uyarı)."""
     santral = {}
     for s in liste:
-        if s.get("Bina") and s.get("Santral"):
-            santral.setdefault((s["Bina"], s["Santral"]), set()).add(s.get("Nokta Tipi"))
+        if s.get("Bina") and s.get(kim):
+            santral.setdefault((s["Bina"], s[kim]), set()).add(s.get("Nokta Tipi"))
     eksik = {}
     for (bina, ad), tipler in sorted(santral.items(), key=lambda x: (_dogal(x[0][0]), _dogal(x[0][1]))):
-        for t in NOKTA_TIPLERI:
+        for t in tipler_hepsi:
             if t not in tipler:
                 eksik.setdefault(t, []).append("%s %s" % (bina, ad))
     return eksik
@@ -407,6 +422,8 @@ def _sayfa_turu(baslik_katli, sayfa_adi):
         return None
     if "santral" in baslik_katli and "noktatipi" in baslik_katli:
         return "ahu"
+    if "salon" in baslik_katli and "bina" in baslik_katli and ("noktatipi" in baslik_katli or "santral" in baslik_katli):
+        return "salon_nokta" if "noktatipi" in baslik_katli else "salon"
     if "pointname" in baslik_katli and "gatewayip" in baslik_katli:
         return "bms"
     if ("ipadresi" in baslik_katli or "ipadresileri" in baslik_katli) and \
@@ -468,7 +485,7 @@ def excel_oku(icerik) -> dict:
                     continue
                 d = _bms_satir(d)
             else:
-                d = _ahu_satir(d)
+                d = _satir_cevir(tur, d)
             tablo.append(d)
         sonuc[tur] = tablo
         sonuc["_uyari"].append("'%s' sayfası → %s (%d satır)" % (ws.title, TABLO_ADI[tur], len(tablo)))
@@ -479,9 +496,13 @@ def excel_oku(icerik) -> dict:
     return sonuc
 
 
-def _ahu_satir(d):
+def _salon_satir(d):
+    return {ad: _ondalik(d.get(ad)) if ad in SALON_SINIR else _metin(d.get(ad)) for ad in SALON_SUTUN}
+
+
+def _ahu_satir(d, sutunlar=None, tipler=NOKTA_TIPLERI):
     s = {}
-    for ad in AHU_SUTUN:
+    for ad in sutunlar or AHU_SUTUN:
         v = d.get(ad)
         if ad in TAMSAYI:
             try:
@@ -491,11 +512,19 @@ def _ahu_satir(d):
         elif ad == "MAC (DADR)":
             v = _mac(v)
         elif ad == "Nokta Tipi":
-            v = _secim(v, NOKTA_TIPLERI)
+            v = _secim(v, tipler)
         else:
             v = _metin(v)
         s[ad] = v
     return s
+
+
+def _satir_cevir(tur, d):
+    if tur == "bms":
+        return _bms_satir(d)
+    if tur == "salon":
+        return _salon_satir(d)
+    return _ahu_satir(d) if tur == "ahu" else _ahu_satir(d, SALON_NOKTA_SUTUN, SALON_NOKTA_TIPLERI)
 
 
 def normalize(veri: dict) -> dict:
@@ -516,10 +545,8 @@ def normalize(veri: dict) -> dict:
                               "KRİTİK": _evet(r.get("KRİTİK")),
                               "DİYAGRAM": _secim(r.get("DİYAGRAM"), DIYAGRAM_YERLERI),
                               "GRUP": _metin(r.get("GRUP")), "NOT": _metin(r.get("NOT"))})
-            elif tur == "bms":
-                liste.append(_bms_satir(r))
             else:
-                liste.append(_ahu_satir(r))
+                liste.append(_satir_cevir(tur, r))
         cikti[tur] = liste
     return cikti
 
@@ -724,7 +751,70 @@ def dogrula(veri: dict, base: str = None) -> tuple:
                 if k in gor:
                     hatalar.append("%s: aynı santral + nokta tipi %d. satırda da var." % (yer, gor[k]))
                 gor.setdefault(k, i)
+    if "salon" in veri or "salon_nokta" in veri:
+        _salon_dogrula(veri, base, hatalar, uyarilar)
     return hatalar, uyarilar
+
+
+def _salon_dogrula(veri, base, hatalar, uyarilar):
+    """Ameliyathaneler + noktaları birlikte denetlenir; yüklenmeyen tablo kayıttakinden alınır."""
+    kayit = mevcut(base)
+    al = lambda t: veri[t] if veri.get(t) is not None else kayit[t]
+    salon, nokta = al("salon"), al("salon_nokta")
+    santraller = {(_katla(s.get("Bina")), _katla(s.get("Santral"))) for s in al("ahu")}
+    kim = lambda s: (_katla(s.get("Bina")), _katla(s.get("Salon")))
+    gor = {}
+    for i, s in enumerate(salon, 1):
+        yer = "Ameliyathane %d (%s %s)" % (i, s.get("Bina") or "?", s.get("Salon") or "?")
+        for a in ("Bina", "Salon", "Santral"):
+            if not s.get(a):
+                hatalar.append("%s: %s boş." % (yer, a))
+        for a in SALON_SINIR:
+            if s.get(a) is not None and (not isinstance(s[a], (int, float)) or s[a] < 0):
+                hatalar.append("%s: %s sıfırdan küçük olmayan sayı olmalı: %s" % (yer, a, s[a]))
+        for alt, ust in (("Üfleme En Az", "Üfleme En Çok"), ("Emiş En Az", "Emiş En Çok")):
+            a, u = s.get(alt), s.get(ust)
+            if isinstance(a, (int, float)) and isinstance(u, (int, float)) and a >= u:
+                hatalar.append("%s: %s, %s değerinden küçük olmalı." % (yer, alt, ust))
+        if s.get("Bina") and s.get("Salon"):
+            if kim(s) in gor:
+                hatalar.append("%s: aynı salon %d. satırda da var." % (yer, gor[kim(s)]))
+            gor.setdefault(kim(s), i)
+        if s.get("Bina") and s.get("Santral") and (_katla(s["Bina"]), _katla(s["Santral"])) not in santraller:
+            uyarilar.append("%s: %s santrali bu binanın AHU noktalarında yok — adı AHU noktaları listesindeki gibi yazılmalı; "
+                            "yoksa sorunun santralden gelip gelmediği anlaşılamaz." % (yer, s["Santral"]))
+    var, gor_t, gor_adres = set(), {}, {}
+    for i, s in enumerate(nokta, 1):
+        yer = "Ameliyathane noktası %d (%s %s %s)" % (i, s.get("Bina") or "?", s.get("Salon") or "?",
+                                                      s.get("Nokta Tipi") or "?")
+        for a in ("Bina", "Salon", "Nokta Tipi"):
+            if not s.get(a):
+                hatalar.append("%s: %s boş." % (yer, a))
+        if s.get("Nokta Tipi") and s["Nokta Tipi"] not in SALON_NOKTA_TIPLERI:
+            hatalar.append("%s: Nokta Tipi listede yok: %s" % (yer, s["Nokta Tipi"]))
+        hatalar.extend(_adres_hatalari(yer, s, ()))
+        if s.get("Bina") and s.get("Salon"):
+            var.add(kim(s))
+            if kim(s) not in gor:
+                hatalar.append("%s: bu salon Ameliyathaneler tablosunda yok." % yer)
+            k = kim(s) + (s.get("Nokta Tipi"),)
+            if k in gor_t:
+                hatalar.append("%s: aynı salon + nokta tipi %d. satırda da var." % (yer, gor_t[k]))
+            gor_t.setdefault(k, i)
+        adres = tuple(s.get(a) for a in ("Gateway IP", "Network (DNET)", "MAC (DADR)", "Object Type", "Object Instance"))
+        if all(v is not None for v in adres):
+            if adres in gor_adres:
+                uyarilar.append("%s: adresi %d. satırla aynı." % (yer, gor_adres[adres]))
+            gor_adres.setdefault(adres, i)
+    bos = ["%s %s" % (s["Bina"], s["Salon"]) for s in salon if s.get("Bina") and s.get("Salon") and kim(s) not in var]
+    if bos:
+        uyarilar.append("Noktası girilmemiş salon okunmaz: %s." % ", ".join(bos))
+    for t, kimler in ahu_eksikler(nokta, "Salon", SALON_NOKTA_TIPLERI).items():
+        uyarilar.append("%s noktası olmayan salon: %s. %s" % (
+            t, ", ".join(kimler), {
+                _aml.BASINC_SET: "Bu salon pozitif basınçlı sayılır; negatife geçebiliyorsa yanlış alarm verir.",
+                _aml.KULLANIM: "Bu salon hep kullanımda sayılır, boşken de alarm verir."}.get(
+                    t, "Bu değeri kullanan kurallar çalışmaz.")))
 
 
 def _adres_hatalari(yer, s, ek):
@@ -745,7 +835,9 @@ def _anahtar(tur, s):
         return _katla(s.get("AD"))
     if tur == "bms":
         return (_katla(s.get("Point Name")), s.get("Durum") == OKUNAN)   # adres değişimi = "değişen"
-    return (_katla(s.get("Bina")), _katla(s.get("Santral")), s.get("Nokta Tipi"))
+    if tur == "salon":
+        return (_katla(s.get("Bina")), _katla(s.get("Salon")))
+    return (_katla(s.get("Bina")), _katla(s.get("Santral" if tur == "ahu" else "Salon")), s.get("Nokta Tipi"))
 
 
 def _etiket(tur, s):
@@ -753,7 +845,9 @@ def _etiket(tur, s):
         return "%s (%s)" % (s.get("AD"), s.get("IP ADRESI") or "IP yok")
     if tur == "bms":
         return "%s — %s" % (s.get("Point Name"), s.get("Durum"))
-    return "%s %s · %s" % (s.get("Bina"), s.get("Santral"), s.get("Nokta Tipi"))
+    if tur == "salon":
+        return "%s %s (%s)" % (s.get("Bina"), s.get("Salon"), s.get("Santral"))
+    return "%s %s · %s" % (s.get("Bina"), s.get("Santral" if tur == "ahu" else "Salon"), s.get("Nokta Tipi"))
 
 
 def fark(eski: dict, yeni: dict) -> dict:
@@ -937,11 +1031,18 @@ def kaydet(veri: dict, base: str = None, kullanici: str = "", yeniden_baslat: bo
         yazilacak[y["sablon"]] = b.getvalue()
         bekleyen["bms"] = [dict(s) for s in veri["bms"] if s["Durum"] != OKUNAN]
 
-    if "ahu" in veri:
-        liste = [{"ahu_adi": s["Santral"], "lokasyon": s["Bina"], "nokta_tipi": s["Nokta Tipi"],
+    if "ahu" in veri or "salon_nokta" in veri:             # iki tablo aynı dosyada: değişmeyeni olduğu gibi kalır
+        liste = [{"ahu_adi": s.get("Santral") or s.get("Salon"), "lokasyon": s["Bina"], "nokta_tipi": s["Nokta Tipi"],
                   "gateway_ip": s["Gateway IP"], "dnet": s["Network (DNET)"], "mac_hex": s["MAC (DADR)"],
-                  "obj_type": s["Object Type"], "obj_inst": s["Object Instance"]} for s in veri["ahu"]]
+                  "obj_type": s["Object Type"], "obj_inst": s["Object Instance"]}
+                 for t in ("ahu", "salon_nokta") for s in (veri[t] if t in veri else eski[t])]
         yazilacak[y["nokta"]] = (json.dumps(liste, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+
+    if "salon" in veri:
+        liste = [{k: v for k, v in dict({"bina": s["Bina"], "salon": s["Salon"], "santral": s["Santral"]},
+                                        **{k: s.get(a) for a, k in SALON_SINIR.items()}, **{"not": s.get("Not")}).items()
+                  if v is not None} for s in veri["salon"]]
+        yazilacak[y["salon"]] = (json.dumps({"salonlar": liste}, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
 
     if "analizorler" in veri or "bms" in veri:
         bekleyen["_aciklama"] = ("Ayar paneli: henüz okunmayan donanım (IP'si olmayan analizör; 'okunacak' ve "
@@ -1017,7 +1118,7 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
                     c = ws.cell(row=r, column=i)
                     c.fill = girdi
                     c.border = kenar
-        for kolon, secenek in listeler:
+        for kolon, secenek in listeler:                    # Excel, tırnak içindeki listeyi 255 karakterle sınırlar
             dv = DataValidation(type="list", formula1='"%s"' % ",".join(secenek), allow_blank=True,
                                 showErrorMessage=True, error="Listeden seçin: " + ", ".join(secenek))
             ws.add_data_validation(dv)
@@ -1032,18 +1133,23 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
         bms = [["10.20.30.2", 2, "0x011C", 2098211, 0, 33, "DIS HAVA", OKUNAN, OLCUM, None, None, None],
                ["10.20.30.2", 2, "0x011C", 2098211, 0, 120, "SU ANA SAYAC", OKUNAN, SAYAC, "su_ana", 1, None]]
         ahu = [["A-BLOK", "Ahu-1", "SAT (°C)", "10.20.30.8", 16, "0x0101", 0, 22]]
+        salon, salon_nokta = [], []      # örnek satır yok: ameliyathanesi olmayan lokasyon silmeyi unutursa salon sanılır
     else:
         an = [[s.get(a) for a in AN_SUTUN] for s in veri.get("analizorler") or []]
         bms = [[s.get(a) for a in BMS_SUTUN] + [karsilik.get(s.get("Point Name"))
                                                  or ("oto-set yazar" if s.get("Durum") == YAZILABILIR else None)]
                for s in veri.get("bms") or []]
-        ahu = [[s.get(a) for a in AHU_SUTUN] for s in veri.get("ahu") or []]
+        ahu, salon, salon_nokta = ([[s.get(a) for a in SUTUNLAR[t]] for s in veri.get(t) or []]
+                                   for t in ("ahu", "salon", "salon_nokta"))
     sayfa(wb, "ANALIZORLER", AN_SUTUN, [18, 16, 10, 12, 12, 9, 9, 14, 26, 60], an,
           [("D", MARKALAR), ("E", TURLER), ("F", BIRIMLER), ("G", EVET_HAYIR), ("H", DIYAGRAM_YERLERI)])
     sayfa(wb, "SAHA OKUMA LISTESI", BMS_SUTUN + ["Sistem karşılığı"],
           [15, 12, 12, 16, 11, 12, 34, 18, 12, 13, 9, 40], bms,
           [("H", DURUMLAR), ("I", NOKTA_TURLERI), ("J", SAYAC_TURLERI)])
     sayfa(wb, "AHU NOKTALARI", AHU_SUTUN, [10, 12, 18, 15, 12, 12, 11, 12], ahu, [("C", NOKTA_TIPLERI)])
+    sayfa(wb, "AMELIYATHANELER", SALON_SUTUN, [10, 12, 12, 12, 12, 12, 12, 12, 50], salon, [])
+    sayfa(wb, "AMELIYATHANE NOKTALARI", SALON_NOKTA_SUTUN, [10, 12, 24, 15, 12, 12, 11, 12], salon_nokta,
+          [("C", SALON_NOKTA_TIPLERI)])
     ws = wb.create_sheet("ACIKLAMA")
     ws.column_dimensions["A"].width = 24
     ws.column_dimensions["B"].width = 100
@@ -1073,6 +1179,13 @@ def excel_yaz(veri: dict = None, lokasyon_adi: str = "", base: str = None) -> by
                                "bildiriyorsa (MWh, litre) program çevirmeyi kendisi yapar. Sayaç gece 23:59'da "
                                "okunur; günlük tüketim iki okumanın farkıdır."),
         ("AHU NOKTALARI", "Mekanik Zeka'nın okuduğu santral noktaları. Bina + Santral + Nokta Tipi tekil olmalı."),
+        ("AMELIYATHANELER", "Ameliyathanesi olmayan lokasyonda boş kalır. Santral: salona hava veren santral, AHU "
+                            "NOKTALARI sayfasındaki adıyla. Debi (m³/h) ve fark basınç (Pa) sınırları yalnız genel "
+                            "sınırdan farklı salonda yazılır; genel sınırlar Mekanik Zeka → Ayarlar'dadır. "
+                            "Örnek: A-BLOK · AML-1 · Ahu-1."),
+        ("AMELIYATHANE NOKTALARI", "Her salon için sekiz nokta. Salon Kullanımda: 1 / active = salon kullanımda. Fark "
+                                   "Basınç Seti salonun pozitif mi negatif mi olduğunu gösterir. Örnek: A-BLOK · AML-1 · "
+                                   "Salon Sıcaklığı (°C) · 10.20.30.12 · 10 · 0x0102 · 2 · 681."),
         ("Sistem karşılığı", "Bilgi sütunu (program doldurur); yüklemede okunmaz."),
     ], 3):
         ws.cell(row=r, column=1, value=a).font = Font(name=F, bold=True, size=10)

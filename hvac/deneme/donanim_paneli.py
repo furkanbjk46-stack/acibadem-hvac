@@ -34,7 +34,7 @@ def _df(tur, satirlar, karsilik=None):
     for a in sutunlar:
         if a in D.TAMSAYI:
             df[a] = pd.to_numeric(df[a], errors="coerce").astype("Int64")
-        elif a == "Çarpan":
+        elif a == "Çarpan" or a in D.SALON_SINIR:
             df[a] = pd.to_numeric(df[a], errors="coerce")             # NumberColumn: boş = NaN
         else:
             df[a] = df[a].astype(object).where(df[a].notna(), "")     # boş hücre "None" yazmasın
@@ -83,6 +83,14 @@ def _sutun_ayari_tur(tur):
                                        "m³ sayacında da kart küredeki m³ yüzünde çizilir (ör. KOJEN DOĞALGAZ)"),
             "NOT": cc.TextColumn("NOT", width="large"),
         }
+    if tur == "salon":
+        return dict({a: cc.NumberColumn(a + (" (Pa)" if a.startswith("Fark") else " (m³/h)"), min_value=0.0, format="%g",
+                                        help="Boş = genel sınır (Mekanik Zeka → Ayarlar → Ameliyathane)")
+                     for a in D.SALON_SINIR},
+                    **{"Bina": cc.TextColumn("Bina", required=True), "Salon": cc.TextColumn("Salon", required=True),
+                       "Santral": cc.TextColumn("Santral", required=True,
+                                                help="Salona hava veren santral — AHU noktaları sekmesindeki adıyla"),
+                       "Not": cc.TextColumn("Not", width="large")})
     tam = {a: cc.NumberColumn(a, step=1, format="%d", min_value=0) for a in D.TAMSAYI}
     if tur == "bms":
         return dict(tam, **{
@@ -105,10 +113,11 @@ def _sutun_ayari_tur(tur):
                                            "(MWh, litre) çevirme kendiliğinden yapılır; çarpan onun üstüne uygulanır"),
             "Sistem karşılığı": cc.TextColumn("Sistem karşılığı", disabled=True, width="medium"),
         })
+    kim, tipler = ("Santral", D.NOKTA_TIPLERI) if tur == "ahu" else ("Salon", D.SALON_NOKTA_TIPLERI)
     return dict(tam, **{
         "Bina": cc.TextColumn("Bina", required=True),
-        "Santral": cc.TextColumn("Santral", required=True),
-        "Nokta Tipi": cc.SelectboxColumn("Nokta Tipi", options=list(D.NOKTA_TIPLERI), required=True),
+        kim: cc.TextColumn(kim, required=True),
+        "Nokta Tipi": cc.SelectboxColumn("Nokta Tipi", options=list(tipler), required=True),
         "Gateway IP": cc.TextColumn("Gateway IP"),
         "MAC (DADR)": cc.TextColumn("MAC (DADR)", help="0x ile onaltılı, ör. 0x0101"),
     })
@@ -296,8 +305,8 @@ def ciz(base: str = None):
 
     karsilik = D.sistem_karsiligi(base)
     duzen = {}
-    sekmeler = st.tabs(["Analizörler", "BMS okuma noktaları", "AHU noktaları", "Tesis yapısı"])
-    with sekmeler[3]:
+    sekmeler = st.tabs(["Analizörler", "BMS okuma noktaları", "AHU noktaları", "Ameliyathane", "Tesis yapısı"])
+    with sekmeler[4]:
         _tesis_yapisi(base)
     aciklama = {
         "analizorler": "Enerji analizörleri (Modbus). IP'si olmayan satır bekleyen listede durur, okunmaz. "
@@ -309,11 +318,17 @@ def ciz(base: str = None):
                "ENDEKS vermeli (sürekli artan toplam); günlük tüketim gece 23:59 okumalarının farkıdır.",
         "ahu": "Mekanik Zeka'nın okuduğu santral noktaları (Start/Stop ve Basınç dahil), santral santral sıralı. "
                "Bina + Santral + Nokta Tipi tekil olmalı. Silmek için '🗑 Sil' kutusunu işaretleyin.",
+        "salon": "**Ameliyathaneler** — ameliyathanesi olmayan lokasyonda boş kalır. Her salon ve ona hava veren santral. "
+                 "Debi ve basınç sınırı yalnız genel sınırdan farklı salonda yazılır (genel sınırlar: Mekanik Zeka → Ayarlar).",
+        "salon_nokta": "**Ameliyathane noktaları** — her salon için sekiz BACnet noktası; santrallerden sonra okunur. Salon "
+                       "Kullanımda: 1 / active = kullanımda. Salon boşken sıcaklık, nem, debi ve basınç kuralları susar.",
     }
-    for sekme, tur in zip(sekmeler, ("analizorler", "bms", "ahu")):
+    for sekme, tur in zip(list(sekmeler[:4]) + [sekmeler[3]], ("analizorler", "bms", "ahu", "salon", "salon_nokta")):
         with sekme:
             st.caption(aciklama[tur])
             satirlar = taslak.get(tur) or []
+            if tur.startswith("salon"):
+                satirlar = D.ahu_sirala(satirlar)
             if tur == "ahu":
                 satirlar = D.ahu_sirala(satirlar)
                 eksik = D.ahu_eksikler(satirlar)
@@ -338,6 +353,10 @@ def ciz(base: str = None):
                 say = {d: sum(1 for s in okunan if s.get("Durum") == d) for d in D.DURUMLAR}
                 st.caption("%d okunan · %d yazılabilir (oto-set) · %d okunacak · %d sayaç (23:59'da okunur)" % (
                     say[D.OKUNAN], say[D.YAZILABILIR], say[D.OKUNACAK], len(D.bms_sayac_satirlari(okunan))))
+            elif tur == "salon":
+                st.caption("%d salon · %d santral" % (len(okunan), len({(s.get("Bina"), s.get("Santral")) for s in okunan})))
+            elif tur == "salon_nokta":
+                st.caption("%d nokta · %d salon" % (len(okunan), len({(s.get("Bina"), s.get("Salon")) for s in okunan})))
             else:
                 st.caption("%d nokta · %d santral" % (len(okunan), len({(s.get("Bina"), s.get("Santral"))
                                                                         for s in okunan})))

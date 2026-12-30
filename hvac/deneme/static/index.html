@@ -1714,6 +1714,73 @@
                     </div>
                 </div>
 
+                <!-- Ameliyathane sınırları (30.12.2026) -->
+                <div class="instruction-section">
+                    <h3><i class="fas fa-procedures"></i> Ameliyathane</h3>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+                        <div class="setting-item">
+                            <label>Üfleme Debisi En Az (m³/h)</label>
+                            <input type="number" id="set_AML_UFLEME_DEBI_MIN" step="50" min="500" max="10000">
+                        </div>
+                        <div class="setting-item">
+                            <label>Üfleme Debisi En Çok (m³/h)</label>
+                            <input type="number" id="set_AML_UFLEME_DEBI_MAX" step="50" min="500" max="10000">
+                        </div>
+                        <div class="setting-item">
+                            <label>Emiş Debisi En Az (m³/h)</label>
+                            <input type="number" id="set_AML_EMIS_DEBI_MIN" step="50" min="200" max="10000">
+                        </div>
+                        <div class="setting-item">
+                            <label>Emiş Debisi En Çok (m³/h)</label>
+                            <input type="number" id="set_AML_EMIS_DEBI_MAX" step="50" min="200" max="10000">
+                        </div>
+                        <div class="setting-item">
+                            <label>Fark Basınç En Az (Pa)</label>
+                            <input type="number" id="set_AML_BASINC_MIN" step="0.5" min="1" max="30">
+                        </div>
+                        <div class="setting-item">
+                            <label>Fark Basınç En Çok (Pa)</label>
+                            <input type="number" id="set_AML_BASINC_MAX" step="0.5" min="5" max="60">
+                        </div>
+                        <div class="setting-item">
+                            <label>Negatif Salonda Setten Sapma (Pa)</label>
+                            <input type="number" id="set_AML_BASINC_SET_SAPMA" step="0.5" min="1" max="20">
+                        </div>
+                        <div class="setting-item">
+                            <label>Alarm İçin Üst Üste Okuma</label>
+                            <input type="number" id="set_AML_ONAY_OKUMA" step="1" min="1" max="10">
+                        </div>
+                        <div class="setting-item">
+                            <label>Sıcaklık–Set Farkı, Uyarı (°C)</label>
+                            <input type="number" id="set_AML_SICAKLIK_UYARI" step="0.1" min="0.5" max="5">
+                        </div>
+                        <div class="setting-item">
+                            <label>Sıcaklık–Set Farkı, Kritik (°C)</label>
+                            <input type="number" id="set_AML_SICAKLIK_KRITIK" step="0.1" min="0.5" max="8">
+                        </div>
+                        <div class="setting-item">
+                            <label>Nem En Az (%)</label>
+                            <input type="number" id="set_AML_NEM_MIN" step="1" min="10" max="50">
+                        </div>
+                        <div class="setting-item">
+                            <label>Nem En Çok (%)</label>
+                            <input type="number" id="set_AML_NEM_MAX" step="1" min="40" max="80">
+                        </div>
+                        <div class="setting-item">
+                            <label>Set Değişince Bekleme (dakika)</label>
+                            <input type="number" id="set_AML_SET_BEKLEME_DK" step="5" min="0" max="240">
+                        </div>
+                        <div class="setting-item">
+                            <label>Sürekli Boş Bildirimi (gün)</label>
+                            <input type="number" id="set_AML_SUREKLI_BOS_GUN" step="1" min="1" max="30">
+                        </div>
+                    </div>
+                    <div style="margin-top: 6px;">
+                        <label style="font-size: 10px; color: #46536b;">Yalnız ameliyathanesi olan lokasyonda kullanılır. Salonlar,
+                            BACnet noktaları ve salona özel debi sınırı Lokasyon Donanımı → Ameliyathane'den girilir.</label>
+                    </div>
+                </div>
+
                 <!-- Otomatik analiz sıklığı (16.12.2026) -->
                 <div class="instruction-section">
                     <h3><i class="fas fa-sync-alt"></i> Otomatik Analiz</h3>
@@ -2935,9 +3002,11 @@
 
         const MZ_TUR = {
             'AHU': ['AHU Santralleri', 'wind', 'AHU'], 'CHILLER': ['Chiller Grubu', 'snowflake', 'Chiller'],
-            'COLLECTOR': ['Kazan ve Kolektör', 'fire', 'Kolektör'], 'HEAT EXCHANGER': ['Kazan ve Kolektör', 'fire', 'Kazan']
+            'COLLECTOR': ['Kazan ve Kolektör', 'fire', 'Kolektör'], 'HEAT EXCHANGER': ['Kazan ve Kolektör', 'fire', 'Kazan'],
+            'AMELIYATHANE': ['Ameliyathaneler', 'procedures', 'Ameliyathane']
         };
-        const MZ_RENK = { wind: '#0284c7', fan: '#059669', snowflake: '#0ea5e9', fire: '#eb6834', cog: '#64748b' };
+        const mzSalon = row => row.Type === 'Ameliyathane';      // salonlar ayrı grup: santral ortalamasına katılmaz
+        const MZ_RENK = { wind: '#0284c7', procedures: '#7c3aed', fan: '#059669', snowflake: '#0ea5e9', fire: '#eb6834', cog: '#64748b' };
         const mzTur = row => MZ_TUR[String(row.Type || '').toUpperCase().replace('_', ' ')] || ['Diğer Ekipmanlar', 'cog', String(row.Type || '')];
         const mzMahal = row => String(row.Location || row.Mahal || '');
         const mzAd = row => String(row.Name || row.Asset || '');
@@ -2947,7 +3016,7 @@
             const g = new Map();
             currentResults.forEach((row, i) => {
                 if (!mzSuzgec(row)) return;
-                const [ad, simge] = mzTur(row), mahalli = /^AHU$/i.test(row.Type || '') && mzMahal(row);
+                const [ad, simge] = mzTur(row), mahalli = (/^AHU$/i.test(row.Type || '') || mzSalon(row)) && mzMahal(row);
                 const anahtar = (mahalli ? mzMahal(row) + ' · ' : '') + ad;
                 if (!g.has(anahtar)) g.set(anahtar, { ad: anahtar, simge: simge, uye: [] });
                 g.get(anahtar).uye.push(i);
@@ -2973,7 +3042,7 @@
 
         function mzCiz() {
             const gruplar = mzGruplar();
-            const _ort = mzOrt(mzSkorlar(currentResults));
+            const _ort = mzOrt(mzSkorlar(currentResults.filter(r => !mzSalon(r))));
             _mz('mzOrtSkor').textContent = mzSayi(_ort, 1);
             mzKureRengi(_ort);
             _mz('mzTabloSay').textContent = currentResults.filter(mzSuzgec).length + ' kayıt';
@@ -3003,7 +3072,7 @@
                 const r = currentResults[i], s = mzSinif(r);
                 return `<button type="button" class="mz-cd${i === MZ.sira ? ' a' : ''}" data-sira="${i}"><i class="mz-nk ${s}"></i>
                     <span class="mz-mt"><span class="t">${mzKacir(mzAd(r))}</span><span class="n kural-kod" data-kod="${mzKacir(r.Rule)}">${mzKacir(kuralKodu(r.Rule))}</span></span>
-                    <span class="mz-sg"><b>${mzSayi(r['ΔT (°C)'], 2, '°C')}</b><small class="${s}">${s === 'disi' ? 'Analiz dışı' : 'Skor ' + mzSayi(r.Score, 1)}</small></span></button>`;
+                    <span class="mz-sg"><b>${mzSalon(r) ? (r.AML.tur === 'salon' ? mzSayi(r['Room (°C)'], 1, '°C') : 'Santral') : mzSayi(r['ΔT (°C)'], 2, '°C')}</b><small class="${s}">${s === 'disi' ? 'Analiz dışı' : 'Skor ' + mzSayi(r.Score, 1)}</small></span></button>`;
             }).join('');
             mzKart();
             mzCizgi();
@@ -3021,7 +3090,14 @@
             const mini = (ad, deger, renk) => `<div class="mz-ik mz-mini"><div class="mz-et" title="${ad}">${ad}</div><b${renk ? ` style="color:${renk}"` : ''}>${deger}</b></div>`;
             const derece = a => mzSayi(r[a], 1, '°C'), yuzde = a => mzSayi(r[a], 0, '%');
             const tekrarKutu = mini('Bu ay tekrar', isNaN(tekrar) ? '—' : tekrar + ' gün', tekrar > 0 && s ? 'var(--dr)' : '');
-            const kutular = hava
+            const aml = mzSalon(r) ? r.AML : null, sinir = aml && aml.sinir || {};
+            const debi = (v, a, u) => `<span title="Sınır: ${mzSayi(a, 0)} – ${mzSayi(u, 0)} m³/h">${mzSayi(v, 0, 'm³/h')}</span>`;
+            const kutular = aml
+                ? aml.tur === 'santral'
+                    ? mini('Üfleme', derece('SAT (°C)')) + mini('Gereken hava', mzSayi(aml.gereken, 1, '°C'), '#0369a1') + mini('Soğutma vanası', yuzde('Cool Valve (%)')) + tekrarKutu
+                    : mini('Set', derece('Set (°C)')) + mini('Nem', yuzde('Humidity (%)')) + mini('Fark basınç', mzSayi(aml.basinc, 1, 'Pa')) + mini('Basınç seti', mzSayi(aml.basinc_set, 1, 'Pa'))
+                        + mini('Üfleme debisi', debi(aml.ufleme, sinir.ufleme_min, sinir.ufleme_max)) + mini('Emiş debisi', debi(aml.emis, sinir.emis_min, sinir.emis_max)) + mini('Santral', mzKacir(aml.santral || '—')) + tekrarKutu
+                : hava
                 ? mini('Üfleme', mzSayi(r['SAT (°C)'] ?? r['Supply (°C)'], 1, '°C')) + mini('Dönüş', derece('Return (°C)')) + mini('Set', derece('Set (°C)')) + mini('Önerilen üfleme', derece('Recommended SAT (°C)'), '#0369a1')
                     + mini('Isıtma vanası', yuzde('Heat Valve (%)')) + mini('Soğutma vanası', yuzde('Cool Valve (%)')) + mini('Dış hava', derece('OAT (°C)')) + tekrarKutu
                 : r['Chiller Yük (%)'] !== undefined
@@ -3037,8 +3113,13 @@
                     <div class="mz-pr"><span class="mz-rozet ${s}">${mzKacir(rozet)}</span>
                     <button type="button" class="mz-tal" data-kural="${mzKacir(r.Rule)}"><i class="fas fa-book-open"></i> Talimat</button></div></div>
                 <div class="mz-iki">
-                    <div class="mz-ik"><div class="mz-sat"><span class="mz-et">${hava ? 'HAVA ΔT' : 'ΔT'}</span><b class="mz-dr">Sapma ${mzSayi(r['ΔT Dev (°C)'], 2, '°C', true)}</b></div>
-                        <div class="mz-buyuk">${mzSayi(r['ΔT (°C)'], 2)} <span>°C</span></div><div class="mz-sat alt"><span>Hedef</span><b>${mzSayi(r['Target ΔT (°C)'], 2, '°C')}</b></div></div>
+                    <div class="mz-ik">${aml ? (aml.tur === 'salon'
+                        ? `<div class="mz-sat"><span class="mz-et">SALON SICAKLIĞI</span><b class="mz-dr">Setten ${mzSayi(aml.fark, 2, '°C', true)}</b></div>
+                        <div class="mz-buyuk">${mzSayi(r['Room (°C)'], 1)} <span>°C</span></div><div class="mz-sat alt"><span>Salon</span><b>${aml.dolu ? 'Kullanımda' : 'Boş'}${aml.yon === '-' ? ' · negatif' : ''}</b></div>`
+                        : `<div class="mz-sat"><span class="mz-et">BESLEDİĞİ SALON</span></div>
+                        <div class="mz-buyuk">${aml.salonlar.length}</div><div class="mz-sat alt"><span title="${mzKacir(aml.salonlar.join(', '))}">${mzKacir(aml.salonlar.join(', '))}</span></div>`)
+                        : `<div class="mz-sat"><span class="mz-et">${hava ? 'HAVA ΔT' : 'ΔT'}</span><b class="mz-dr">Sapma ${mzSayi(r['ΔT Dev (°C)'], 2, '°C', true)}</b></div>
+                        <div class="mz-buyuk">${mzSayi(r['ΔT (°C)'], 2)} <span>°C</span></div><div class="mz-sat alt"><span>Hedef</span><b>${mzSayi(r['Target ΔT (°C)'], 2, '°C')}</b></div>`}</div>
                     <div class="mz-ik"><div class="mz-sat"><span class="mz-et">RİSK SKORU</span><span class="mz-et">0–10</span></div>
                         <div class="mz-buyuk mz-dr">${mzSayi(r.Score, 1)} <span>/ 10</span></div><div class="mz-sat alt"><span>${hava ? 'Üfleme durumu' : 'Durum'}</span><b class="mz-dr" title="${mzKacir(durumAdi(r['SAT Status']))}">${mzKacir(hava ? durumAdi(r['SAT Status']) || '—' : r.Action || '—')}</b></div></div>
                 </div>
@@ -3052,7 +3133,7 @@
                 </div>
                 <div class="mz-iki">
                     <div class="mz-ik"><div class="mz-et">${atlama ? 'ATLAMA NEDENİ' : 'BAKIM NOTU'}</div><div class="mz-altk"${atlama.includes('ESKALASYON') ? ' style="color:#b42525"' : ''}>${mzKacir(atlama || bakim || 'Kayıt yok')}</div></div>
-                    <div class="mz-ik"><div class="mz-et">ÖN KOŞUL KONTROLÜ</div><div class="mz-altk">${onay === '3/3' ? '3/3 · Tamam' : onay === '2/3' || onay === '2/2' ? onay + ' · Basınç doğrulanmadı' : mzKacir(onay || '—')}</div></div>
+                    <div class="mz-ik"><div class="mz-et">${aml ? 'SORUNUN KAYNAĞI' : 'ÖN KOŞUL KONTROLÜ'}</div><div class="mz-altk">${aml ? mzKacir(aml.kaynak || (aml.tur === 'santral' ? 'Santral' : '—')) : onay === '3/3' ? '3/3 · Tamam' : onay === '2/3' || onay === '2/2' ? onay + ' · Basınç doğrulanmadı' : mzKacir(onay || '—')}</div></div>
                 </div>`;
         }
 

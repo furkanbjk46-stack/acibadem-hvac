@@ -43,6 +43,7 @@ class StatusSeverity(Enum):
 
 # Konfigürasyon değerleri
 import kural_tanimlari
+import ameliyathane
 from kural_tanimlari import SABIT
 
 # Analiz eşiklerinin varsayılanları kural Excel'inden gelir (kural_tanimlari.ESIKLER);
@@ -91,6 +92,15 @@ def config_dogrula(cfg: dict) -> list:
                 "— hedef tipik emişle ulaşılamaz, SAT bandıyla fiziksel çelişki")
     except (TypeError, ValueError):
         pass
+    # Ameliyathane sınırları: altı üstünden küçük olmalı
+    for alt_ad, ust_ad in (("AML_UFLEME_DEBI_MIN", "AML_UFLEME_DEBI_MAX"), ("AML_EMIS_DEBI_MIN", "AML_EMIS_DEBI_MAX"),
+                           ("AML_BASINC_MIN", "AML_BASINC_MAX"), ("AML_NEM_MIN", "AML_NEM_MAX"),
+                           ("AML_SICAKLIK_UYARI", "AML_SICAKLIK_KRITIK")):
+        try:
+            if alt_ad in cfg and ust_ad in cfg and float(cfg[alt_ad]) >= float(cfg[ust_ad]):
+                hatalar.append(f"{alt_ad}: {ust_ad} değerinden küçük olmalı ({cfg[alt_ad]} / {cfg[ust_ad]})")
+        except (TypeError, ValueError):
+            pass                              # sayısal değil: yukarıda bildirildi
     # Eski anahtar tespiti (S7): TARGET_DT_AHU artık yasak
     if "TARGET_DT_AHU" in cfg:
         hatalar.append("TARGET_DT_AHU: KALDIRILDI — hvac_settings.json'dan silin "
@@ -3340,6 +3350,10 @@ async def analyze_data(rows: List[Dict[str, Any]],
     else:
         chiller_cop_float = utils.to_float(chiller_cop)
     
+    # Ameliyathane salonları ayrı değerlendirilir (ameliyathane.py): santrallerin sonucu, ortalaması, geçmişi değişmez
+    aml_satirlari = [r for r in rows if ameliyathane.satir_mi(r)]
+    rows = [r for r in rows if not ameliyathane.satir_mi(r)]
+
     # Extract profiles (FCU analizi yapılmaz: FCU satırları ayıklanır, sayısı sonuçta döner)
     profiles = []
     atlanan_fcu = 0
@@ -3544,7 +3558,17 @@ async def analyze_data(rows: List[Dict[str, Any]],
     except Exception:
         sayac_map = {}
 
-    for r in results:
+    aml_sonuc = []
+    if aml_satirlari:
+        try:
+            aml_sonuc = ameliyathane.analiz(
+                aml_satirlari, rows, CONFIG, SABIT, INSTRUCTION_GUIDE,
+                alt_sinir=lambda bina, ad: _ahu_ufleme_araligi(bina, ad, "COOLING")[0],
+                base=os.path.dirname(os.path.abspath(__file__)))
+        except Exception as e:
+            logger.exception(f"Ameliyathane analizi yapılamadı: {e}")
+
+    for r in results + aml_sonuc:
         mahal = r.get("Location", r.get("Mahal", ""))
         ekipman = r.get("Name", r.get("Asset", ""))
         kural = r.get("Rule") or r.get("Status", "")
@@ -3632,12 +3656,16 @@ async def analyze_data(rows: List[Dict[str, Any]],
         logger.warning("monthly_report modülü bulunamadı, HVAC history kaydedilmedi")
     except Exception as e:
         logger.warning(f"HVAC history kaydetme hatası: {e}")
-    
+
+    # Ekrandaki listede ve aylık alarm sayacında ameliyathaneler de vardır; santral sayılarına (meta, kpi) girmezler
+    ekran = sorted(results + aml_sonuc, key=lambda x: (_onem_sira.get(x.get("Severity"), 0), float(x.get("Score", 0))),
+                   reverse=True)
+
     return {
         "success": True,
         "recs_table": {
             "cols": output_columns,
-            "rows": results,
+            "rows": ekran,
             "meta": {
                 "engine": engine,
                 "oat": oat_float,
@@ -3654,7 +3682,8 @@ async def analyze_data(rows: List[Dict[str, Any]],
             "crit": critical_count,
             "warn": warning_count,
             "optimal": optimal_count,
-            "avg_score": round(avg_score, 1)
+            "avg_score": round(avg_score, 1),
+            **({"aml": ameliyathane.ozet(aml_sonuc)} if aml_sonuc else {})
         },
         "outputs": {
             "csv_bundle": f"/static/outputs/{filename}"
